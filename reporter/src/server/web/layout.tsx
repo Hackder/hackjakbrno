@@ -8,8 +8,8 @@ import { ConnectionSlip, OPEN_UPDATES } from "./connection.tsx";
 /**
  * The document head every page shares. Only what the login page needs is
  * public (see `PUBLIC_ROUTES` in ./auth): the stylesheet and the icon. The
- * scripts and the icon font are for signed-in pages; the replay player
- * (320 KB) only for the page that shows a replay.
+ * scripts and the icon font are for signed-in pages; rrweb's replayer
+ * (280 KB) only for the page that shows a replay.
  */
 function Head({ signedIn, replay }: { signedIn: boolean; replay: boolean }) {
   return (
@@ -31,14 +31,11 @@ function Head({ signedIn, replay }: { signedIn: boolean; replay: boolean }) {
           <link rel="stylesheet" href="/static/icons-2.1.2/style.css" />
           {replay && (
             <>
-              {/* The replay player (data-replay in static/script.js).
+              {/* rrweb's replayer for <report-replay> (static/replay.js).
                   Deferred, so it runs before the module script below,
                   which runs in document order after it. */}
-              <link
-                rel="stylesheet"
-                href="/static/rrweb-player-2.2.2/style.css"
-              />
-              <script defer src="/static/rrweb-player-2.2.2/rrweb-player.js" />
+              <link rel="stylesheet" href="/static/rrweb-2.2.2/style.css" />
+              <script defer src="/static/rrweb-2.2.2/rrweb.js" />
             </>
           )}
           <script

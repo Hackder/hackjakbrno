@@ -108,9 +108,6 @@ importers:
       rrweb:
         specifier: 2.2.2
         version: 2.2.2
-      rrweb-player:
-        specifier: 2.2.2
-        version: 2.2.2
       tailwind-merge:
         specifier: 3.7.0
         version: 3.7.0
@@ -1443,12 +1440,6 @@ packages:
       rollup:
         optional: true
 
-  '@rrweb/packer@2.2.2':
-    resolution: {integrity: sha512-aAv6Hj5+Hn6kV5lp87XHKYv/Q9mqGu/3NVa/4b0ft2Tjjm9lF+d9VnWcysXBX6GaGSWBSfaU3ru+XtJotOoMTg==}
-
-  '@rrweb/replay@2.2.2':
-    resolution: {integrity: sha512-PumY+65QmOUje7H5TBBhpgMhucmgC9aYpkwfYoy4rhTWQzE93IuvXPivU/YGr0/QNHs+MynffrakMwcXsRcZLQ==}
-
   '@rrweb/rrweb-plugin-console-record@2.2.2':
     resolution: {integrity: sha512-lgTklj2MKznnFBeQfLU50+Z0xE19+8TZITCgcdkwOaijIzAUfgvdML9+r7lBUz1DN8erdgnhABuVtJ0aiWvMTw==}
     peerDependencies:
@@ -1574,9 +1565,6 @@ packages:
 
   '@total-typescript/ts-reset@0.6.1':
     resolution: {integrity: sha512-cka47fVSo6lfQDIATYqb/vO1nvFfbPw7uWLayIXIhGETj0wcOOlrlkobOMDNQOFr9QOafegUPq13V2+6vtD7yg==}
-
-  '@tsconfig/svelte@1.0.13':
-    resolution: {integrity: sha512-5lYJP45Xllo4yE/RUBccBT32eBlRDbqN8r1/MIvQbKxW3aFqaYPCNgm8D5V20X4ShHcwvYWNlKg3liDh1MlBoA==}
 
   '@tybys/wasm-util@0.10.4':
     resolution: {integrity: sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==}
@@ -2097,9 +2085,6 @@ packages:
       picomatch:
         optional: true
 
-  fflate@0.4.9:
-    resolution: {integrity: sha512-zdxgIEddhfsyCaWpJ2SdXEP8ZMrKJ6+5jl4OupODcywU0IhRk6gdXuVGcPICyfx2H97hVK7xmJtRLPjkxAX8Vw==}
-
   filesize@11.0.32:
     resolution: {integrity: sha512-XDm8d3VpwwIknUHaO+eZ79opT+do/j4jeST4JD4ip3QMncAy7UK1Qc+Bifly4FVkeXylM4wvKVAJrcsA0Hbm4A==}
     engines: {node: '>= 10.8.0'}
@@ -2465,9 +2450,6 @@ packages:
 
   rrdom@2.2.2:
     resolution: {integrity: sha512-hVe7bm9dw8Rluj1MIKh6fPDkc7RC5ri7PQi5eggXd3SN8WDt+uoNtceSIZC6ouMXzjqoMkQYJmIKmQEFc0mHCw==}
-
-  rrweb-player@2.2.2:
-    resolution: {integrity: sha512-t+IcZ+7XXfrrRr2WHOipSE9SnKcjOQ7LAdc9SeUuaAuwZc8qVYcSXU7ut+XeCKmKmjsR51jWj25CLPNpOg3kDQ==}
 
   rrweb-snapshot@2.2.2:
     resolution: {integrity: sha512-/0w4Xzd/Tw5a80dmEmv8/YkFitJYoMOnbtmt0jCAEdZ1w0nDSw5hvf59E/oDLy+z+x+vCcT0ibI+IYWeuCHegQ==}
@@ -3584,16 +3566,6 @@ snapshots:
       estree-walker: 2.0.2
       picomatch: 4.0.7
 
-  '@rrweb/packer@2.2.2':
-    dependencies:
-      '@rrweb/types': 2.2.2
-      fflate: 0.4.9
-
-  '@rrweb/replay@2.2.2':
-    dependencies:
-      '@rrweb/types': 2.2.2
-      rrweb: 2.2.2
-
   '@rrweb/rrweb-plugin-console-record@2.2.2(@rrweb/utils@2.2.2)(rrweb@2.2.2)':
     dependencies:
       '@rrweb/utils': 2.2.2
@@ -3688,8 +3660,6 @@ snapshots:
   '@topcli/prompts@4.0.0': {}
 
   '@total-typescript/ts-reset@0.6.1': {}
-
-  '@tsconfig/svelte@1.0.13': {}
 
   '@tybys/wasm-util@0.10.4':
     dependencies:
@@ -4087,8 +4057,6 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.7
 
-  fflate@0.4.9: {}
-
   filesize@11.0.32: {}
 
   fsevents@2.3.3:
@@ -4460,12 +4428,6 @@ snapshots:
   rrdom@2.2.2:
     dependencies:
       rrweb-snapshot: 2.2.2
-
-  rrweb-player@2.2.2:
-    dependencies:
-      '@rrweb/packer': 2.2.2
-      '@rrweb/replay': 2.2.2
-      '@tsconfig/svelte': 1.0.13
 
   rrweb-snapshot@2.2.2:
     dependencies:

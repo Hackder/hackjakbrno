@@ -13,6 +13,6 @@
     "reporter/static/styles.css",
     "reporter/static/datastar-*",
     "reporter/static/icons-*/",
-    "reporter/static/rrweb-player-*/"
+    "reporter/static/rrweb-*/"
   ]
 }

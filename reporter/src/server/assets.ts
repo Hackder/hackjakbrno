@@ -35,7 +35,7 @@ export function getFileHash(filePath: string): string {
 
 export const CACHE_FOREVER = "public, max-age=31536000, immutable";
 
-// A vendored release keeps its version in its path (static/datastar-1.0.4.js,
+// A vendored release keeps its version in its path (static/datastar-rocket-1.0.5.js,
 // static/icons-2.1.2/…): another release is another path, so the bytes under
 // one never change. This also covers what those files load by relative URL
 // (script.js's import of Datastar, the icon CSS's font files), which cannot

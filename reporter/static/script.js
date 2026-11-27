@@ -7,8 +7,10 @@ import {
   mergePaths,
   root,
   watcher,
-} from "./datastar-1.0.4.js";
+} from "./datastar-rocket-1.0.5.js";
 import { finishedBusy } from "./busy.js";
+// Registers <report-replay>, the report page's replay viewer.
+import "./replay.js";
 
 attribute({
   name: "hotreload",
@@ -71,136 +73,6 @@ attribute({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", disconnect);
       window.removeEventListener("pageshow", connect);
-    };
-  },
-});
-
-// The replay of a report (src/server/web/reports.tsx): `data-replay` names
-// the URL of its rrweb events, and the element becomes an rrweb player
-// (static/rrweb-player-2.2.2, a deferred global script on that page only)
-// sized to its width. Until then it shows how much of the recording has
-// arrived: the body is read as a stream, against the decoded size the
-// server sends in X-Uncompressed-Length (the body itself is gzipped, and
-// the browser counts decoded bytes). The element also has
-// data-ignore-morph, so the stream's re-renders keep it.
-attribute({
-  name: "replay",
-  requirement: {
-    key: "denied",
-    value: "must",
-  },
-  apply({ el, value }) {
-    const controller = new AbortController();
-    /** @type {{ $destroy(): void } | undefined} */
-    let player;
-    const label = el.querySelector("#replay-label");
-    const progress = el.querySelector("#replay-progress");
-    const detail = el.querySelector("#replay-detail");
-
-    /** @param {number} bytes */
-    function megabytes(bytes) {
-      return `${(bytes / 1024 / 1024).toLocaleString("cs-CZ", {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      })} MB`;
-    }
-
-    /**
-     * @param {number} received
-     * @param {number} total 0 when unknown
-     */
-    function showProgress(received, total) {
-      if (total > 0) {
-        if (progress instanceof HTMLProgressElement) {
-          progress.value = Math.min(100, (received / total) * 100);
-        }
-        if (detail !== null) {
-          detail.textContent = `${megabytes(received)} z ${megabytes(total)}`;
-        }
-      } else if (detail !== null) {
-        detail.textContent = megabytes(received);
-      }
-    }
-
-    /** @param {string} text */
-    function showError(text) {
-      if (label !== null) {
-        label.textContent = text;
-        label.classList.add("text-destructive");
-      }
-      progress?.remove();
-      if (detail !== null) {
-        detail.textContent = "Zkuste stránku načíst znovu.";
-      }
-    }
-
-    async function load() {
-      const response = await fetch(value, { signal: controller.signal });
-      if (!response.ok || response.body === null) {
-        showError("Záznam se nepodařilo načíst.");
-        return;
-      }
-      const total = Number(response.headers.get("X-Uncompressed-Length"));
-      const reader = response.body.getReader();
-      /** @type {Uint8Array[]} */
-      const chunks = [];
-      let received = 0;
-      showProgress(0, total);
-      for (;;) {
-        const { done, value: chunk } = await reader.read();
-        if (done) {
-          break;
-        }
-        chunks.push(chunk);
-        received += chunk.length;
-        showProgress(received, total);
-      }
-      // One buffer, one decode: the recording may be many megabytes.
-      const bytes = new Uint8Array(received);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.length;
-      }
-      /** @type {unknown[]} */
-      const events = JSON.parse(new TextDecoder().decode(bytes));
-      // rrweb needs a full snapshot and something after it to replay.
-      if (events.length < 2) {
-        if (label !== null) {
-          label.textContent = "Hlášení neobsahuje žádný záznam.";
-        }
-        progress?.remove();
-        detail?.replaceChildren();
-        return;
-      }
-      el.replaceChildren();
-      const width = el.clientWidth;
-      player = new rrwebPlayer({
-        target: el,
-        props: {
-          events,
-          width,
-          // The player adds its 80px control bar below the replay.
-          height: Math.min(
-            Math.round((width * 9) / 16),
-            window.innerHeight - 200,
-          ),
-          autoPlay: false,
-          showController: true,
-        },
-      });
-    }
-
-    load().catch((error) => {
-      if (!controller.signal.aborted) {
-        console.error("Replay failed", error);
-        showError("Záznam se nepodařilo přehrát.");
-      }
-    });
-
-    return () => {
-      controller.abort();
-      player?.$destroy();
     };
   },
 });
@@ -271,7 +143,7 @@ function requestId() {
 action({
   name: "busyPost",
   /**
-   * @param {import("./datastar-1.0.4.js").ActionContext} ctx
+   * @param {import("./datastar-rocket-1.0.5.js").ActionContext} ctx
    * @param {string} name
    * @param {string} url
    * @param {Record<string, unknown>} [options] `@post`'s options

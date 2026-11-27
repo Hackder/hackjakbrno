@@ -2,6 +2,8 @@
 
 /* The portal only; the extension has its own styles. */
 @source "./server";
+/* <report-replay> builds its markers and list rows in the browser. */
+@source "../static/replay.js";
 
 /*
  * Design tokens. Tailwind's default palette is removed
@@ -116,6 +118,25 @@
  */
 @custom-variant reconnecting (:root[data-connection="reconnecting"] &);
 @custom-variant disconnected (:root[data-connection="lost"] &);
+
+/*
+ * The replay viewer (static/replay.js): `playing` while it plays (the
+ * viewer carries data-playing), `is-fullscreen` on the fullscreen element
+ * itself, `in-fullscreen` inside it.
+ */
+@custom-variant playing (:where([data-playing]) &);
+@custom-variant is-fullscreen (&:fullscreen);
+@custom-variant in-fullscreen (:fullscreen &);
+
+/* rrweb's replayed page and cursor, in our colours. */
+.replayer-wrapper > iframe {
+  display: block;
+  border: 0;
+  background: white;
+}
+.replayer-mouse::after {
+  background: var(--primary);
+}
 
 /*
  * The connection slip: hidden while the stream is live. When it goes down

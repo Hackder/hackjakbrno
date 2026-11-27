@@ -8,5 +8,5 @@
     "moduleResolution": "bundler"
   },
   "include": ["static/*.js", "static/*.d.ts"],
-  "exclude": ["static/datastar-1.0.4.js"]
+  "exclude": ["static/datastar-rocket-1.0.5.js"]
 }

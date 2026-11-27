@@ -21,7 +21,7 @@ the root `AGENTS.md` first. v1 is only: receive a report, store it, show it
 ## Stack
 
 Node 26 · Hono on `@hono/node-server` · Hono JSX rendered on the server ·
-Datastar (vendored, `static/datastar-1.0.4.js`) · Drizzle ORM with libSQL
+Datastar with Rocket (vendored, `static/datastar-rocket-1.0.5.js`) · Drizzle ORM with libSQL
 (`data/reporter.db`, `drizzle-kit push`, no migrations) · Tailwind v4 CLI ·
 Temporal. The server runs through `tsx` because Node's type stripping does
 not do JSX. Ported from the `bun-hono-datastar` template; keep its patterns.
@@ -60,8 +60,10 @@ src/server/web/web.tsx   createApp: headers, API, gate, routes, actions
 src/server/web/reports.tsx  the report list and report detail pages
 src/server/web/          layout, updates stream, view sessions, busy
                          controls, connection slip, login, settings
-static/script.js         custom Datastar plugins, incl. `data-replay` (the
-                         rrweb player, vendored in static/rrweb-player-2.2.2)
+static/script.js         custom Datastar plugins
+static/replay.js         <report-replay>, the replay viewer: a Rocket component
+                         over rrweb's Replayer (vendored, static/rrweb-2.2.2);
+                         its markup is src/server/web/replay.tsx
 src/input.css            design tokens (light only) -> static/styles.css
 ```
 

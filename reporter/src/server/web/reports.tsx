@@ -3,6 +3,7 @@ import { deviceLabel } from "../auth/devices.ts";
 import type { Report } from "../state.ts";
 import { Icon } from "./components/icon.tsx";
 import { LivePage } from "./layout.tsx";
+import { Replay } from "./replay.tsx";
 
 // The portal's two pages: every report (/), and one report with its replay
 // (/reports/:id). Like every page they are one function of state, rendered
@@ -172,31 +173,7 @@ export function ReportPage({ report }: { report: Report | null }) {
             <p class="text-muted-foreground mt-1 text-sm">
               Co uživatel na obrazovce dělal, než problém nahlásil.
             </p>
-            {/* Filled by the player in the browser (data-replay in
-                static/script.js), which updates the loading state below
-                until then; the stream's re-renders leave it be. */}
-            <div
-              class="bg-muted mt-4 grid min-h-64 place-items-center overflow-hidden rounded-lg border"
-              data-replay={`/reports/${report.id}/events`}
-              data-ignore-morph
-            >
-              <div class="w-full max-w-sm px-6 text-center">
-                <p id="replay-label" class="text-sm font-medium">
-                  Načítám záznam…
-                </p>
-                {/* Indeterminate until the size is known. */}
-                <progress
-                  id="replay-progress"
-                  aria-labelledby="replay-label"
-                  max={100}
-                  class="bg-border [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-primary mt-3 block h-1.5 w-full appearance-none overflow-hidden rounded-full"
-                />
-                <p
-                  id="replay-detail"
-                  class="text-muted-foreground mt-2 min-h-4 text-xs tabular-nums"
-                />
-              </div>
-            </div>
+            <Replay eventsUrl={`/reports/${report.id}/events`} />
           </section>
         </>
       )}

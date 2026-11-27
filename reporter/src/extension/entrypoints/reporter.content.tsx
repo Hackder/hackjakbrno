@@ -3,6 +3,7 @@ import { createShadowRootUi } from "wxt/utils/content-script-ui/shadow-root";
 import { defineContentScript } from "wxt/utils/define-content-script";
 
 import { HOST_MATCHES, isNisPage, UI_TAG } from "../core/config.ts";
+import { registerFonts } from "../core/fonts.ts";
 import { App } from "../ui/App.tsx";
 import "../ui/styles.css";
 
@@ -14,6 +15,7 @@ export default defineContentScript({
     if (!isNisPage()) {
       return;
     }
+    registerFonts();
     const ui = await createShadowRootUi(ctx, {
       name: UI_TAG,
       position: "inline",

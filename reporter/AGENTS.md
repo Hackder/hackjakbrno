@@ -85,10 +85,13 @@ linter uses a file's nearest tsconfig.json; `bundler` resolution because
 wxt/browser's types do not resolve under nodenext). Output in `dist/extension/`.
 
 - `core/` is plain TypeScript, no UI library: `config.ts` (host matches, server
-  URL, UI tag), `store.ts` (state `closed | open | sending | sent | failed`,
-  `getState`/`subscribe`, actions `open`/`close`/`submit(message)`),
-  `transport.ts` (asks the recorder for events, sends the report to the
-  background), `messages.ts` (zod schemas of both message channels).
+  URL, UI tag), `store.ts` (state `closed | editing | sending | sent |
+  failed`, `getState`/`subscribe`, actions `open`/`close`/`setMessage`/
+  `submit`; `open` takes the recording right away, so time spent typing does
+  not push the problem out of the buffer, and a retry resends the same one),
+  `transport.ts` (collects the recorder's events with a summary for the form,
+  sends the report to the background), `messages.ts` (zod schemas of both
+  message channels), `fonts.ts` (registers the bundled Fira Sans on the page).
 - `ui/` is Preact only, reads the store and calls its actions. Swapping the UI
   library means rewriting `ui/` and the `render` call in `reporter.content.tsx`.
 - `entrypoints/recorder.content.ts`: MAIN world, `document_start`. rrweb
@@ -101,8 +104,16 @@ wxt/browser's types do not resolve under nodenext). Output in `dist/extension/`.
   ~45 KB gzipped, at most ~750 KB raw. Answers `collect` requests over
   `window.postMessage`.
 - `entrypoints/reporter.content.tsx`: isolated world, mounts the button and
-  panel in a shadow root (`<hack-reporter-ui>`, blocked from recording), plain
-  CSS in `ui/styles.css` with the portal's light tokens.
+  window in a shadow root (`<hack-reporter-ui>`, blocked from recording).
+  Design follows `mockups/01-paticka-menu.html`: an orange button in the empty
+  footer of Chameleon's 230px left menu, the form in Chameleon's own window
+  frame above it. The frame copies chameleon's `WindowFrame`/`Modal` (markup
+  classes, CSS values, icons, action buttons) and its title-bar drag: the
+  pointer stays in the viewport and below its grab point, the offset is a
+  `translate` kept in the UI (presentational, reset on close). Plain CSS in
+  `ui/styles.css`. Fira Sans (OFL, from @fontsource/fira-sans) lives in
+  `public/fonts/`; a shadow root cannot declare `@font-face`, so `fonts.ts`
+  adds the faces to `document.fonts` as "Hack Reporter Fira Sans".
 - `entrypoints/background.ts`: validates the report (`ReportInputSchema`) and
   calls `POST /api/report` through `hc<Api>`.
 - NIS pages are `NIS_ORIGINS` in `core/config.ts` (add the real NIS there).

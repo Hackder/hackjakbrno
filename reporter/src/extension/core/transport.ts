@@ -1,4 +1,5 @@
 import { browser } from "wxt/browser";
+import { z } from "zod/v4";
 
 import type { ReportInput } from "../../shared/report.ts";
 import {
@@ -8,11 +9,38 @@ import {
   SubmitResultSchema,
 } from "./messages.ts";
 
-// Asks the page-world recorder for its buffer. Undefined when it does not
-// answer (the recorder is missing on this page).
-export function collectEvents(): Promise<ReportInput["events"] | undefined> {
+/** The recorder's buffer and what the report form tells the user about it. */
+export interface Recording {
+  events: ReportInput["events"];
+  seconds: number;
+  failedRequests: number;
+  consoleErrors: number;
+}
+
+// rrweb event types: 5 is a custom event (our network log), 6 a plugin event
+// (the console plugin). Imported as numbers to keep rrweb out of this bundle.
+const FailedRequestSchema = z.object({
+  type: z.literal(5),
+  data: z.object({
+    tag: z.literal("network"),
+    payload: z.object({
+      status: z.number().refine((status) => status === 0 || status >= 400),
+    }),
+  }),
+});
+const ConsoleErrorSchema = z.object({
+  type: z.literal(6),
+  data: z.object({
+    plugin: z.literal("rrweb/console@1"),
+    payload: z.object({ level: z.literal("error") }),
+  }),
+});
+
+// Asks the page-world recorder for its buffer; an empty recording when it
+// does not answer (the recorder is missing on this page).
+export async function collectRecording(): Promise<Recording> {
   const requestId = crypto.randomUUID();
-  return new Promise((resolve) => {
+  const events = await new Promise<ReportInput["events"]>((resolve) => {
     function onMessage(event: MessageEvent) {
       const parsed = CollectResponseSchema.safeParse(event.data);
       if (
@@ -24,15 +52,27 @@ export function collectEvents(): Promise<ReportInput["events"] | undefined> {
       }
       finish(parsed.data.events);
     }
-    function finish(events: ReportInput["events"] | undefined) {
+    function finish(result: ReportInput["events"]) {
       window.removeEventListener("message", onMessage);
       clearTimeout(timeout);
-      resolve(events);
+      resolve(result);
     }
-    const timeout = setTimeout(finish, 3000);
+    const timeout = setTimeout(() => finish([]), 3000);
     window.addEventListener("message", onMessage);
     window.postMessage(collectRequest(requestId));
   });
+  const first = events[0]?.timestamp ?? 0;
+  const last = events.at(-1)?.timestamp ?? 0;
+  return {
+    events,
+    seconds: Math.round((last - first) / 1000),
+    failedRequests: events.filter(
+      (event) => FailedRequestSchema.safeParse(event).success,
+    ).length,
+    consoleErrors: events.filter(
+      (event) => ConsoleErrorSchema.safeParse(event).success,
+    ).length,
+  };
 }
 
 // Hands the report to the background worker, which calls the server.

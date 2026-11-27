@@ -93,10 +93,11 @@ wxt/browser's types do not resolve under nodenext). Output in `dist/extension/`.
   `record` + console plugin (also logs uncaught errors and rejections), fetch
   and XHR wrapped into `network` custom events; one event stream, rolling
   buffer of two segments, each starting with a full snapshot: a new one every
-  `SEGMENT_MS` (30 s) or once `SEGMENT_INCREMENTAL_CHARS` (300 000) of events
-  follow its snapshot, so a report covers 30-60 s and stays near 1 MB raw at
-  most (typically ~500 KB raw, ~60 KB gzipped). Answers `collect` requests
-  over `window.postMessage`.
+  `SEGMENT_MS` (10 s) or once `SEGMENT_INCREMENTAL_CHARS` (150 000) of events
+  follow its snapshot, so a report covers 10-20 s. On chameleon a snapshot is
+  ~180 KB raw / ~22 KB gzipped and takes 8-16 ms; a report is ~370 KB raw /
+  ~45 KB gzipped, at most ~750 KB raw. Answers `collect` requests over
+  `window.postMessage`.
 - `entrypoints/reporter.content.tsx`: isolated world, mounts the button and
   panel in a shadow root (`<hack-reporter-ui>`, blocked from recording), plain
   CSS in `ui/styles.css` with the portal's light tokens.

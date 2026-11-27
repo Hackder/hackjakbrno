@@ -7,10 +7,10 @@ import { CollectRequestSchema, collectResponse } from "../core/messages.ts";
 
 // Bounds of the rolling buffer. Measured on the chameleon mock: a full
 // snapshot is 180-225 KB of JSON (22-27 KB gzipped), use adds 1-5 KB/s
-// (0.1-0.5 KB/s gzipped). A report (30-60 s, two snapshots) is so typically
-// 430-540 KB raw / 50-65 KB gzipped; the size cap bounds it near 1 MB raw.
-const SEGMENT_MS = 30_000;
-const SEGMENT_INCREMENTAL_CHARS = 300_000;
+// (0.1-0.5 KB/s gzipped). With 10 s segments a report covers 10-20 s. The
+// cap is ~3x the heaviest measured 10 s, so it only cuts in on bursts.
+const SEGMENT_MS = 10_000;
+const SEGMENT_INCREMENTAL_CHARS = 150_000;
 
 // Runs in the page's own world so rrweb, the console plugin and the network
 // hooks see the page's real globals.
@@ -25,7 +25,7 @@ export default defineContentScript({
     // Rolling buffer of two segments, each starting with a full snapshot (so
     // the older one always replays). A new segment starts every SEGMENT_MS,
     // or sooner once the current one has SEGMENT_INCREMENTAL_CHARS of JSON
-    // after its snapshot. A report so holds 30-60 s, at most two snapshots
+    // after its snapshot. A report so holds 10-20 s, at most two snapshots
     // plus twice that many incremental chars.
     interface Segment {
       events: eventWithTime[];

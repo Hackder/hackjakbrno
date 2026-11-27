@@ -1,0 +1,86 @@
+﻿Číslo;Návod;Sekce;Určeno pro
+1;Nastavení webového prohlížeče na Google Chrome;SONIS;Obecné
+2;eMeDocS;SONIS;Obecné
+3;Pravidla pro aktualizace programů Chameleona;SONIS;Obecné
+4;Novinky Chameleon – 2026;SONIS;Obecné
+5;Novinky Chameleon – 2025;SONIS;Obecné
+6;NIS – Havárie, šablony dokumentů;SONIS;Obecné
+7;Přihlášení do SONIS;SONIS;Obecné
+8;Chameleon – základní ovládání;SONIS;Obecné
+9;Výběr pacienta v GF pomocí čtečky QR kódů pro SONIS;SONIS;Obecné
+10;Kartotéka;SONIS;Obecné
+11;Kompletní dokumentace pacienta;SONIS;Obecné
+12;Návod k obsluze Dokumentace 2;SONIS;Obecné
+13;Poznámka;SONIS;Obecné
+14;Příjem pacienta;SONIS;Obecné
+15;Překlad pacienta;SONIS;Obecné
+16;Propuštění pacienta;SONIS;Obecné
+17;Propustka pacienta;SONIS;Obecné
+18;Laboratoř – žádanky, výsledky;SONIS;Obecné
+19;Transfúze – žádanky, záznam podání;SONIS;Obecné
+20;Odběry biologického materiálu;SONIS;Obecné
+21;Přehledy – Qlik Sense;SONIS;Obecné
+22;Objednací knihy;SONIS;Obecné
+23;Návod na tvorbu nástěnek SONIS;SONIS;Obecné
+24;Operativa;SONIS;Obecné
+25;Převzetí na sál, předání na oddělení;SONIS;Obecné
+26;Ověření pojištěnce přes službu B2B;SONIS;Obecné
+27;Přehled přijatých a propuštěných pacientů;SONIS;Obecné
+28;Druhý názor – administrace;SONIS;Obecné
+29;Základy ovládání RDG modulu – dokumentátor/ka;SONIS;Obecné
+30;Základy ovládání RDG modulu – asistent/ka;SONIS;Obecné
+31;Základy ovládání RT modulu – dokumentátor/ka;SONIS;Obecné
+32;Účtování v modulu RT;SONIS;Obecné
+33;Používání konfigurace osobních textů;SONIS;Obecné
+34;Zpráva intervence koordinátora;SONIS;Obecné
+35;Evidence zdravotnických prostředků;SONIS;Obecné
+36;Elektronické objednávání do Ústavní lékárny;SONIS;Obecné
+37;Konzilia – žádanka a zápis;SONIS;Lékař
+38;Indikační komise – žádanky, zápis;SONIS;Lékař
+39;Zadávání EZBK v SONIS;SONIS;Lékař
+40;Zadávání IZP v SONIS;SONIS;Lékař
+41;Ambulance, zprávy;SONIS;Lékař
+42;Ambulantní zpráva – průběžné ukládání;SONIS;Lékař
+43;Hospitalizace;SONIS;Lékař
+44;Hospitalizace – Medikační karta;SONIS;Lékař
+45;Hospitalizace – Medikační karta – číselník léků;SONIS;Lékař
+46;Hospitalizace – Domácí péče – žádanka;SONIS;Lékař
+47;List o prohlídce zemřelého;SONIS;Lékař
+48;Chemoterapie – základy;SONIS;Lékař
+49;Chemoterapie – podrobně;SONIS;Lékař
+50;Chemoterapie – schválení;SONIS;Lékař
+51;Nechemoterapie;SONIS;Lékař
+52;Recept;SONIS;Lékař
+53;Základy ovládání RT modulu – lékař/ka;SONIS;Lékař
+54;Preventivní péče;SONIS;Lékař
+55;Hlášení zdravotní způsobilosti;SONIS;Lékař
+56;Ambulance;SONIS;Sestra
+57;Hospitalizace;SONIS;Sestra
+58;Ošetřovatelská anamnéza;SONIS;Sestra
+59;Strava pacientů;SONIS;Sestra
+60;Práce se směnou sestry;SONIS;Sestra
+61;Edukační záznam;SONIS;Sestra
+62;Evidence cévních vstupů;SONIS;Sestra
+63;Registrace dlouhodobého cévního vstupu;SONIS;Sestra
+64;Ambulance pro hojení ran – Vykázání ošetření rány;SONIS;Sestra
+65;Nutriční terapeut;SONIS;Nutriční terapeut
+66;Nutriční terapeut – vykázání výživy;SONIS;Nutriční terapeut
+67;Zápůjčky enterálních pump;SONIS;Nutriční terapeut
+68;Patologie;SONIS;Patologie
+69;Patologie – LIS Orpheus;SONIS;Patologie
+70;Žádanky na vyšetření prováděná na ORDG;Žádanky, poukazy;Obecné
+71;Žádanky na vyšetření prováděná na ORDG – přeobjednávání;Žádanky, poukazy;Obecné
+72;Žádanky na vyšetření prováděná na ONM;Žádanky, poukazy;Obecné
+73;Žádanka na farmakogenetické vyšetření CLG;Žádanky, poukazy;Obecné
+74;Příkaz ke zdravotnímu transportu;Žádanky, poukazy;Obecné
+75;Vyúčtování náhrady cestovních nákladů;Žádanky, poukazy;Obecné
+76;Poukaz SZM (Poukaz na léčebnou a ortopedickou pomůcku);Žádanky, poukazy;Obecné
+77;Žádanky na sterilizaci;SoPHIS;Obecné
+78;Potvrzení přijetí dodacího listu;SoPHIS;Obecné
+79;Dekontaminační řád;SoPHIS;Obecné
+80;Validační protokol – Chameleon;Validační protokoly;Obecné
+81;Validační protokol – Lékárenský IS Apothéké;Validační protokoly;Obecné
+82;Validační protokol – patologický systém Orpheus;Validační protokoly;Obecné
+83;Validační protokol – laboratorní systém Orpheus;Validační protokoly;Obecné
+84;Validační protokol – laboratorní systém Orpheus HLA – modul Biobanka;Validační protokoly;Obecné
+85;Validační protokol – Amadeus – modul Sklad;Validační protokoly;Obecné

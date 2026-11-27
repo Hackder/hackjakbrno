@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "node_modules",
+    "dist",
+    "tooling/lint-rules/anti-slop/",
+    "pnpm-lock.yaml",
+    "ideas",
+    "scratch",
+    ".claude",
+    "reporter/static/styles.css",
+    "reporter/static/datastar-*",
+    "reporter/static/icons-*/",
+    "reporter/static/rrweb-player-*/"
+  ]
+}

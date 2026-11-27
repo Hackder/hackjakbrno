@@ -1,0 +1,336 @@
+{
+ "id": "06",
+ "title": "Denní plán pacienta",
+ "org": "FN Brno",
+ "problem": "Inpatients don't know what happens today, when to start fasting or when they go for tests because the information is scattered across NIS orders, prescriptions and the diet regime, and staff will not re-enter it into yet another system.",
+ "existing": [
+  {
+   "name": "Epic MyChart Bedside",
+   "note": "Inpatient tablet portal with a 'Happening Soon' daily schedule (meds, blood draws, imaging, surgeries) pulled straight from Epic orders; no double entry, but locked to Epic.",
+   "url": "https://www.uwhealth.org/files-directory/mychart/Education/MyChart_Bedside_On_Mobile_FAQs_for_Patients.pdf"
+  },
+  {
+   "name": "GetWell Inpatient (GetWellNetwork)",
+   "note": "Bedside interactive patient care platform fed via HL7 ADT, FHIR and SMART apps; personalises content by age and diagnosis.",
+   "url": "https://getwellnetwork.com/health-systems-and-hospitals"
+  },
+  {
+   "name": "pCare by Uniguest",
+   "note": "Bedside TV/tablet interactive care platform integrating with EHRs and patient portals; mostly education and entertainment rather than a plain-language day plan.",
+   "url": "https://uniguest.com/digital-patient-whiteboard/"
+  },
+  {
+   "name": "Oracle Health (Cerner) + GetWell integration",
+   "note": "Cerner ADT and orders drive bedside engagement and automated check-ins before and after admission.",
+   "url": "https://hitconsultant.net/2019/09/24/cerner-integrates-with-getwellnetwork-to-power-consumer-engagement"
+  },
+  {
+   "name": "TigerConnect Digital Whiteboard / SmartRoom",
+   "note": "In-room digital whiteboard auto-populated in real time from EHR and staff-assignment software, replacing marker boards.",
+   "url": "https://tigerconnect.com/resources/datasheets/digital-whiteboard/"
+  },
+  {
+   "name": "E Ink patient communication boards (Brigham and Women's study)",
+   "note": "42-inch low-power ePaper screens fed by patient data systems showing care plan and tests; evidence they beat marker boards.",
+   "url": "https://hitconsultant.net/2024/11/27/how-epaper-digital-whiteboards-are-improving-the-patient-experience/"
+  },
+  {
+   "name": "Oneview Healthcare",
+   "note": "Bedside and door-side digital whiteboard and patient engagement platform integrated with EHR, RTLS and nurse call.",
+   "url": "https://www.oneviewhealthcare.com/"
+  },
+  {
+   "name": "SeamlessMD",
+   "note": "Surgical prep and recovery app with checklists and reminders for ERAS pathways; outpatient-oriented and largely template-driven, not order-driven.",
+   "url": "https://utoronto.ca/news/seamlessmd-helping-patients-prep-surgery-and-recover-faster"
+  },
+  {
+   "name": "HL7 FHIR NutritionOrder / ServiceRequest / CarePlan / Appointment",
+   "note": "Standard resources for diet orders (incl. NPO), procedures and schedules; NutritionOrder is only maturity level 2 and rarely implemented in Czech NIS.",
+   "url": "https://hl7.org/fhir/nutritionorder.html"
+  },
+  {
+   "name": "Zaretsky et al., JAMA Netw Open 2024 (GPT-4 patient-friendly discharge summaries)",
+   "note": "LLM rewrites were more readable but only ~54% rated fully accurate, showing the need for grounding and clinician review.",
+   "url": "https://jamanetwork.com/journals/jamanetworkopen/fullarticle/10.1001/jamanetworkopen.2024.0347"
+  },
+  {
+   "name": "Stapro FONS Akord / FONS Enterprise + Mobilní vizita",
+   "note": "Dominant Czech NIS; has clinician tablet ward-round app and a separate outpatient patient portal (FONS Care), but no inpatient daily plan.",
+   "url": "https://www.stapro.cz/wp-content/uploads/FE-mobilni-vizita.pdf"
+  },
+  {
+   "name": "Stapro FONS Care",
+   "note": "Czech patient web/mobile portal linking patients with outpatient clinicians; modular, not focused on the inpatient day.",
+   "url": "https://www.stapro.cz/wp-content/uploads/2026/02/PL_FONS-Care.pdf"
+  },
+  {
+   "name": "Medicalc MediTab / Asseco NG HIS / CGM",
+   "note": "Other Czech NIS vendors with nurse tablet apps and HL7 interfaces but no patient-facing inpatient schedule.",
+   "url": "https://ce.asseco.com/cz/reseni/poskytovatele-zdravotni-pece/nemocnicni-informacni-system/next-generation-hospital-information-system-ng-his-1223/"
+  },
+  {
+   "name": "Gaps",
+   "note": "Others avoid double entry only by being EHR-native (Epic/Cerner) or via costly HL7 integrations; nothing offers verified-grounded plain-language audio, child variants or Czech NIS/kitchen-system capture.",
+   "url": "https://open.epic.com/Clinical/HL7v2"
+  }
+ ],
+ "ideas": [
+  {
+   "text": "Read the day's events straight from existing NIS orders, prescriptions and OR schedule, so staff never type anything new.",
+   "wildness": 1,
+   "feasibility48h": 2,
+   "tags": [
+    "zero-entry",
+    "source"
+   ]
+  },
+  {
+   "text": "Become the ward's diet list for the kitchen, so ordering tomorrow's meals also builds each patient's fasting and meal plan.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "zero-entry",
+    "kitchen"
+   ]
+  },
+  {
+   "text": "Mine the 'Plán:' line doctors already write in the daily note (dekurz) as the source of tomorrow's tests and procedures.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "zero-entry",
+    "source"
+   ]
+  },
+  {
+   "text": "A virtual printer on ward PCs captures OR programmes and transport slips staff already print, so printing becomes the data entry.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "zero-entry",
+    "source"
+   ]
+  },
+  {
+   "text": "Photograph the ward whiteboard at shift start and turn its scribbles into plan items the nurse confirms with one tap.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "zero-entry",
+    "whiteboard"
+   ]
+  },
+  {
+   "text": "Build each plain-language sentence only from source fields, with every line linked to the order it came from, so nothing is invented.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "no-hallucination",
+    "trust"
+   ]
+  },
+  {
+   "text": "Approve plain-language phrases once per order type; plans built only from approved phrases auto-publish and nurses review just exceptions.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "approval",
+    "no-hallucination"
+   ]
+  },
+  {
+   "text": "Nurse approves each patient's whole day with one tap on a ward overview, seeing only what changed since yesterday.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "approval",
+    "workflow"
+   ]
+  },
+  {
+   "text": "Read the plan aloud at the bedside in a calm voice, so patients who can't read, see or concentrate still know their day.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "read-aloud",
+    "comprehension"
+   ]
+  },
+  {
+   "text": "Child variant explains each event by what it will feel like and how long it lasts, from a vetted per-procedure library.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "children",
+    "content"
+   ]
+  },
+  {
+   "text": "Show a clear fasting countdown — last food, last drink, why — computed from the operation time and anaesthesia rules.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "fasting",
+    "surgery"
+   ]
+  },
+  {
+   "text": "When the OR list slips, recompute fasting and tell the patient they may still drink clear fluids, ending needless all-day fasting.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "fasting",
+    "surgery"
+   ]
+  },
+  {
+   "text": "Update the plan live when an order is added, moved or cancelled, and announce the change instead of leaving a stale schedule.",
+   "wildness": 1,
+   "feasibility48h": 2,
+   "tags": [
+    "timing",
+    "trust"
+   ]
+  },
+  {
+   "text": "Flag when sources disagree, e.g. normal breakfast ordered but surgery at 8:00, catching errors that cancel operations.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "safety",
+    "staff-value"
+   ]
+  },
+  {
+   "text": "Say plainly 'time not set yet' or 'usually 9–11' instead of fake precision, and show unscheduled items to staff as gaps.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "timing",
+    "trust",
+    "staff-value"
+   ]
+  },
+  {
+   "text": "Generate the corridor whiteboard and handover sheet from the same data, giving staff a reason to keep it correct.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "staff-value",
+    "whiteboard"
+   ]
+  },
+  {
+   "text": "Auto-print the 'NALAČNO' bed sign nurses hand-write today, so visitors and aides stop feeding fasting patients.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "fasting",
+    "staff-value",
+    "low-tech"
+   ]
+  },
+  {
+   "text": "Print tomorrow's key message on the meal tray card the kitchen already delivers, reaching patients without any tablet.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "kitchen",
+    "delivery-channel",
+    "low-tech"
+   ]
+  },
+  {
+   "text": "Log 'patient informed' into nursing documentation each time the plan is played, sparing nurses that paperwork.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "staff-value",
+    "documentation"
+   ]
+  },
+  {
+   "text": "After listening, the patient answers one question ('When is your last drink?'); a wrong answer alerts the nurse.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "safety",
+    "teach-back"
+   ]
+  },
+  {
+   "text": "The patient confirms 'last ate at 21:30', and it lands in the anaesthetist's pre-op checklist instead of being asked again.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "patient-as-source",
+    "surgery"
+   ]
+  },
+  {
+   "text": "Patients tap 'that's not right' on any line, turning them into a free check on stale or wrong orders.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "patient-as-source",
+    "safety"
+   ]
+  },
+  {
+   "text": "The porter's dispatch triggers a 'they're coming for you in ~10 minutes' notice, so fewer trips end at an empty bed.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "logistics",
+    "staff-value"
+   ]
+  },
+  {
+   "text": "Track tests like parcels — blood taken, in the lab, result ready for the round — straight from lab status.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "logistics",
+    "tests"
+   ]
+  },
+  {
+   "text": "Show the 'going home' blockers — discharge letter, last test, transport — derived from open orders, answering the most-asked question.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "discharge",
+    "expectations"
+   ]
+  },
+  {
+   "text": "Share the approved plan with a relative or parent, so visits stop colliding with procedures and families can prepare the child.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "family",
+    "children"
+   ]
+  },
+  {
+   "text": "Log real fasting hours per patient as a by-product, giving the ward its first over-fasting metric for surgeons and anaesthetists.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "fasting",
+    "metric",
+    "staff-value"
+   ]
+  },
+  {
+   "text": "Preview 'what day 2 usually looks like' after the same operation from the hospital's own records, so tomorrow isn't a surprise.",
+   "wildness": 3,
+   "feasibility48h": 2,
+   "tags": [
+    "expectations",
+    "surgery"
+   ]
+  }
+ ]
+}

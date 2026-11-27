@@ -1,0 +1,66 @@
+.kartoteka {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 206px;
+  grid-template-areas: "filter panel" "list panel";
+  height: 100%;
+  padding-left: 4px;
+}
+.kartoteka__filter {
+  grid-area: filter;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 4px 6px 2px;
+  font-size: 12px;
+}
+.kartoteka__filter-row {
+  display: flex;
+  gap: 8px;
+}
+.kartoteka__filter input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border: 1px solid #aaa;
+  border-radius: 3px;
+  font-size: 16px;
+}
+.kartoteka__all {
+  width: 120px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--tone-orange);
+  font-size: 17px;
+}
+.kartoteka .grid {
+  grid-area: list;
+  margin-right: 4px;
+}
+.kartoteka .grid td {
+  height: 31px;
+  font-size: 15px;
+}
+.kartoteka .grid td:has(.kartoteka__rc) {
+  padding: 0;
+}
+.kartoteka__rc {
+  display: block;
+  height: 100%;
+  padding: 0 6px;
+  line-height: 31px;
+}
+.kartoteka__rc--F {
+  background: #fbe3dc;
+}
+.kartoteka__rc--M {
+  background: #dce9f8;
+}
+.kartoteka .grid tr[aria-selected="true"] .kartoteka__rc {
+  background: none;
+}
+.kartoteka .action-panel {
+  grid-area: panel;
+}
+.kartoteka > * {
+  min-width: 0;
+}

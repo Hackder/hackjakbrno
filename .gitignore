@@ -1,0 +1,20 @@
+node_modules/
+dist/
+coverage/
+.env
+*.sqlite
+*.sqlite-*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+**/.DS_Store
+CLAUDE.local.md
+scratch/
+.wxt/
+
+# Personal tooling (not shared)
+.phi
+.agents/
+.claude/settings.local.json
+.claude/skills/phi

@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "chameleon",
+      "runtimeExecutable": "fnm",
+      "runtimeArgs": ["exec", "--using=26.13.0", "pnpm", "--filter", "@hack/chameleon", "dev"],
+      "port": 5173
+    }
+  ]
+}

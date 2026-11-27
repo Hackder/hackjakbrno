@@ -1,0 +1,380 @@
+{
+ "id": "03",
+ "title": "Digital Sleep Centre",
+ "org": "FN Brno · Sleep Centre",
+ "problem": "Sleep-centre data is scattered across NIS, incompatible vendor portals (ResMed, Philips, Löwenstein, PSG software) and paper, so poor CPAP adherence and therapy problems stay invisible until the next scheduled visit, often months later.",
+ "existing": [
+  {
+   "name": "ResMed AirView",
+   "note": "Clinician cloud portal for ResMed PAP telemetry (usage, leak, residual AHI), but only for ResMed devices.",
+   "url": "https://www.resmed.com/en-us/healthcare-professional/products-and-support/airview/"
+  },
+  {
+   "name": "ResMed myAir",
+   "note": "Patient app with nightly score and coaching; company-backed data report ~87% vs 70% compliance when combined with AirView.",
+   "url": "https://sleepreviewmag.com/sleep-health/demographics/age/resmed-myair-patient-engagement-platform-linked-high-cpap-adherence/"
+  },
+  {
+   "name": "Philips Care Orchestrator / DreamMapper",
+   "note": "Philips cloud monitoring and patient app; trust and install base hit by the 2021 recall, US portal now in reduced operations.",
+   "url": "https://www.usa.philips.com/healthcare/product/HC1126366"
+  },
+  {
+   "name": "Löwenstein prisma CLOUD / prisma APP",
+   "note": "Daily cellular upload from prisma devices with remote setting changes; again a single-vendor silo.",
+   "url": "https://loewensteinmedical.com/uk-en/sleep-apnea-therapy/prisma-cloud/"
+  },
+  {
+   "name": "React Health (3B/Luna) cloud",
+   "note": "US vendor with its own device connectivity platform, adding yet another portal to check.",
+   "url": "https://www.reacthealth.com/"
+  },
+  {
+   "name": "OSCAR (open-source CPAP analysis)",
+   "note": "Community desktop tool that reads SD-card data from many vendors' machines, proving vendor-neutral parsing is feasible.",
+   "url": "https://www.sleepfiles.com/OSCAR/"
+  },
+  {
+   "name": "Nox Noxturnal / Compumedics Profusion / Philips Sleepware",
+   "note": "PSG and polygraphy scoring suites with proprietary formats; EDF export is the usual common denominator.",
+   "url": "https://noxmedical.com/products/noxturnal-software/"
+  },
+  {
+   "name": "Telemedicine for CPAP adherence meta-analysis (2021)",
+   "note": "16 RCTs, n=3039: telemedicine adds ~29 min/night and a higher share of patients reaching ≥4 h, mostly in the first 3–6 months.",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/34537668/"
+  },
+  {
+   "name": "eHealth adherence meta-analysis (JMIR 2020)",
+   "note": "18 studies, n=5429: eHealth adds ~0.54 h/night; long-term effect unclear; motivational and behavioural components help.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7055847/"
+  },
+  {
+   "name": "HL7 FHIR Device / DeviceUsage / Observation",
+   "note": "Generic resources exist and some national IGs have CPAP examples, but there is no dedicated CPAP-telemetry profile.",
+   "url": "https://build.fhir.org/deviceusage.html"
+  },
+  {
+   "name": "Epworth Sleepiness Scale & STOP-BANG",
+   "note": "Validated short questionnaires (sleepiness, OSA screening), ideal for tablet intake and tracking over time.",
+   "url": "http://www.stopbang.ca/"
+  },
+  {
+   "name": "OSA endotyping (Flinders model, arousal-threshold studies)",
+   "note": "Endotypes from routine PSG (e.g. low arousal threshold, hypoxic burden) are linked to poor adherence, but this is rarely used clinically.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12713878/"
+  },
+  {
+   "name": "National Sleep Research Resource (NSRR)",
+   "note": "Large shared de-identified PSG datasets, a model for anonymised research exports.",
+   "url": "https://sleepdata.org/"
+  },
+  {
+   "name": "ML adherence prediction from CPAP logs (2022 pilot)",
+   "note": "Early-week device data predicts 12-week non-adherence, which supports early-warning alerts.",
+   "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC9666632/"
+  }
+ ],
+ "ideas": [
+  {
+   "text": "Pull nightly usage, leak and residual AHI from every PAP vendor's cloud or SD card into one timeline per patient, so staff stop checking four portals.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "unified-view",
+    "vendor-independent",
+    "telemetry"
+   ]
+  },
+  {
+   "text": "Merge NIS records, sleep-study results, questionnaires and scanned paper notes into one chronological patient story, so nothing lives only in a drawer or vendor tool.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "unified-view",
+    "nis",
+    "paper"
+   ]
+  },
+  {
+   "text": "Alert staff within days when a patient's usage, leak or residual AHI drifts out of range, instead of discovering it at the next visit months later.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "alerts",
+    "clinician",
+    "adherence"
+   ]
+  },
+  {
+   "text": "Nudge the patient the same week their use drops, with the specific fix for what the data shows, such as refitting a leaking mask.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "alerts",
+    "patient",
+    "adherence"
+   ]
+  },
+  {
+   "text": "Give nurses a daily call list ranked by how rescuable each patient still is, so a week-two dip outranks a year-three dropout.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "worklist",
+    "prioritisation",
+    "clinician"
+   ]
+  },
+  {
+   "text": "Translate telemetry patterns into likely causes and next steps, like 3 a.m. mask removals or mouth leak, so nurses can fix problems without a physician.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "troubleshooting",
+    "telemetry",
+    "clinician"
+   ]
+  },
+  {
+   "text": "Predict 12-week non-adherence from the first week of device data, so high-risk patients get intensive support while habits are still forming.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "prediction",
+    "early-warning",
+    "adherence"
+   ]
+  },
+  {
+   "text": "Predict from the diagnostic sleep study who will struggle with CPAP, so 'CPAP-hard' patients get extra support from day one.",
+   "wildness": 3,
+   "feasibility48h": 1,
+   "tags": [
+    "research",
+    "phenotyping",
+    "prediction"
+   ]
+  },
+  {
+   "text": "Schedule follow-ups by data, not the calendar: stable adherent patients skip routine visits and their slots go to patients who are failing.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "capacity",
+    "workflow",
+    "clinician"
+   ]
+  },
+  {
+   "text": "Generate a one-page pre-visit summary of adherence trend, problems and questionnaire scores and write it into NIS, so every visit starts informed.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "clinician",
+    "nis",
+    "summary"
+   ]
+  },
+  {
+   "text": "Collect Epworth, STOP-BANG and symptom questionnaires on a tablet or phone and chart them over time next to therapy use.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "questionnaire",
+    "patient",
+    "tracking"
+   ]
+  },
+  {
+   "text": "Give every patient, whatever their machine brand, an app showing their nightly use and apnoeas prevented compared with their untreated diagnostic night.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "patient",
+    "motivation",
+    "vendor-independent"
+   ]
+  },
+  {
+   "text": "Flag mismatches both ways: sleepy despite perfect CPAP use (look for another cause) or fine despite never using it (question the treatment).",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "clinician",
+    "questionnaire",
+    "alerts"
+   ]
+  },
+  {
+   "text": "Let patients report mask pain, noise or dryness from the app and get a nurse reply or fitting slot, instead of quietly giving up.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "patient",
+    "communication",
+    "support"
+   ]
+  },
+  {
+   "text": "Auto-generate the adherence reports health insurers require for device reimbursement, replacing manual exports from each vendor portal.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "insurer",
+    "admin",
+    "reporting"
+   ]
+  },
+  {
+   "text": "Flag machines silent for 30 days as abandoned and route them back to the waiting list, so dropout detection shortens queues.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "capacity",
+    "logistics",
+    "waitlist"
+   ]
+  },
+  {
+   "text": "Learn from every patient's leak data which mask models seal best on similar patients, so first masks are chosen on evidence.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "mask",
+    "clinic-learning",
+    "research"
+   ]
+  },
+  {
+   "text": "Require a reason when a nurse closes an adherence alert, so routine triage builds a structured dataset of why patients quit.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "research",
+    "workflow",
+    "data"
+   ]
+  },
+  {
+   "text": "Export pseudonymised cohorts combining sleep studies, telemetry and questionnaires with one query, so research needs no manual chart pulling.",
+   "wildness": 1,
+   "feasibility48h": 2,
+   "tags": [
+    "research",
+    "export",
+    "data"
+   ]
+  },
+  {
+   "text": "Randomise nudge wording and timing automatically, turning routine follow-up into a running trial of what keeps Czech patients on CPAP.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "research",
+    "behaviour",
+    "trial"
+   ]
+  },
+  {
+   "text": "Plug in a new device vendor or sleep-test system through one small connector, so the centre is never locked into a single manufacturer.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "modular",
+    "vendor-independent",
+    "integration"
+   ]
+  },
+  {
+   "text": "Read usage from a cheap smart plug on the machine's power cord, so old or unconnected CPAPs still report whether therapy happens.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "vendor-independent",
+    "sensor",
+    "adherence"
+   ]
+  },
+  {
+   "text": "Tell the ward whenever a known OSA patient is admitted or scheduled for surgery anywhere in FN Brno, so their CPAP and settings come along.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "hospital",
+    "safety",
+    "nis"
+   ]
+  },
+  {
+   "text": "Search NIS for likely undiagnosed OSA, such as resistant hypertension, atrial fibrillation or high BMI, and invite those patients for a sleep test.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "nis",
+    "case-finding",
+    "screening"
+   ]
+  },
+  {
+   "text": "Suggest re-testing when auto-pressure falls or weight drops sharply, so patients who may no longer need CPAP are identified.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "clinician",
+    "de-escalation",
+    "telemetry"
+   ]
+  },
+  {
+   "text": "Replay any patient's history night by night, showing the day the system would have alerted versus the visit where the dropout was noticed.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "demo",
+    "story",
+    "alerts"
+   ]
+  },
+  {
+   "text": "Run a structured first-month coaching programme with if-then plans for bad nights and re-engagement after breaks, since behavioural support lifts adherence.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "behaviour",
+    "patient",
+    "coaching"
+   ]
+  },
+  {
+   "text": "Issue professional drivers an adherence certificate for their licence medical, so sharing data earns them something instead of just being watched.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "incentive",
+    "patient",
+    "regulatory"
+   ]
+  },
+  {
+   "text": "Find each patient's own minimum effective nightly dose from where their sleepiness stops improving, replacing the one-size 4-hour rule.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "patient",
+    "personalisation",
+    "adherence"
+   ]
+  },
+  {
+   "text": "Optionally involve the bed partner, who sees progress and gets alerts on dropout, since partner support strongly drives CPAP use.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "partner",
+    "motivation",
+    "alerts"
+   ]
+  }
+ ]
+}

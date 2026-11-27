@@ -1,0 +1,1079 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>01 Patička menu</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --header: #1c5084;
+        --sidebar: #2a5a8a;
+        --sidebar-active: #50769c;
+        --titlebar: #163d62;
+        --content: #f0f0f4;
+        --line: #d8d8e0;
+        --ink: #1d2430;
+        --muted: #5b6476;
+        --lavender: #ddddf5;
+        --blue: #90d0e2;
+        --green: #90e092;
+        --red: #e09092;
+        --orange: #f8a841;
+        --today: #f5d356;
+        --icon-blue: #0666d1;
+        --icon-red: #c50f19;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #d9dde3;
+        color: var(--ink);
+        font:
+          14px/1.4 "Fira Sans",
+          "Segoe UI",
+          sans-serif;
+      }
+      .doc {
+        max-width: 1600px;
+        margin: 0 auto;
+        padding: 28px 24px 8px;
+      }
+      .doc a {
+        color: var(--header);
+      }
+      .doc h1 {
+        margin: 8px 0 4px;
+        font-size: 28px;
+        font-weight: 500;
+      }
+      .doc p {
+        max-width: 70ch;
+        margin: 0 0 12px;
+        color: var(--muted);
+      }
+      .zoom {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        color: var(--muted);
+      }
+      body:has(#z75:checked) .frame {
+        zoom: 0.75;
+      }
+      body:has(#z50:checked) .frame {
+        zoom: 0.5;
+      }
+      .state {
+        max-width: 1600px;
+        margin: 24px auto 40px;
+        padding: 0 24px;
+      }
+      .state h2 {
+        margin: 0 0 8px;
+        font-size: 17px;
+        font-weight: 500;
+      }
+      .state h2 span {
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .frame {
+        position: relative;
+        width: 1600px;
+        height: 900px;
+        overflow: hidden;
+        background: url(chameleon-cekarna.png) no-repeat 0 0;
+        box-shadow: 0 0 0 1px #b9c0ca;
+      }
+      svg.i {
+        width: 18px;
+        height: 18px;
+        flex: none;
+      }
+
+      /* Entry point: two buttons in the empty sidebar footer, styled like
+         Chameleon's own sidebar items and F-key buttons. */
+      .dock {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 231px;
+        padding: 10px 8px 12px;
+        border-top: 1px solid #ffffff24;
+        background: var(--sidebar);
+        display: grid;
+        gap: 6px;
+      }
+      .dock button {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        width: 100%;
+        height: 38px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 2px;
+        font: inherit;
+        font-size: 15px;
+        text-align: left;
+        color: var(--ink);
+        background: var(--lavender);
+      }
+      .dock button.report {
+        background: var(--orange);
+      }
+      .dock button.on {
+        outline: 2px solid #fff;
+        outline-offset: 1px;
+      }
+      .dock kbd {
+        margin-left: auto;
+        font: 12px "Fira Sans";
+        color: #3d4660;
+      }
+
+      /* Panel: a Chameleon window that opens over the sidebar and calendar,
+         never over the grid or the F-key panel. */
+      .win {
+        position: absolute;
+        left: 6px;
+        bottom: 104px;
+        width: 470px;
+        display: flex;
+        flex-direction: column;
+        background: var(--content);
+        border: 1px solid var(--titlebar);
+        box-shadow: 4px 6px 18px #0b223a55;
+      }
+      .win.wide {
+        width: 860px;
+      }
+      .win-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 28px;
+        padding: 0 4px 0 10px;
+        color: #fff;
+        background: var(--titlebar);
+        font-size: 14px;
+      }
+      .win-title b {
+        font-weight: 500;
+      }
+      .win-title .x {
+        margin-left: auto;
+        display: grid;
+        place-items: center;
+        width: 22px;
+        height: 20px;
+        background: #d33;
+      }
+      .win-title .x svg {
+        width: 14px;
+        height: 14px;
+      }
+      .tabs {
+        display: flex;
+        gap: 2px;
+        padding: 6px 8px 0;
+        background: #e2e2ea;
+        border-bottom: 1px solid var(--line);
+      }
+      .tabs span {
+        padding: 6px 14px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .tabs span.on {
+        color: var(--ink);
+        background: var(--content);
+        border: 1px solid var(--line);
+        border-bottom-color: var(--content);
+        margin-bottom: -1px;
+      }
+      .body {
+        padding: 10px;
+        display: grid;
+        gap: 10px;
+      }
+      .field {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 34px;
+        padding: 0 10px;
+        background: #fff;
+        border: 1px solid #a9b0c0;
+        font-size: 15px;
+      }
+      .field .ph {
+        color: #8b93a5;
+      }
+      .caption {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .list {
+        background: #fff;
+        border: 1px solid var(--line);
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 2px 12px;
+        padding: 7px 10px;
+        border-bottom: 1px solid #ececf2;
+      }
+      .row:nth-child(even) {
+        background: #f6f6fa;
+      }
+      .row:last-child {
+        border-bottom: 0;
+      }
+      .row.sel {
+        background: #cfe0d6;
+      }
+      .row .t {
+        font-size: 15px;
+      }
+      .row .m {
+        grid-column: 1;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .row .pg {
+        grid-row: 1 / span 2;
+        grid-column: 2;
+        align-self: center;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      mark {
+        background: var(--today);
+        color: inherit;
+        padding: 0 1px;
+      }
+      .fkeys {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .fkey {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 34px;
+        padding: 0 12px;
+        border: 0;
+        font: inherit;
+        font-size: 15px;
+        color: var(--ink);
+        background: var(--lavender);
+      }
+      .fkey.blue {
+        background: var(--blue);
+      }
+      .fkey.green {
+        background: var(--green);
+      }
+      .fkey.orange {
+        background: var(--orange);
+      }
+      .fkey.right {
+        margin-left: auto;
+      }
+      .fkey .i {
+        color: var(--icon-blue);
+      }
+      textarea {
+        width: 100%;
+        height: 118px;
+        padding: 8px 10px;
+        border: 1px solid #a9b0c0;
+        font: 15px/1.45 "Fira Sans";
+        color: var(--ink);
+        resize: none;
+      }
+      .attach {
+        background: #fff;
+        border: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .attach h3 {
+        margin: 0;
+        padding: 6px 10px;
+        font-size: 13px;
+        font-weight: 500;
+        background: #e2e2ea;
+      }
+      .attach dl {
+        display: grid;
+        grid-template-columns: 112px 1fr;
+        margin: 0;
+        padding: 6px 10px 8px;
+        gap: 3px 10px;
+      }
+      .attach dt {
+        color: var(--muted);
+      }
+      .attach dd {
+        margin: 0;
+      }
+      .replay {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 8px 10px 0;
+      }
+      .thumb {
+        position: relative;
+        width: 120px;
+        height: 68px;
+        flex: none;
+        background: url(chameleon-cekarna.png) 0 0 / 120px 68px;
+        border: 1px solid #9aa3b5;
+      }
+      .thumb::after {
+        content: "";
+        position: absolute;
+        inset: 22px 48px;
+        border-left: 16px solid #fff;
+        border-top: 12px solid transparent;
+        border-bottom: 12px solid transparent;
+        filter: drop-shadow(0 0 2px #0008);
+      }
+      .listen {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 10px;
+        background: #fde9c9;
+        border: 1px solid var(--orange);
+        font-size: 14px;
+      }
+      .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--icon-red);
+      }
+      .bars {
+        display: flex;
+        gap: 2px;
+        align-items: center;
+        height: 18px;
+      }
+      .bars i {
+        width: 3px;
+        background: #b36a00;
+      }
+      .interim {
+        color: #8b93a5;
+      }
+      .status {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        padding: 14px;
+        background: #fff;
+        border: 1px solid var(--line);
+      }
+      .status.ok {
+        border-left: 6px solid #3a9a4a;
+      }
+      .status.err {
+        border-left: 6px solid var(--icon-red);
+      }
+      .status h3 {
+        margin: 0 0 4px;
+        font-size: 17px;
+        font-weight: 500;
+      }
+      .status p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .ref {
+        font-size: 22px;
+        letter-spacing: 0.02em;
+        color: var(--ink);
+      }
+      .progress {
+        height: 6px;
+        background: #e2e2ea;
+      }
+      .progress i {
+        display: block;
+        width: 64%;
+        height: 100%;
+        background: var(--header);
+      }
+      .step {
+        display: grid;
+        grid-template-columns: 300px 1fr;
+        gap: 10px;
+      }
+      .step ol {
+        margin: 0;
+        padding: 10px 10px 10px 32px;
+        background: #fff;
+        border: 1px solid var(--line);
+        font-size: 15px;
+      }
+      .step li {
+        margin-bottom: 6px;
+      }
+      .step li.cur {
+        background: #fff4c4;
+        outline: 3px solid #fff4c4;
+      }
+      .shot {
+        border: 1px solid #9aa3b5;
+        background: #fff;
+      }
+      .shot img {
+        display: block;
+        width: 100%;
+      }
+      .crumb {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .detail {
+        position: absolute;
+        inset: 0;
+        background: #0b223a55;
+      }
+      .detail .win {
+        bottom: auto;
+        top: 140px;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" class="sprite" aria-hidden="true">
+      <symbol id="i-help" viewBox="0 0 24 24">
+        <circle
+          cx="12"
+          cy="12"
+          r="9"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+        <path
+          d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.7.3-1 .9-1 1.7"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+        <circle cx="12" cy="17" r="1.2" fill="currentColor" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path
+          d="M12 3 2 20h20L12 3Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M12 10v4.5"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+        <circle cx="12" cy="17.2" r="1.2" fill="currentColor" />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24">
+        <rect
+          x="9"
+          y="3"
+          width="6"
+          height="11"
+          rx="3"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+        <path
+          d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle
+          cx="10.5"
+          cy="10.5"
+          r="6.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+        <path
+          d="m15.5 15.5 5 5"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path
+          d="m6 6 12 12M18 6 6 18"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path
+          d="m4.5 12.5 5 5 10-11"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-send" viewBox="0 0 24 24">
+        <path
+          d="M3 11.5 21 3l-6.5 18-3-7.5L3 11.5Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path
+          d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5V5.5ZM12 6v13.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-retry" viewBox="0 0 24 24">
+        <path
+          d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-back" viewBox="0 0 24 24">
+        <path
+          d="M15 5 8 12l7 7"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+    </svg>
+
+    <header class="doc">
+      <a href="index.html">Všechny směry</a>
+      <h1>01 Patička menu: nativní Chameleon</h1>
+      <p>
+        Dvě tlačítka v prázdné patičce levého menu, ve stejných barvách a
+        tvarech jako F-tlačítka Chameleonu. Nápověda i hlášení se otevírají jako
+        běžné okno Chameleonu nad menu a kalendářem; tabulka a pravý panel
+        zůstávají volné.
+      </p>
+      <form class="zoom">
+        Měřítko
+        <label><input type="radio" name="z" id="z100" checked /> 100 %</label>
+        <label><input type="radio" name="z" id="z75" /> 75 %</label>
+        <label><input type="radio" name="z" id="z50" /> 50 %</label>
+      </form>
+    </header>
+
+    <!-- 1 -->
+    <section class="state">
+      <h2>
+        Výchozí stav
+        <span>tlačítka čekají v patičce menu, nic nepřekrývají</span>
+      </h2>
+      <div class="frame">
+        <div class="dock">
+          <button type="button">
+            <svg class="i"><use href="#i-help" /></svg>Nápověda k Čekárně<kbd
+              >F1</kbd
+            >
+          </button>
+          <button type="button" class="report">
+            <svg class="i"><use href="#i-alert" /></svg>Nahlásit problém
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 -->
+    <section class="state">
+      <h2>
+        Nápověda <span>návody k obrazovce, na které uživatel právě je</span>
+      </h2>
+      <div class="frame">
+        <div class="win">
+          <div class="win-title">
+            <svg class="i"><use href="#i-book" /></svg><b>Nápověda | Čekárna</b
+            ><span class="x"
+              ><svg><use href="#i-x" /></svg
+            ></span>
+          </div>
+          <div class="tabs">
+            <span class="on">Pro tuto obrazovku</span
+            ><span>Všechny návody (85)</span>
+          </div>
+          <div class="body">
+            <div class="field">
+              <svg class="i"><use href="#i-search" /></svg
+              ><span class="ph">Hledat ve všech návodech…</span>
+            </div>
+            <div class="caption">Návody k modulu Čekárna a Ambulance</div>
+            <div class="list">
+              <div class="row sel">
+                <span class="t">Ambulance, zprávy</span
+                ><span class="m">SONIS, lékař</span
+                ><span class="pg">PDF, 12 str.</span>
+              </div>
+              <div class="row">
+                <span class="t">Objednací knihy</span
+                ><span class="m">SONIS, obecné</span
+                ><span class="pg">PDF, 9 str.</span>
+              </div>
+              <div class="row">
+                <span class="t">Ambulance</span
+                ><span class="m">SONIS, sestra</span
+                ><span class="pg">PDF, 14 str.</span>
+              </div>
+              <div class="row">
+                <span class="t"
+                  >Výběr pacienta v GF pomocí čtečky QR kódů pro SONIS</span
+                ><span class="m">SONIS, obecné</span
+                ><span class="pg">PDF, 3 str.</span>
+              </div>
+              <div class="row">
+                <span class="t">Chameleon – základní ovládání</span
+                ><span class="m">SONIS, obecné</span
+                ><span class="pg">PDF, 18 str.</span>
+              </div>
+              <div class="row">
+                <span class="t">Ověření pojištěnce přes službu B2B</span
+                ><span class="m">SONIS, obecné</span
+                ><span class="pg">PDF, 4 str.</span>
+              </div>
+            </div>
+            <div class="fkeys">
+              <button type="button" class="fkey blue">
+                <svg class="i"><use href="#i-book" /></svg>Enter – Otevřít
+              </button>
+              <button type="button" class="fkey right">Esc – Zavřít</button>
+            </div>
+          </div>
+        </div>
+        <div class="dock">
+          <button type="button" class="on">
+            <svg class="i"><use href="#i-help" /></svg>Nápověda k Čekárně<kbd
+              >F1</kbd
+            >
+          </button>
+          <button type="button" class="report">
+            <svg class="i"><use href="#i-alert" /></svg>Nahlásit problém
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 -->
+    <section class="state">
+      <h2>
+        Hledání <span>výsledky ukazují nalezený krok a stranu v PDF</span>
+      </h2>
+      <div class="frame">
+        <div class="win">
+          <div class="win-title">
+            <svg class="i"><use href="#i-book" /></svg><b>Nápověda | Hledání</b
+            ><span class="x"
+              ><svg><use href="#i-x" /></svg
+            ></span>
+          </div>
+          <div class="tabs">
+            <span>Pro tuto obrazovku</span
+            ><span class="on">Všechny návody (85)</span>
+          </div>
+          <div class="body">
+            <div class="field">
+              <svg class="i"><use href="#i-search" /></svg>nová radioterapie
+            </div>
+            <div class="caption">4 shody ve 2 návodech</div>
+            <div class="list">
+              <div class="row sel">
+                <span class="t">Základy ovládání RT modulu – lékař/ka</span
+                ><span class="m"
+                  >Krok 2: Pro založení <mark>nové radioterapie</mark> klikněte
+                  na tlačítko „<mark>Nová radioterapie</mark>“.</span
+                ><span class="pg">str. 3</span>
+              </div>
+              <div class="row">
+                <span class="t">Základy ovládání RT modulu – lékař/ka</span
+                ><span class="m"
+                  >Krok 1: V menu zvolte „04 Ambulance → Nová žádanka →
+                  <mark>Radioterapie</mark>“.</span
+                ><span class="pg">str. 1</span>
+              </div>
+              <div class="row">
+                <span class="t">Základy ovládání RT modulu – lékař/ka</span
+                ><span class="m"
+                  >Krok 6: Po ukončení <mark>radioterapie</mark> nelze do série
+                  přidávat další záznamy.</span
+                ><span class="pg">str. 7</span>
+              </div>
+              <div class="row">
+                <span class="t">Účtování v modulu RT</span
+                ><span class="m"
+                  >Účtování konzilia a průběžných kontrol
+                  <mark>radioterapie</mark></span
+                ><span class="pg">str. 2</span>
+              </div>
+            </div>
+            <div class="fkeys">
+              <button type="button" class="fkey blue">
+                <svg class="i"><use href="#i-book" /></svg>Enter – Zobrazit krok
+              </button>
+              <button type="button" class="fkey">Otevřít celé PDF</button>
+            </div>
+          </div>
+        </div>
+        <div class="dock">
+          <button type="button" class="on">
+            <svg class="i"><use href="#i-help" /></svg>Nápověda k Čekárně<kbd
+              >F1</kbd
+            >
+          </button>
+          <button type="button" class="report">
+            <svg class="i"><use href="#i-alert" /></svg>Nahlásit problém
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 -->
+    <section class="state">
+      <h2>
+        Náhled kroku
+        <span>okno se rozšíří, krok je zvýrazněný, snímek je z návodu</span>
+      </h2>
+      <div class="frame">
+        <div class="win wide">
+          <div class="win-title">
+            <svg class="i"><use href="#i-book" /></svg
+            ><b>Základy ovládání RT modulu – lékař/ka | str. 2–3</b
+            ><span class="x"
+              ><svg><use href="#i-x" /></svg
+            ></span>
+          </div>
+          <div class="body">
+            <div class="fkeys">
+              <button type="button" class="fkey">
+                <svg class="i"><use href="#i-back" /></svg>Zpět na výsledky
+              </button>
+              <span class="crumb"
+                >2. Vstup do RT modulu a zobrazení čekajících žádanek</span
+              >
+            </div>
+            <div class="step">
+              <ol>
+                <li>
+                  V hlavním menu zvolte „06 Radioterapie → Radioterapie a
+                  požadavky“.
+                </li>
+                <li>Přepněte na záložku „Žádosti čekající na vyřízení“.</li>
+                <li>Vyberte žádanku ze seznamu.</li>
+                <li>
+                  Pro zobrazení detailů žádanky stiskněte „F6 – Zobrazit“.
+                </li>
+                <li class="cur">
+                  Pro založení nové radioterapie klikněte na tlačítko „Nová
+                  radioterapie“.
+                </li>
+              </ol>
+              <div class="shot">
+                <img
+                  src="navod-rt-zadosti.png"
+                  alt="Snímek z návodu: seznam žádostí čekajících na vyřízení"
+                />
+              </div>
+            </div>
+            <div class="fkeys">
+              <button type="button" class="fkey">Předchozí krok</button>
+              <button type="button" class="fkey">Další krok</button>
+              <button type="button" class="fkey blue right">
+                <svg class="i"><use href="#i-book" /></svg>Otevřít celé PDF
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="dock">
+          <button type="button" class="on">
+            <svg class="i"><use href="#i-help" /></svg>Nápověda k Čekárně<kbd
+              >F1</kbd
+            >
+          </button>
+          <button type="button" class="report">
+            <svg class="i"><use href="#i-alert" /></svg>Nahlásit problém
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5 -->
+    <section class="state">
+      <h2>
+        Hlášení: psaní <span>jedna věta stačí, zbytek se přiloží sám</span>
+      </h2>
+      <div class="frame">
+        <div class="win">
+          <div class="win-title">
+            <svg class="i"><use href="#i-alert" /></svg
+            ><b>Nahlásit problém | Čekárna</b
+            ><span class="x"
+              ><svg><use href="#i-x" /></svg
+            ></span>
+          </div>
+          <div class="body">
+            <div class="caption">Co se stalo? Stačí jedna věta.</div>
+            <textarea aria-label="Popis problému">
+Po kliknutí na Uložit se žádanka neuložila a objevila se chyba.</textarea>
+            <div class="attach">
+              <h3>Automaticky se přiloží</h3>
+              <div class="replay">
+                <span class="thumb"></span>
+                <span
+                  >Záznam obrazovky za posledních 58 s<br /><span
+                    class="caption"
+                    >co jste dělal(a) před odesláním</span
+                  ></span
+                >
+              </div>
+              <dl>
+                <dt>Obrazovka</dt>
+                <dd>Čekárna, 27.11.2026</dd>
+                <dt>Uživatel</dt>
+                <dd>U5092, oddělení A-ONK2</dd>
+                <dt>Pacient</dt>
+                <dd>bez pacienta</dd>
+                <dt>Chyby systému</dt>
+                <dd>1 chyba serveru (500), 2 hlášky v konzoli</dd>
+              </dl>
+            </div>
+            <div class="fkeys">
+              <button type="button" class="fkey">
+                <svg class="i"><use href="#i-mic" /></svg>Diktovat
+              </button>
+              <button type="button" class="fkey green right">
+                <svg class="i"><use href="#i-send" /></svg>Ctrl+Enter – Odeslat
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="dock">
+          <button type="button">
+            <svg class="i"><use href="#i-help" /></svg>Nápověda k Čekárně<kbd
+              >F1</kbd
+            >
+          </button>
+          <button type="button" class="report on">
+            <svg class="i"><use href="#i-alert" /></svg>Nahlásit problém
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 -->
+    <section class="state">
+      <h2>
+        Diktování
+        <span>text se píše během mluvení, šedá část se ještě upřesňuje</span>
+      </h2>
+      <div class="frame">
+        <div class="win">
+          <div class="win-title">
+            <svg class="i"><use href="#i-alert" /></svg
+            ><b>Nahlásit problém | Čekárna</b
+            ><span class="x"
+              ><svg><use href="#i-x" /></svg
+            ></span>
+          </div>
+          <div class="body">
+            <div class="listen">
+              <span class="dot"></span>
+              <b>Poslouchám…</b>
+              <span class="bars"
+                ><i style="height: 6px"></i><i style="height: 14px"></i
+                ><i style="height: 18px"></i><i style="height: 9px"></i
+                ><i style="height: 15px"></i><i style="height: 5px"></i
+                ><i style="height: 12px"></i
+              ></span>
+              <span class="caption">0:07</span>
+            </div>
+            <div
+              class="field"
+              style="
+                height: 118px;
+                align-items: flex-start;
+                padding-top: 8px;
+                font-size: 15px;
+              "
+            >
+              <span
+                >Po kliknutí na Uložit se žádanka neuložila
+                <span class="interim">a objevila se chy</span></span
+              >
+            </div>
+            <div class="caption">
+              Mluvte normálně. Diktování skončí po pauze nebo tlačítkem Hotovo.
+            </div>
+            <div class="fkeys">
+              <button type="button" class="fkey orange">
+                <svg class="i"><use href="#i-check" /></svg>Hotovo
+              </button>
+              <button type="button" class="fkey">Zrušit diktování</button>
+              <button type="button" class="fkey green right" disabled>
+                <svg class="i"><use href="#i-send" /></svg>Odeslat
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="dock">
+          <button type="button">
+            <svg class="i"><use href="#i-help" /></svg>Nápověda k Čekárně<kbd
+              >F1</kbd
+            >
+          </button>
+          <button type="button" class="report on">
+            <svg class="i"><use href="#i-alert" /></svg>Nahlásit problém
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7 -->
+    <section class="state">
+      <h2>
+        Odesílání, odesláno, chyba <span>tři konce téhož okna vedle sebe</span>
+      </h2>
+      <div class="frame">
+        <div
+          class="win"
+          style="bottom: auto; top: 130px; left: 30px; width: 470px"
+        >
+          <div class="win-title">
+            <svg class="i"><use href="#i-alert" /></svg
+            ><b>Nahlásit problém | Odesílám</b>
+          </div>
+          <div class="body">
+            <div class="status">
+              <div>
+                <h3>Odesílám hlášení…</h3>
+                <p>Text, záznam obrazovky (58 s) a kontext obrazovky.</p>
+              </div>
+            </div>
+            <div class="progress"><i></i></div>
+            <div class="caption">
+              Můžete pokračovat v práci, okno se zavře samo.
+            </div>
+          </div>
+        </div>
+        <div
+          class="win"
+          style="bottom: auto; top: 130px; left: 565px; width: 470px"
+        >
+          <div class="win-title">
+            <svg class="i"><use href="#i-check" /></svg
+            ><b>Nahlásit problém | Odesláno</b
+            ><span class="x"
+              ><svg><use href="#i-x" /></svg
+            ></span>
+          </div>
+          <div class="body">
+            <div class="status ok">
+              <div>
+                <h3>Hlášení odesláno</h3>
+                <p>Oddělení ONIS ho dostalo i se záznamem obrazovky.</p>
+                <p style="margin-top: 10px">Číslo hlášení</p>
+                <div class="ref">HL-2026-0412</div>
+              </div>
+            </div>
+            <div class="caption">
+              Stav hlášení najdete v helpdesku pod tímto číslem.
+            </div>
+            <div class="fkeys">
+              <button type="button" class="fkey green right">
+                Esc – Zavřít
+              </button>
+            </div>
+          </div>
+        </div>
+        <div
+          class="win"
+          style="bottom: auto; top: 130px; left: 1100px; width: 470px"
+        >
+          <div class="win-title">
+            <svg class="i"><use href="#i-alert" /></svg
+            ><b>Nahlásit problém | Neodesláno</b
+            ><span class="x"
+              ><svg><use href="#i-x" /></svg
+            ></span>
+          </div>
+          <div class="body">
+            <div class="status err">
+              <div>
+                <h3>Hlášení se nepodařilo odeslat</h3>
+                <p>
+                  Server helpdesku neodpovídá. Text i záznam zůstaly uložené v
+                  tomto počítači; další pokus proběhne automaticky za 30 s.
+                </p>
+              </div>
+            </div>
+            <div class="fkeys">
+              <button type="button" class="fkey orange">
+                <svg class="i"><use href="#i-retry" /></svg>Zkusit znovu
+              </button>
+              <button type="button" class="fkey">Zkopírovat text</button>
+            </div>
+            <div class="caption">
+              Pokud to spěchá, volejte helpdesk ONIS (telefon na intranetu).
+            </div>
+          </div>
+        </div>
+        <div class="dock">
+          <button type="button">
+            <svg class="i"><use href="#i-help" /></svg>Nápověda k Čekárně<kbd
+              >F1</kbd
+            >
+          </button>
+          <button type="button" class="report">
+            <svg class="i"><use href="#i-alert" /></svg>Nahlásit problém
+          </button>
+        </div>
+      </div>
+    </section>
+  </body>
+</html>

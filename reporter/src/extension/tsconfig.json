@@ -1,0 +1,22 @@
+{
+  // The Chrome extension. Its own tsconfig.json (not one in the project root)
+  // because the type-aware linter picks the nearest tsconfig.json of a file.
+  // Server files come in only through the background's type-only `Api` import.
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    // Bundled by Vite; also, wxt/browser's types use extensionless imports
+    // that nodenext cannot resolve (they would silently become `any`).
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact"
+  },
+  "include": [
+    ".",
+    "../shared",
+    "../../wxt.config.ts",
+    "../../../tooling/reset.d.ts"
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "name": "@hack/reporter",
+  "private": true,
+  "type": "module",
+  "description": "Bug reporting for the MOÚ NIS: a Chrome extension that records a session replay, and a server with an IT portal that stores and shows reports.",
+  "scripts": {
+    "dev": "pnpm run \"/^dev:/\"",
+    "dev:server": "pnpm db:push && NODE_ENV=development tsx watch --clear-screen=false --include \"static/*\" --env-file-if-exists=.env src/server/main.ts",
+    "dev:extension": "wxt",
+    "dev:css": "tailwindcss -i ./src/input.css -o ./static/styles.css --watch",
+    "start": "pnpm db:push && pnpm css:build && tsx --env-file-if-exists=.env src/server/main.ts",
+    "css:build": "tailwindcss -i ./src/input.css -o ./static/styles.css --minify",
+    "db:push": "node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs push --force",
+    "auth:hash": "node src/server/auth-hash.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.static.json && tsc -p src/extension"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.8",
+    "@hono/standard-validator": "0.4.1",
+    "@libsql/client": "0.18.0",
+    "@rrweb/rrweb-plugin-console-record": "2.2.2",
+    "clsx": "2.1.1",
+    "drizzle-orm": "0.45.4",
+    "hono": "4.13.18",
+    "preact": "11.2.0",
+    "rrweb": "2.2.2",
+    "rrweb-player": "2.2.2",
+    "tailwind-merge": "3.7.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "2.10.6",
+    "@tailwindcss/cli": "4.3.5",
+    "drizzle-kit": "0.31.11",
+    "tailwindcss": "4.3.5",
+    "tsx": "4.23.15",
+    "vite": "8.3.8",
+    "wxt": "0.21.5"
+  }
+}

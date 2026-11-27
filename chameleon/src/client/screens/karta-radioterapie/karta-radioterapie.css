@@ -1,0 +1,250 @@
+.rt-card {
+  height: 100%;
+}
+.rt-card__empty {
+  padding: 40px;
+  font-size: 18px;
+  color: #567;
+}
+.rt-card .card__nav button {
+  min-height: 46px;
+}
+
+/* Record tabs: [left column] grid + preview, F-key panel. */
+.rt-records {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 206px;
+  height: 100%;
+  padding: 4px 0 0 4px;
+}
+.rt-records--left {
+  grid-template-columns: minmax(0, 300px) minmax(0, 1fr) 206px;
+}
+.rt-card__left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 30px 6px 0 0;
+  min-height: 0;
+  overflow: auto;
+}
+.rt-card__mini {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  flex-shrink: 0;
+  height: 250px;
+}
+.rt-card__mini-head,
+.rt-records__head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  font-size: 14px;
+}
+.rt-card__mini-head > span,
+.rt-records__head > span {
+  flex: 1;
+}
+.rt-card__mini-head .action-button,
+.rt-records__head .action-button {
+  min-height: 26px;
+  padding: 0 6px;
+  font-size: 14px;
+}
+.rt-records__main {
+  display: grid;
+  grid-template-rows: 34px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px;
+  min-height: 0;
+  padding: 26px 4px 4px 0;
+}
+.rt-records__preview,
+.rt-card__doc {
+  overflow: auto;
+  padding: 0 8px 8px;
+  background: #fff;
+  border: 1px solid var(--grid-line);
+}
+.rt-records__preview h3,
+.rt-card__doc-item h3 {
+  margin: 0 -8px 6px;
+  padding: 3px 8px;
+  background: #a9a6c6;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+}
+.rt-card__doc {
+  height: 100%;
+}
+.rt-card__doc-item {
+  margin-bottom: 10px;
+}
+.grid tr.rt-row--billed {
+  background: #cfe2f8;
+  color: #0b3f86;
+}
+
+/* Record form: form, Dokumentace pane, OK / OK + Souhlas / Zrušit. */
+.rt-form-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 430px) 206px;
+  gap: 6px;
+  height: 100%;
+  padding: 6px 0 0 6px;
+}
+.rt-form-view__form {
+  position: relative;
+  overflow: auto;
+  padding: 16px 10px 30px;
+  background: #fff;
+  border: 1px solid var(--grid-line);
+}
+.rt-form-view__title {
+  text-align: right;
+  font-size: 26px;
+  color: var(--module-title);
+}
+.rt-form-view__doc {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+
+/* Položky účtování. */
+.modal.rt-billing {
+  inset: 90px 60px 30px 60px;
+}
+.modal.rt-billing .modal__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 220px;
+  gap: 8px;
+}
+.rt-billing__body {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  gap: 4px;
+  min-height: 0;
+}
+.rt-billing__entry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid var(--grid-line);
+}
+.rt-billing__entry > .tabs {
+  flex-basis: 100%;
+}
+.rt-billing__entry label,
+.rt-billing__account {
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  color: #777;
+}
+.rt-billing__entry input {
+  width: 130px;
+  height: 30px;
+  border: 1px solid #aaa;
+  border-radius: 3px;
+  font-size: 14px;
+}
+.rt-billing__entry input[type="number"] {
+  width: 60px;
+}
+.rt-billing__entry .action-button {
+  min-height: 50px;
+  font-size: 17px;
+}
+.rt-billing__account {
+  margin-left: 40px;
+}
+.rt-billing__result {
+  font-size: 13px;
+  padding: 2px 6px;
+}
+.rt-billing__items {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 70px 220px;
+  gap: 6px;
+  min-height: 0;
+}
+.rt-billing__steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rt-billing__steps button {
+  height: 60px;
+  border: 0;
+  font-size: 26px;
+}
+.rt-billing__plus {
+  background: var(--tone-green);
+}
+.rt-billing__minus {
+  background: var(--tone-red);
+}
+.rt-billing__delete {
+  margin-top: auto;
+  height: 36px !important;
+}
+.rt-billing__lists {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+  border: 1px solid var(--grid-line);
+  background: #fff;
+}
+.rt-billing__lists-title {
+  padding: 4px 6px;
+  font-size: 18px;
+}
+.rt-billing__lists-head {
+  padding: 2px 6px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--grid-line);
+}
+.rt-billing__lists button {
+  padding: 4px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--grid-line);
+  background: #f3f3f7;
+  text-align: left;
+  font-size: 14px;
+}
+.rt-billing__lists button:hover:not(:disabled) {
+  background: var(--grid-selected);
+  color: #fff;
+}
+.rt-billing__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rt-billing__panel .action-button {
+  min-height: 32px;
+  font-size: 19px;
+}
+.rt-billing__statement table {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.rt-billing__statement td {
+  padding: 3px 4px;
+  border-bottom: 1px solid var(--grid-line);
+}
+
+/* Restored (small) windows: columns shrink and clip instead of overlapping the panel. */
+.rt-records > *,
+.rt-form-view > *,
+.rt-billing__items > *,
+.rt-records__main > * {
+  min-width: 0;
+}

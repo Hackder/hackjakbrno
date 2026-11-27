@@ -1,0 +1,80 @@
+.zadanka-rt {
+  display: grid;
+  grid-template: minmax(0, 1fr) 22px / minmax(0, 1fr) 170px;
+  grid-template-areas: "form panel" "status panel";
+  height: 100%;
+  background: #fff;
+}
+.zadanka-rt__form {
+  grid-area: form;
+  overflow: auto;
+  padding: 24px 12px 40px 40px;
+}
+.zadanka-rt__status {
+  grid-area: status;
+  padding: 0 6px;
+  background: #e8e8ec;
+  color: #888;
+  font-size: 12px;
+  line-height: 22px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.zadanka-rt__panel {
+  grid-area: panel;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 50px 4px 6px 0;
+  background: linear-gradient(90deg, #fff, var(--content-bg));
+  min-height: 0;
+}
+.zadanka-rt__jump {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  background: #e4c4f4;
+  font-size: 15px;
+}
+.zadanka-rt__jump--big {
+  height: 48px;
+  font-size: 22px;
+}
+.zadanka-rt__buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+}
+.zadanka-rt__buttons .action-button {
+  min-height: 30px;
+  font-size: 19px;
+  gap: 10px;
+}
+.zadanka-rt__ok .action-button {
+  width: 100%;
+  min-height: 60px;
+  justify-content: center;
+  font-size: 22px;
+}
+.zadanka-rt__requesters {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.zadanka-rt__requesters button {
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 6px 10px;
+  border: 0;
+  background: var(--tone-lavender);
+  text-align: left;
+  font-size: 15px;
+}
+.zadanka-rt > * {
+  min-width: 0;
+}

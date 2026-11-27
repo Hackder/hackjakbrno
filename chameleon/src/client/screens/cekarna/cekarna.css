@@ -1,0 +1,121 @@
+.cekarna {
+  display: grid;
+  grid-template: 62px 1fr / 168px 1fr 206px;
+  grid-template-areas: "filters filters panel" "calendar list panel";
+  height: 100%;
+  padding-left: 4px;
+}
+.cekarna__filters {
+  grid-area: filters;
+  padding: 6px 4px 0 2px;
+}
+.cekarna__caption {
+  font-size: 12px;
+  margin-bottom: 3px;
+}
+.cekarna__filter-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.quick-filter {
+  display: grid;
+  place-items: center;
+  width: 33px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid #b6b6e0;
+  border-radius: 2px;
+  background: var(--tone-state);
+}
+.quick-filter[aria-pressed="true"] {
+  background: var(--tone-orange);
+}
+.quick-filter--red {
+  background: var(--tone-red);
+}
+.cekarna__search {
+  flex: 1;
+  height: 30px;
+  margin: 0 6px 0 2px;
+  border: 1px solid #aaa;
+  border-radius: 3px;
+  font-size: 15px;
+}
+.cekarna .calendar {
+  grid-area: calendar;
+  padding-top: 2px;
+}
+.cekarna__list {
+  grid-area: list;
+  display: grid;
+  grid-template-rows: 1fr 120px;
+  min-height: 0;
+  margin: 0 4px 0 4px;
+  gap: 2px;
+}
+.cekarna__detail {
+  background: #fff;
+  padding: 6px 4px;
+  font-size: 12px;
+  border-top: 1px solid #e4e4ea;
+}
+.cekarna .action-panel {
+  grid-area: panel;
+}
+.cekarna__departments {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cekarna__departments button {
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 6px 10px;
+  border: 0;
+  background: var(--tone-lavender);
+  text-align: left;
+  font-size: 15px;
+}
+.cekarna__edit {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+.cekarna__edit label {
+  display: flex;
+  flex-direction: column;
+}
+.cekarna__edit input:not([type="checkbox"]) {
+  height: 28px;
+  font-size: 15px;
+}
+.cekarna__edit .cekarna__check {
+  flex-direction: row;
+  gap: 6px;
+  align-items: center;
+}
+
+/* Row colors by state. */
+.grid tr.row--prisel {
+  background: #dff5df;
+}
+.grid tr.row--osetreni {
+  background: #fff4c2;
+}
+.grid tr.row--ceka {
+  background: #e4e4fa;
+}
+.grid tr.row--odbaveni {
+  background: #ddf3f8;
+}
+.grid tr.row--ukonceno {
+  color: #7a7a7a;
+}
+.grid tr.row--tel_konzultace {
+  background: #e2eefb;
+}
+.grid tr.row--storno {
+  background: #f6dcdc;
+  text-decoration: line-through;
+}

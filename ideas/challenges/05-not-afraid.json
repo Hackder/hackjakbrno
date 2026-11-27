@@ -1,0 +1,327 @@
+{
+ "id": "05",
+ "title": "Nebojím se výkonu",
+ "org": "FN Brno · Children's Hospital",
+ "problem": "Children arriving for blood draws, ECG or ultrasound at FN Brno fear the unknown, and that fear, often amplified by unprepared or anxious parents, makes procedures harder, longer and more painful for everyone.",
+ "existing": [
+  {
+   "name": "Little Journey",
+   "note": "UK app (Dr Chris Evans/UCL) with 360° VR tours of real hospital rooms, age-tailored animations and parent checklists; RCT 'Little Trial' with 304 children.",
+   "url": "https://www.kch.nhs.uk/news/kings-takes-younger-patients-on-a-little-journey/"
+  },
+  {
+   "name": "Smileyscope",
+   "note": "Australian VR headset that maps virtual story events to real procedure steps (cold wipe = cool wave, needle = fish nibble), FDA-cleared for needle pain.",
+   "url": "https://smileyscope.com/"
+  },
+  {
+   "name": "Korean pre-procedural VR education RCT",
+   "note": "60 children aged 4–8 shown a VR video of the venipuncture beforehand had less pain and anxiety and were easier for phlebotomists.",
+   "url": "https://www.frontiersin.org/articles/10.3389/fmed.2022.849541"
+  },
+  {
+   "name": "Hong Kong immersive VR venipuncture RCT",
+   "note": "JAMA Netw Open 2023 trial in 4–12-year-olds: immersive VR reduced pain and anxiety versus standard care.",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9936341"
+  },
+  {
+   "name": "Buzzy (cold + vibration)",
+   "note": "Bee-shaped device using gate-control theory; 2024 meta-analysis of 19 RCTs shows large pain and anxiety reductions in needle procedures.",
+   "url": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11018245/"
+  },
+  {
+   "name": "Child Life medical play & preparation",
+   "note": "Child Life specialists use real equipment, dolls and sensory-accurate scripts (what you'll see, hear, feel) and coping-plan choices; the gold standard the app should digitise.",
+   "url": "https://www.childlife.org/the-child-life-profession"
+  },
+  {
+   "name": "Comfort positioning (CHOP, 'Comfort Promise')",
+   "note": "Children's Minnesota/CHOP protocols: child sits upright hugged by parent rather than being held down, plus numbing cream, sucrose and distraction for every needle.",
+   "url": "https://www.childrensmn.org/for-health-professionals/childrens-comfort-promise/"
+  },
+  {
+   "name": "Children's Fear Scale (CFS)",
+   "note": "Five-face 0–4 fear scale validated in venipuncture by McMurtry et al. 2011; ideal quick before/after measure.",
+   "url": "https://pphc.uoguelph.ca/?p=165"
+  },
+  {
+   "name": "Facial Affective Scale / mYPAS",
+   "note": "FAS (McGrath) faces for affect and modified Yale Preoperative Anxiety Scale (observer-rated) are standard pediatric anxiety tools.",
+   "url": "https://www.psicothema.com/pdf/4136.pdf"
+  },
+  {
+   "name": "MRI-prep apps (e.g. 'My MRI at Sick Kids', Kitten Scanner, mock scanners)",
+   "note": "Apps and mock scanners that play real MRI noises and practise lying still, reducing sedation rates.",
+   "url": "https://www.sickkids.ca/en/care-services/for-patients-families/"
+  },
+  {
+   "name": "Meg Foundation pain plan & ITCH'Y Pain Control",
+   "note": "Free evidence-based tools teaching kids and parents Numbing, Distraction, Comfort positioning and coping language for needles.",
+   "url": "https://www.megfoundation.org/"
+  },
+  {
+   "name": "CHOP / Boston Children's preparation videos & social stories",
+   "note": "Hospital-specific photo stories and videos of procedures; static, not personalised, mostly English-only.",
+   "url": "https://www.chop.edu/pages/preparing-your-child-hospital-visit"
+  }
+ ],
+ "ideas": [
+  {
+   "text": "The QR code on the invitation opens a preparation matched to the child's procedure, age and appointment, so families prepare for exactly what will happen.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "invitation",
+    "personalisation"
+   ]
+  },
+  {
+   "text": "A photo-by-photo walk of the real FN Brno route from the entrance to the room, so the family knows every turn before arriving.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "wayfinding",
+    "visual"
+   ]
+  },
+  {
+   "text": "An honest step-by-step walkthrough of the procedure: what the child will see, hear, feel and for how long, using real photos.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "honesty",
+    "procedure"
+   ]
+  },
+  {
+   "text": "Real recordings of the actual machines and room sounds play at each step, so nothing the child hears on the day is new.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "sound",
+    "realism"
+   ]
+  },
+  {
+   "text": "Separate versions for toddlers, preschoolers, school-age children and teens, so every child gets words and detail they can understand.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "age",
+    "content"
+   ]
+  },
+  {
+   "text": "A 'hide needles and blood' setting blurs those images while keeping the description truthful, so sensitive children choose how much they see.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "control",
+    "honesty"
+   ]
+  },
+  {
+   "text": "A simple explanation of why this test is needed and what the blood or picture tells the doctor, so the procedure has a purpose.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "honesty",
+    "understanding"
+   ]
+  },
+  {
+   "text": "Honest preparation for when things don't go to plan, like a second poke or a pause, so the child's trust survives surprises.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "honesty",
+    "trust"
+   ]
+  },
+  {
+   "text": "A parent guide on what to say, what never to promise and how to stay calm, so parents stop passing their own fear on.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "parents",
+    "honesty"
+   ]
+  },
+  {
+   "text": "Parents learn comfort positioning and their exact role during the procedure, so they hug and support instead of holding the child down.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "parents",
+    "comfort"
+   ]
+  },
+  {
+   "text": "Practical checklist for parents: fasting, numbing cream timing, clothing for ECG or ultrasound, what to bring, so visits aren't delayed or repeated.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "parents",
+    "logistics"
+   ]
+  },
+  {
+   "text": "Timed reminders a few days before and on the morning, so families prepare at home instead of in the corridor.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "invitation",
+    "adoption"
+   ]
+  },
+  {
+   "text": "The child builds a coping plan (numbing, distraction, sitting on a lap, watching or looking away) that staff see before the appointment.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "control",
+    "nurse",
+    "handover"
+   ]
+  },
+  {
+   "text": "The child practises coping skills at home, such as breathing and distraction, and the same tools are ready in the waiting room.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "coping",
+    "on-site"
+   ]
+  },
+  {
+   "text": "Interactive medical play where the child performs the procedure on a teddy with the real tools in order, so the sequence becomes familiar.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "play",
+    "procedure"
+   ]
+  },
+  {
+   "text": "Explorable 360° panoramas of the real waiting room and procedure room, so the child can look around the space beforehand.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "visual",
+    "realism"
+   ]
+  },
+  {
+   "text": "A before/after fear check using the validated Children's Fear Scale, so the hospital can prove whether preparation reduces anxiety.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "measurement",
+    "research"
+   ]
+  },
+  {
+   "text": "The fear check repeats on arrival and after the procedure, linking home preparation to what actually happened in the room.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "measurement",
+    "on-site"
+   ]
+  },
+  {
+   "text": "A parent anxiety check alongside the child's, so staff spot anxious parents who need support before they affect the child.",
+   "wildness": 1,
+   "feasibility48h": 3,
+   "tags": [
+    "parents",
+    "measurement"
+   ]
+  },
+  {
+   "text": "A nurse view on arrival shows the child's fear score, coping plan and preparation status, so staff adapt their approach in seconds.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "nurse",
+    "handover"
+   ]
+  },
+  {
+   "text": "High-fear children are flagged in advance, so the department can book a longer slot, numbing cream or extra support.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "nurse",
+    "triage",
+    "scheduling"
+   ]
+  },
+  {
+   "text": "An on-the-day mode guides the family from the entrance in real time and offers distraction during waiting and the procedure.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "on-site",
+    "wayfinding",
+    "distraction"
+   ]
+  },
+  {
+   "text": "After the procedure the child records how it really went, and that memory is shown before the next visit to reduce future fear.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "after",
+    "memory",
+    "repeat-visits"
+   ]
+  },
+  {
+   "text": "A visual-schedule mode with predictable step cards for autistic children and those with special needs.",
+   "wildness": 2,
+   "feasibility48h": 3,
+   "tags": [
+    "inclusion",
+    "procedure"
+   ]
+  },
+  {
+   "text": "Short honest videos of real FN Brno children describing their own visit, so new children hear it from a peer.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "peer",
+    "honesty"
+   ]
+  },
+  {
+   "text": "The child asks questions in their own words and gets honest, age-appropriate answers drawn only from staff-approved content.",
+   "wildness": 3,
+   "feasibility48h": 2,
+   "tags": [
+    "questions",
+    "honesty"
+   ]
+  },
+  {
+   "text": "Nurses update photos, sounds and steps themselves, and families report anything that differed from reality, so content stays true.",
+   "wildness": 1,
+   "feasibility48h": 2,
+   "tags": [
+    "content-quality",
+    "staff"
+   ]
+  },
+  {
+   "text": "A dashboard of fear scores by procedure, age and preparation use, so management proves impact and fixes the scariest steps.",
+   "wildness": 2,
+   "feasibility48h": 2,
+   "tags": [
+    "management",
+    "measurement",
+    "research"
+   ]
+  }
+ ]
+}

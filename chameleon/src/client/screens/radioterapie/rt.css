@@ -1,0 +1,105 @@
+/* Forms and previews of the RT module (Nová žádanka RT, Karta radioterapie). */
+.rt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rt-form__section {
+  display: grid;
+  grid-template-columns:
+    minmax(80px, 170px) minmax(0, 300px) minmax(80px, 170px)
+    minmax(0, 300px);
+  gap: 6px 8px;
+  align-items: center;
+}
+.rt-form__title {
+  grid-column: 2 / -1;
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+  float: left;
+}
+.rt-form__field {
+  display: contents;
+}
+.rt-form__label {
+  justify-self: end;
+  text-align: right;
+  font-size: 13px;
+  color: #555;
+}
+.rt-form__label.is-required {
+  color: #e0201c;
+}
+.rt-form__control {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+.rt-form__control input,
+.rt-form__control select {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 4px;
+  border: 1px solid #aaa;
+  border-radius: 3px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+}
+.rt-form__control input:disabled,
+.rt-form__control select:disabled,
+.rt-form__control textarea:disabled {
+  background: #f4f4f6;
+  color: #333;
+}
+.rt-form__field--textarea .rt-form__label {
+  grid-column: 1;
+}
+.rt-form__field--textarea .rt-form__control {
+  grid-column: 2 / -1;
+}
+.rt-form__control textarea {
+  flex: 1;
+  min-width: 0;
+  height: 96px;
+  padding: 4px;
+  border: 1px solid #ccc;
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.rt-form__toggle {
+  width: 54px;
+  height: 26px;
+  border: 1px solid #c88;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #fff 55%, #d8b4b4 55%);
+  font-size: 11px;
+  font-weight: 600;
+}
+.rt-form__toggle[aria-pressed="true"] {
+  border-color: #6a6;
+  background: linear-gradient(90deg, #b4d8b4 45%, #fff 45%);
+}
+.rt-form__pick {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: var(--tone-state);
+  font-weight: 700;
+  font-size: 14px;
+}
+.rt-preview {
+  font-size: 13px;
+  line-height: 17px;
+}
+.rt-preview p {
+  margin: 0 0 3px;
+  white-space: pre-wrap;
+}

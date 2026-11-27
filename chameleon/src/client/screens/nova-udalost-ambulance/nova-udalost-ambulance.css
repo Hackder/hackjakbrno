@@ -1,0 +1,187 @@
+.nu {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 680px) minmax(0, 1fr) 48px;
+  gap: 0 8px;
+  height: 100%;
+  padding: 10px 8px 4px 6px;
+}
+.nu__form {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin-right: 28px;
+  background: linear-gradient(to right, #f0f0f4 80%, #dcdce2);
+}
+.nu__scroll {
+  flex: 1;
+  overflow-y: scroll;
+  padding: 14px 10px 0 10px;
+}
+.nu__diagnoses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 33px;
+  margin-bottom: 52px;
+}
+.nu__dg {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  color: #666;
+}
+.nu__dg span {
+  display: flex;
+  gap: 2px;
+}
+.nu__dg input {
+  width: 72px;
+  height: 28px;
+  border: 1px solid #aaa;
+  font-size: 14px;
+}
+.nu__dg button {
+  width: 18px;
+  height: 26px;
+  margin-top: 1px;
+  padding: 0;
+  border: 0;
+  background: var(--tone-state);
+  font-size: 18px;
+}
+.nu__text {
+  margin-bottom: 20px;
+}
+.nu__text-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  margin-right: 14px;
+  font-size: 13px;
+  color: #666;
+}
+.nu__text-head button {
+  width: 58px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  background: var(--tone-state);
+  font-size: 10px;
+}
+.nu__text textarea {
+  display: block;
+  width: 620px;
+  max-width: 100%;
+  height: 414px;
+  border: 0;
+  resize: none;
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+.nu__status {
+  display: flex;
+  gap: 28px;
+  width: 550px;
+  max-width: 100%;
+  height: 26px;
+  margin: 0 0 0 2px;
+  padding: 4px 6px;
+  background: #dcdce2;
+  color: #888;
+  font-size: 13px;
+}
+.nu__side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.nu__side .tabs {
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+.nu .tabs button {
+  border-right: 1px solid #ddd;
+}
+.nu__panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 6px 4px 50px;
+  background: #fff;
+  border: 1px solid #ddd;
+  box-shadow: 1px 1px 3px rgb(0 0 0 / 15%);
+}
+.nu__panel-head {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding-right: 20px;
+  font-size: 15px;
+}
+.nu__panel-head .icon {
+  color: #aaa;
+}
+.nu__panel .grid td {
+  height: 37px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+}
+.nu__panel .grid tr.nu-group--1:not([aria-selected="true"]) {
+  background: #c59fae;
+}
+.nu__panel .grid tr.nu-group--2 {
+  background: #f6f6f6;
+}
+.nu__panel .grid tr.nu-group--3 {
+  background: #ebebeb;
+}
+.nu__panel .grid tr.nu-group--4 {
+  background: #f8d2b0;
+}
+.nu__panel .grid tr.nu-group--5 {
+  background: #d1f9a5;
+}
+.nu__panel .grid tr.nu-group--6 {
+  background: #f6f6cf;
+}
+.nu__panel .grid tr.nu-group--7 {
+  background: #f9d8d8;
+}
+.nu__panel .grid tr.nu-group--8 {
+  background: #d6d6f6;
+}
+.nu__panel .grid tr.nu-group--1[aria-selected="true"] {
+  background: #c49aaa;
+}
+.nu__empty {
+  padding: 8px;
+  font-size: 14px;
+  color: #777;
+}
+.nu__icons {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding-top: 40px;
+  overflow: hidden auto;
+}
+.nu__icons-gap {
+  flex: 1;
+}
+.nu__picker {
+  height: 520px;
+}
+.nu__editor textarea {
+  width: 100%;
+  height: 100%;
+  resize: none;
+  font-family: var(--font-ui);
+  font-size: 15px;
+}

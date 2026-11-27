@@ -1,0 +1,402 @@
+/* Chemoterapie, the regimen picker and the plan editor (chemo-plan). */
+.chemo,
+.chemo-plan,
+.regimen-picker {
+  --chemo-pink: #f25ebd;
+  --chemo-red: #f0141e;
+  --chemo-drug-row: #f6f4b0;
+  --chemo-day-selected: #b3b37a;
+}
+.chemo {
+  display: grid;
+  grid-template: minmax(0, 1fr) minmax(140px, 220px) / minmax(
+      220px,
+      456px
+    ) minmax(0, 1fr) 206px;
+  grid-template-areas: "plans items panel" "plans summary panel";
+  height: 100%;
+  padding-left: 6px;
+  column-gap: 12px;
+}
+.chemo__plans {
+  grid-area: plans;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-top: 10px;
+}
+.chemo__caption {
+  margin: 0 0 8px 6px;
+  font-size: 14px;
+}
+.chemo__plans .filter-buttons {
+  margin-bottom: 2px;
+}
+.chemo__plans .filter-buttons button {
+  min-width: 70px;
+  height: 34px;
+  font-size: 15px;
+}
+.chemo__items {
+  grid-area: items;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.chemo__title {
+  margin: 4px 0 8px 6px;
+  font-size: 21px;
+  font-weight: 400;
+}
+.chemo__count {
+  margin: 0 0 6px 6px;
+  font-size: 14px;
+}
+.chemo .grid,
+.chemo-plan .grid,
+.regimen-picker .grid {
+  flex: 1;
+  min-height: 0;
+}
+.chemo__summary {
+  grid-area: summary;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin-bottom: 4px;
+}
+.chemo__bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 12px;
+  background: #e2e2e2;
+  font-size: 15px;
+}
+.chemo .action-panel,
+.chemo-plan .action-panel {
+  grid-area: panel;
+  overflow-y: auto;
+}
+
+/* The plan text: approver, alert lines, plan details. */
+.chemo-text {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin-top: 4px;
+  padding: 6px 4px;
+  border: 1px solid #c8c8c8;
+  background: #fff;
+  font-size: 14px;
+  line-height: 19px;
+}
+.chemo-text__extravazat {
+  color: var(--chemo-pink);
+  font-size: 28px;
+  line-height: 36px;
+}
+.chemo-text__reakce {
+  color: var(--chemo-red);
+  font-size: 28px;
+  line-height: 38px;
+}
+.chemo-text__plan {
+  margin-top: 36px;
+}
+
+/* Small dialogs (measurements, header, reduction, verification, delete). */
+.chemo-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+}
+.chemo-form {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+}
+.chemo-form label {
+  display: flex;
+  flex-direction: column;
+}
+.chemo-form input,
+.chemo-form textarea {
+  font: inherit;
+  font-size: 15px;
+}
+.chemo-form input {
+  height: 28px;
+}
+.chemo-form p {
+  margin: 0;
+  font-size: 15px;
+}
+
+/* ---- Výběr režimu chemoterapie: a floating window, the shell stays visible ---- */
+.regimen-picker-backdrop {
+  background: transparent;
+}
+.modal.regimen-window {
+  inset: 0 auto auto 0;
+}
+.regimen-picker {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 220px minmax(0, 1fr) 200px;
+  grid-template-areas: "head head panel" "list detail panel";
+  height: 100%;
+  column-gap: 8px;
+}
+.regimen-picker__head {
+  grid-area: head;
+}
+.regimen-picker__head h3 {
+  margin: 4px 0 10px;
+  font-size: 21px;
+  font-weight: 400;
+}
+.regimen-picker__fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+}
+.regimen-picker__fields label {
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  color: #555;
+}
+.regimen-picker__fields input {
+  width: 66px;
+  height: 22px;
+  font-size: 12px;
+}
+.regimen-picker__date span {
+  display: flex;
+  gap: 2px;
+}
+.regimen-picker__date input {
+  width: 76px;
+}
+.regimen-picker__date button {
+  padding: 0 3px;
+  border: 0;
+  background: var(--tone-state);
+  font-size: 16px;
+}
+.regimen-picker__gfr {
+  margin-left: 40px;
+}
+.regimen-picker__measured {
+  margin: 8px 0 6px;
+  font-size: 12px;
+}
+.regimen-picker__list {
+  grid-area: list;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+}
+.regimen-picker__found,
+.regimen-picker__caption {
+  font-size: 13px;
+}
+.regimen-picker__found {
+  margin: 4px 0 10px;
+  font-size: 14px;
+}
+.regimen-picker__filter {
+  display: flex;
+  gap: 2px;
+}
+.regimen-picker__filter input {
+  min-width: 0;
+  flex: 1;
+}
+.regimen-picker .filter-buttons button {
+  height: 30px;
+  font-size: 14px;
+}
+.regimen-picker__list > .filter-buttons button {
+  white-space: nowrap;
+  height: 34px;
+  min-width: 96px;
+  font-size: 16px;
+}
+.regimen-picker__detail {
+  grid-area: detail;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.regimen-picker__title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.regimen-picker__title h3 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 400;
+}
+.regimen-picker__title .filter-buttons button {
+  min-width: 70px;
+  font-size: 16px;
+}
+.regimen-picker__range {
+  font-size: 11px;
+}
+.regimen-picker__error {
+  min-height: 17px;
+  color: var(--chemo-red);
+  font-size: 13px;
+}
+.regimen-picker__remark {
+  min-height: 20px;
+  margin: 8px 0 6px;
+  font-size: 13px;
+}
+.regimen-picker__text {
+  flex: 1;
+  padding: 8px;
+  background: #fff;
+  font-size: 14px;
+}
+.regimen-picker .grid tr.regimen-picker__row--drug:not([aria-selected="true"]) {
+  background: var(--chemo-drug-row);
+}
+.regimen-picker .action-panel {
+  grid-area: panel;
+}
+
+/* ---- Nová instrukce / Oprava instrukce Chemo plán ---- */
+.chemo-plan {
+  display: grid;
+  grid-template: 42px 24px minmax(100px, 1fr) minmax(
+      160px,
+      340px
+    ) / 196px minmax(0, 1fr) 206px;
+  grid-template-areas:
+    "head head panel" "tabs tabs panel" "days items panel"
+    "bottom bottom panel";
+  height: 100%;
+  padding-left: 6px;
+}
+.chemo-plan__head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.chemo-plan__head h3 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin: 0;
+  font-size: 21px;
+  font-weight: 400;
+}
+.chemo-chip {
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  background: var(--tone-state);
+  font-size: 15px;
+}
+.chemo-chip--blue {
+  background: var(--tone-blue);
+}
+.chemo-chip:disabled {
+  color: #999;
+}
+.chemo-plan__tabs {
+  grid-area: tabs;
+  min-width: 0;
+  overflow: hidden;
+}
+.chemo-plan__days {
+  grid-area: days;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  margin-right: 6px;
+  background: #fff;
+}
+.chemo-plan__days-head {
+  padding: 2px 6px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--grid-line);
+}
+.chemo-plan__days button {
+  flex: none;
+  height: 33px;
+  padding: 0 6px;
+  border: 0;
+  background: var(--grid-alt);
+  text-align: left;
+  font-size: 16px;
+}
+.chemo-plan__days button[aria-pressed="true"] {
+  background: var(--chemo-day-selected);
+  color: #fff;
+}
+.chemo-plan__items {
+  grid-area: items;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.chemo-plan__empty {
+  padding: 10px;
+  color: #888;
+}
+.chemo-plan__text {
+  grid-area: bottom;
+  display: flex;
+  flex-direction: column;
+  width: calc(100% - min(480px, 45%) - 10px);
+  min-height: 0;
+  padding: 10px 0 4px;
+}
+.chemo-plan__text-tabs {
+  display: flex;
+  gap: 4px;
+}
+.chemo-plan__text-tabs button {
+  border: 0;
+  background: var(--tone-state);
+  font-size: 15px;
+}
+.chemo-plan__text-tabs button[aria-pressed="true"] {
+  background: var(--tone-orange);
+}
+.chemo-plan__applied {
+  grid-area: bottom;
+  justify-self: end;
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 45%);
+  min-height: 0;
+  padding: 10px 4px 4px 0;
+}
+.chemo-plan__applied-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0 2px 6px;
+  font-size: 14px;
+}
+.chemo-plan__applied-head span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

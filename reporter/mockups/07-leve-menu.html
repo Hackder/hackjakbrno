@@ -1,0 +1,922 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>07 Levé menu</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --sidebar: #2a5a8a;
+        --sidebar-2: #305f8d;
+        --sidebar-active: #50769c;
+        --titlebar: #163d62;
+        --paper: #ffffff;
+        --page: #fbfbf9;
+        --ink: #1b2532;
+        --muted: #5c6878;
+        --line: #dde3ea;
+        --rule: #c9d3de;
+        --accent: #1c5084;
+        --hi: #fff2a8;
+        --red: #b3261e;
+        --green: #2e7d4f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #e3e7ec;
+        color: var(--ink);
+        font:
+          15px/1.45 "Source Sans 3",
+          "Segoe UI",
+          sans-serif;
+      }
+      .doc,
+      .state {
+        max-width: 1600px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+      .doc {
+        padding-top: 28px;
+      }
+      .doc a {
+        color: var(--accent);
+      }
+      .doc h1 {
+        margin: 8px 0 4px;
+        font:
+          600 30px/1.2 "Source Serif 4",
+          serif;
+      }
+      .doc p {
+        max-width: 70ch;
+        margin: 0 0 12px;
+        color: var(--muted);
+      }
+      .zoom {
+        display: flex;
+        gap: 12px;
+        color: var(--muted);
+      }
+      body:has(#z75:checked) .frame {
+        zoom: 0.75;
+      }
+      body:has(#z50:checked) .frame {
+        zoom: 0.5;
+      }
+      .state {
+        margin: 24px auto 40px;
+      }
+      .state h2 {
+        margin: 0 0 8px;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .state h2 span {
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .frame {
+        position: relative;
+        width: 1600px;
+        height: 900px;
+        overflow: hidden;
+        background: url(chameleon-cekarna.png) no-repeat;
+        box-shadow: 0 0 0 1px #c3cad3;
+      }
+      svg.i {
+        width: 18px;
+        height: 18px;
+        flex: none;
+      }
+
+      /* Entry: two more items in Chameleon's own MENU list, under the open
+         windows, in the same shape as "Objednávání" and "Čekárna". */
+      .items {
+        position: absolute;
+        left: 0;
+        top: 236px;
+        width: 231px;
+      }
+      .sep {
+        margin: 0 8px 4px;
+        padding-top: 8px;
+        border-top: 1px solid #ffffff2e;
+        font-size: 12px;
+        color: #b9cde2;
+      }
+      .it {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 8px 8px;
+        color: #fff;
+      }
+      .it.on {
+        background: var(--sidebar-active);
+      }
+      .it .box {
+        display: grid;
+        place-items: center;
+        width: 38px;
+        height: 30px;
+        flex: none;
+        border: 2px solid #d6e2ee;
+        border-radius: 2px;
+        color: #d6e2ee;
+      }
+      .it.rep .box {
+        border-color: #f8a841;
+        color: #f8a841;
+      }
+      .it b {
+        display: block;
+        font-weight: 500;
+        font-size: 14px;
+      }
+      .it small {
+        display: block;
+        font-size: 12px;
+        color: #c7d6e6;
+      }
+
+      /* Panel: the sidebar grows to the right over the calendar strip. */
+      .panel {
+        position: absolute;
+        left: 0;
+        top: 86px;
+        bottom: 0;
+        width: 470px;
+        display: flex;
+        flex-direction: column;
+        background: var(--sidebar);
+        box-shadow: 8px 0 24px #0b223a40;
+      }
+      .panel.wide {
+        width: 900px;
+      }
+      .ph {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 44px;
+        padding: 0 10px 0 14px;
+        color: #fff;
+        font-size: 16px;
+      }
+      .ph .x {
+        margin-left: auto;
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        color: #c7d6e6;
+      }
+      .sheet {
+        flex: 1;
+        margin: 0 8px 8px;
+        display: flex;
+        flex-direction: column;
+        background: var(--paper);
+        overflow: hidden;
+      }
+      .tabs {
+        display: flex;
+        border-bottom: 1px solid var(--line);
+      }
+      .tabs span {
+        flex: 1;
+        padding: 10px 0;
+        text-align: center;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .tabs span.on {
+        color: var(--accent);
+        box-shadow: inset 0 -3px 0 var(--accent);
+      }
+      .pad {
+        padding: 14px 16px;
+        display: grid;
+        gap: 12px;
+        align-content: start;
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        height: 40px;
+        padding: 0 12px;
+        border: 1px solid var(--rule);
+        border-radius: 4px;
+        color: var(--muted);
+      }
+      .search.on {
+        color: var(--ink);
+        border-color: var(--accent);
+      }
+      .label {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .entry {
+        padding: 10px 0 12px;
+        border-bottom: 1px solid var(--line);
+      }
+      .entry h4 {
+        margin: 0;
+        font:
+          600 17px/1.3 "Source Serif 4",
+          serif;
+      }
+      .entry p {
+        margin: 3px 0 0;
+        font:
+          15px/1.5 "Source Serif 4",
+          serif;
+        color: #3a4656;
+      }
+      .entry .meta {
+        margin-top: 4px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      mark {
+        background: var(--hi);
+        color: inherit;
+      }
+      .toc {
+        margin: 6px 0 0;
+        padding-left: 20px;
+        font-size: 14px;
+        color: #3a4656;
+      }
+      .reader {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 220px 1fr;
+        overflow: hidden;
+      }
+      .reader nav {
+        padding: 14px;
+        border-right: 1px solid var(--line);
+        font-size: 14px;
+        background: #f6f8fa;
+      }
+      .reader nav b {
+        display: block;
+        margin-bottom: 8px;
+        font:
+          600 15px/1.3 "Source Serif 4",
+          serif;
+      }
+      .reader nav div {
+        padding: 5px 8px;
+        color: var(--muted);
+      }
+      .reader nav div.on {
+        color: var(--ink);
+        background: #e4ecf5;
+        border-left: 3px solid var(--accent);
+      }
+      .pagebox {
+        position: relative;
+        padding: 22px 34px 22px 40px;
+        background: var(--page);
+        font:
+          16px/1.6 "Source Serif 4",
+          serif;
+      }
+      .pagebox h3 {
+        margin: 0 0 4px;
+        font:
+          600 22px/1.25 "Source Serif 4",
+          serif;
+      }
+      .pagebox h5 {
+        margin: 14px 0 6px;
+        font:
+          600 17px/1.3 "Source Serif 4",
+          serif;
+      }
+      .pagebox ol {
+        margin: 0;
+        padding-left: 22px;
+      }
+      .pagebox li.cur {
+        background: var(--hi);
+        box-shadow: 0 0 0 4px var(--hi);
+      }
+      .pagebox img {
+        display: block;
+        width: 82%;
+        margin: 12px 0;
+        border: 1px solid var(--rule);
+      }
+      .pageno {
+        position: absolute;
+        top: 22px;
+        right: 22px;
+        font:
+          13px "Source Sans 3",
+          sans-serif;
+        color: var(--muted);
+      }
+      .rfoot {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 10px 14px;
+        border-top: 1px solid var(--line);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 38px;
+        padding: 0 14px;
+        border: 1px solid var(--rule);
+        border-radius: 4px;
+        font: inherit;
+        font-weight: 500;
+        color: var(--ink);
+        background: var(--paper);
+      }
+      .btn.pri {
+        color: #fff;
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      .btn.pri[disabled] {
+        opacity: 0.45;
+      }
+      .btn.r {
+        margin-left: auto;
+      }
+      .ta {
+        min-height: 150px;
+        padding: 12px 14px;
+        border: 1px solid var(--accent);
+        border-radius: 4px;
+        font:
+          17px/1.55 "Source Serif 4",
+          serif;
+      }
+      .ta.rec {
+        border-color: var(--red);
+        box-shadow: 0 0 0 3px #b3261e22;
+      }
+      .ta .g {
+        color: #8a96a5;
+      }
+      .rec-line {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--red);
+        font-weight: 600;
+      }
+      .rec-line .dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--red);
+        box-shadow: 0 0 0 4px #b3261e2a;
+      }
+      .rec-line .wave {
+        display: flex;
+        gap: 2px;
+        align-items: center;
+      }
+      .rec-line .wave i {
+        width: 3px;
+        background: var(--red);
+      }
+      .manifest {
+        border-top: 1px solid var(--line);
+        padding-top: 10px;
+      }
+      .manifest .k {
+        display: grid;
+        grid-template-columns: 130px 1fr;
+        padding: 4px 0;
+        font-size: 14px;
+      }
+      .manifest .k span:first-child {
+        color: var(--muted);
+      }
+      .thumb {
+        display: block;
+        width: 160px;
+        height: 90px;
+        margin-top: 4px;
+        background: url(chameleon-cekarna.png) 0 0 / 160px 90px;
+        border: 1px solid var(--rule);
+      }
+      .letter {
+        padding: 22px 20px;
+        text-align: left;
+      }
+      .letter h4 {
+        margin: 0 0 6px;
+        font:
+          600 22px/1.3 "Source Serif 4",
+          serif;
+      }
+      .letter p {
+        margin: 0 0 10px;
+        color: #3a4656;
+        font:
+          16px/1.55 "Source Serif 4",
+          serif;
+      }
+      .letter .ref {
+        display: inline-block;
+        margin: 4px 0 12px;
+        padding: 6px 12px;
+        border-left: 4px solid var(--green);
+        background: #eef6f1;
+        font:
+          600 22px "Source Sans 3",
+          sans-serif;
+        letter-spacing: 0.03em;
+      }
+      .letter.err .ref {
+        border-color: var(--red);
+        background: #fbeceb;
+        font-size: 16px;
+        letter-spacing: 0;
+      }
+      .prog {
+        height: 4px;
+        background: var(--line);
+      }
+      .prog i {
+        display: block;
+        width: 55%;
+        height: 100%;
+        background: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true">
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path
+          d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5V5.5ZM12 6v13.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path
+          d="M12 3 2 20h20L12 3Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M12 10v4.5"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+        <circle cx="12" cy="17.2" r="1.2" fill="currentColor" />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle
+          cx="10.5"
+          cy="10.5"
+          r="6.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+        <path
+          d="m15.5 15.5 5 5"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24">
+        <rect
+          x="9"
+          y="3"
+          width="6"
+          height="11"
+          rx="3"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+        <path
+          d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="i-left" viewBox="0 0 24 24">
+        <path
+          d="M15 5 8 12l7 7"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+    </svg>
+
+    <header class="doc">
+      <a href="index.html">Všechny směry</a>
+      <h1>07 Levé menu: návod jako dokument</h1>
+      <p>
+        Rozšíření přidá do levého menu Chameleonu dvě položky ve stejném tvaru
+        jako otevřená okna. Kliknutím se menu rozšíří doprava přes kalendář a
+        ukáže papírovou plochu. Návody se čtou jako dokument: patkové písmo,
+        obsah vlevo, číslo strany na okraji, krok zvýrazněný jako fixou.
+      </p>
+      <form class="zoom">
+        Měřítko
+        <label><input type="radio" name="z" id="z100" checked /> 100 %</label>
+        <label><input type="radio" name="z" id="z75" /> 75 %</label>
+        <label><input type="radio" name="z" id="z50" /> 50 %</label>
+      </form>
+    </header>
+
+    <section class="state">
+      <h2>Výchozí stav <span>dvě položky pod otevřenými okny v menu</span></h2>
+      <div class="frame">
+        <div class="items">
+          <div class="sep">Pomoc</div>
+          <div class="it">
+            <span class="box"
+              ><svg class="i"><use href="#i-book" /></svg></span
+            ><span><b>Návody</b><small>5 k Čekárně, 85 celkem</small></span>
+          </div>
+          <div class="it rep">
+            <span class="box"
+              ><svg class="i"><use href="#i-alert" /></svg></span
+            ><span
+              ><b>Nahlásit problém</b
+              ><small>odešle se i záznam obrazovky</small></span
+            >
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>
+        Nápověda
+        <span>menu se rozšíří, návody k obrazovce s obsahem kapitol</span>
+      </h2>
+      <div class="frame">
+        <div class="panel">
+          <div class="ph">
+            <svg class="i"><use href="#i-book" /></svg>Návody<span class="x"
+              ><svg class="i"><use href="#i-left" /></svg
+            ></span>
+          </div>
+          <div class="sheet">
+            <div class="tabs">
+              <span class="on">K Čekárně</span><span>Všechny</span
+              ><span>Nahlásit problém</span>
+            </div>
+            <div class="pad">
+              <div class="search">
+                <svg class="i"><use href="#i-search" /></svg>Hledat v textu
+                návodů
+              </div>
+              <div class="entry">
+                <h4>Ambulance, zprávy</h4>
+                <ol class="toc">
+                  <li>Založení ambulantní zprávy</li>
+                  <li>Průběžné ukládání</li>
+                  <li>Podpis a tisk</li>
+                </ol>
+                <div class="meta">Lékař, 12 stran</div>
+              </div>
+              <div class="entry">
+                <h4>Ambulance</h4>
+                <ol class="toc">
+                  <li>Příchod pacienta do čekárny</li>
+                  <li>Změna stavu: přišel, ošetření, čeká</li>
+                </ol>
+                <div class="meta">Sestra, 14 stran</div>
+              </div>
+              <div class="entry">
+                <h4>Objednací knihy</h4>
+                <div class="meta">Obecné, 9 stran</div>
+              </div>
+              <div class="entry">
+                <h4>Ověření pojištěnce přes službu B2B</h4>
+                <div class="meta">Obecné, 4 strany</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>
+        Hledání <span>výsledek je citace z textu, jako v rejstříku knihy</span>
+      </h2>
+      <div class="frame">
+        <div class="panel">
+          <div class="ph">
+            <svg class="i"><use href="#i-book" /></svg>Návody<span class="x"
+              ><svg class="i"><use href="#i-left" /></svg
+            ></span>
+          </div>
+          <div class="sheet">
+            <div class="tabs">
+              <span>K Čekárně</span><span class="on">Všechny</span
+              ><span>Nahlásit problém</span>
+            </div>
+            <div class="pad">
+              <div class="search on">
+                <svg class="i"><use href="#i-search" /></svg>dispenzární
+                kontrola
+              </div>
+              <div class="label">3 místa ve 2 návodech</div>
+              <div class="entry">
+                <h4>Základy ovládání RT modulu – lékař/ka</h4>
+                <p>
+                  „V kompletní dokumentaci pacienta klikněte na
+                  <mark>Dispenzární kontrola</mark>. Vyplňte formulář a uložte
+                  tlačítkem OK.“
+                </p>
+                <div class="meta">4. Následná péče, krok 2, str. 8</div>
+              </div>
+              <div class="entry">
+                <h4>Základy ovládání RT modulu – lékař/ka</h4>
+                <p>
+                  „<mark>Dispenzární kontrolu</mark> lze zakládat pouze po
+                  ukončení série radioterapie.“
+                </p>
+                <div class="meta">Poznámka, str. 8</div>
+              </div>
+              <div class="entry">
+                <h4>Preventivní péče</h4>
+                <p>
+                  „Termín další <mark>dispenzární kontroly</mark> se přenáší do
+                  objednací knihy.“
+                </p>
+                <div class="meta">str. 3</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>
+        Náhled kroku
+        <span>čtecí režim: obsah vlevo, stránka návodu vpravo</span>
+      </h2>
+      <div class="frame">
+        <div class="panel wide">
+          <div class="ph">
+            <svg class="i"><use href="#i-book" /></svg>Základy ovládání RT
+            modulu – lékař/ka<span class="x"
+              ><svg class="i"><use href="#i-left" /></svg
+            ></span>
+          </div>
+          <div class="sheet">
+            <div class="reader">
+              <nav>
+                <b>Obsah</b>
+                <div>1. Vytvoření žádanky radioterapie</div>
+                <div class="on">
+                  2. Vstup do RT modulu a zobrazení čekajících žádanek
+                </div>
+                <div>3. Založení záznamů radioterapie</div>
+                <div>4. Následná péče</div>
+                <div>5. Užitečné funkce a tipy</div>
+              </nav>
+              <div class="pagebox">
+                <span class="pageno">str. 2–3 z 10</span>
+                <h3>2. Vstup do RT modulu a zobrazení čekajících žádanek</h3>
+                <h5>Krok 1: Otevření RT modulu</h5>
+                <ol>
+                  <li class="cur">
+                    V hlavním menu zvolte „06 Radioterapie → Radioterapie a
+                    požadavky → záložka Žádosti čekající na vyřízení“.
+                  </li>
+                </ol>
+                <img
+                  src="navod-rt-zadosti.png"
+                  alt="Snímek z návodu: žádosti čekající na vyřízení"
+                />
+                <h5>Krok 2: Práce se žádankami</h5>
+                <ol>
+                  <li>Přepněte na záložku „Žádosti čekající na vyřízení“.</li>
+                  <li>Vyberte žádanku ze seznamu.</li>
+                </ol>
+              </div>
+            </div>
+            <div class="rfoot">
+              <button type="button" class="btn">Předchozí kapitola</button
+              ><button type="button" class="btn">Další kapitola</button
+              ><button type="button" class="btn pri r">
+                Otevřít původní PDF
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>
+        Hlášení: psaní
+        <span>formulář jako krátký dopis, pod ním seznam příloh</span>
+      </h2>
+      <div class="frame">
+        <div class="panel">
+          <div class="ph">
+            <svg class="i" style="color: #f8a841"><use href="#i-alert" /></svg
+            >Nahlásit problém<span class="x"
+              ><svg class="i"><use href="#i-left" /></svg
+            ></span>
+          </div>
+          <div class="sheet">
+            <div class="tabs">
+              <span>K Čekárně</span><span>Všechny</span
+              ><span class="on">Nahlásit problém</span>
+            </div>
+            <div class="pad">
+              <div class="label">Pro oddělení ONIS</div>
+              <div class="ta">
+                Po kliknutí na Uložit se žádanka neuložila a objevila se chyba.
+              </div>
+              <button type="button" class="btn" style="justify-self: start">
+                <svg class="i"><use href="#i-mic" /></svg>Nadiktovat
+              </button>
+              <div class="manifest">
+                <div class="label">Přílohy, které se doplní samy</div>
+                <div class="k">
+                  <span>Záznam obrazovky</span
+                  ><span>posledních 58 s<span class="thumb"></span></span>
+                </div>
+                <div class="k">
+                  <span>Obrazovka</span><span>Čekárna, 27.11.2026</span>
+                </div>
+                <div class="k">
+                  <span>Uživatel</span><span>U5092, oddělení A-ONK2</span>
+                </div>
+                <div class="k">
+                  <span>Technické údaje</span
+                  ><span>1 chyba serveru, 2 chyby v konzoli</span>
+                </div>
+              </div>
+            </div>
+            <div class="rfoot" style="margin-top: auto">
+              <button type="button" class="btn">Zahodit</button
+              ><button type="button" class="btn pri r">Odeslat hlášení</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>
+        Diktování <span>červený řádek nad textem, přepis přibývá v dopise</span>
+      </h2>
+      <div class="frame">
+        <div class="panel">
+          <div class="ph">
+            <svg class="i" style="color: #f8a841"><use href="#i-alert" /></svg
+            >Nahlásit problém<span class="x"
+              ><svg class="i"><use href="#i-left" /></svg
+            ></span>
+          </div>
+          <div class="sheet">
+            <div class="tabs">
+              <span>K Čekárně</span><span>Všechny</span
+              ><span class="on">Nahlásit problém</span>
+            </div>
+            <div class="pad">
+              <div class="rec-line">
+                <span class="dot"></span>Poslouchám<span class="wave"
+                  ><i style="height: 6px"></i><i style="height: 13px"></i
+                  ><i style="height: 9px"></i><i style="height: 15px"></i
+                  ><i style="height: 6px"></i></span
+                ><span style="margin-left: auto; font-weight: 400">0:06</span>
+              </div>
+              <div class="ta rec">
+                Po kliknutí na Uložit se žádanka neuložila
+                <span class="g">a objevila se chyb</span>
+              </div>
+              <button
+                type="button"
+                class="btn"
+                style="
+                  justify-self: start;
+                  color: var(--red);
+                  border-color: var(--red);
+                "
+              >
+                Ukončit diktování
+              </button>
+              <div class="manifest">
+                <div class="label">Přílohy, které se doplní samy</div>
+                <div class="k">
+                  <span>Záznam obrazovky</span><span>posledních 58 s</span>
+                </div>
+                <div class="k">
+                  <span>Obrazovka</span><span>Čekárna, 27.11.2026</span>
+                </div>
+              </div>
+            </div>
+            <div class="rfoot" style="margin-top: auto">
+              <button type="button" class="btn">Zahodit</button
+              ><button type="button" class="btn pri r" disabled>
+                Odeslat hlášení
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>
+        Odesílání, odesláno, chyba
+        <span>v rozšířeném menu, tři stavy vedle sebe</span>
+      </h2>
+      <div class="frame">
+        <div class="panel" style="width: 420px">
+          <div class="ph">
+            <svg class="i" style="color: #f8a841"><use href="#i-alert" /></svg
+            >Nahlásit problém
+          </div>
+          <div class="sheet">
+            <div class="prog"><i></i></div>
+            <div class="letter">
+              <h4>Odesílám hlášení</h4>
+              <p>
+                Text, údaje o obrazovce a záznam posledních 58 s. Můžete
+                pokračovat v práci.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="panel" style="left: 440px; width: 420px">
+          <div class="ph">
+            <svg class="i" style="color: #f8a841"><use href="#i-alert" /></svg
+            >Nahlásit problém
+          </div>
+          <div class="sheet">
+            <div class="letter">
+              <h4>Hlášení odesláno</h4>
+              <p>
+                Oddělení ONIS dostalo váš popis i záznam obrazovky. Pokud se
+                budete na hlášení ptát, uveďte číslo:
+              </p>
+              <span class="ref">HL-2026-0412</span>
+              <div><button type="button" class="btn pri">Zavřít</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="panel" style="left: 880px; width: 420px">
+          <div class="ph">
+            <svg class="i" style="color: #f8a841"><use href="#i-alert" /></svg
+            >Nahlásit problém
+          </div>
+          <div class="sheet">
+            <div class="letter err">
+              <h4>Hlášení se nepodařilo odeslat</h4>
+              <span class="ref">Server helpdesku neodpovídá.</span>
+              <p>
+                Text i záznam zůstaly uložené. Další pokus proběhne sám za 30 s.
+              </p>
+              <div style="display: flex; gap: 8px">
+                <button type="button" class="btn pri">Zkusit znovu</button
+                ><button type="button" class="btn">Zkopírovat text</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </body>
+</html>

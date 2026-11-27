@@ -1,0 +1,12 @@
+{
+  // The scripts in static/ run in the browser: the DOM lib without Node.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": [],
+    "module": "esnext",
+    "moduleResolution": "bundler"
+  },
+  "include": ["static/*.js", "static/*.d.ts"],
+  "exclude": ["static/datastar-1.0.4.js"]
+}

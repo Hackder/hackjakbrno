@@ -1,0 +1,66 @@
+.rt-list {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1.1fr) minmax(0, 1fr) 220px;
+  grid-template-areas: "top top panel" "list detail panel";
+  height: 100%;
+  padding-left: 2px;
+}
+.rt-list__top {
+  grid-area: top;
+  padding: 6px 4px 4px 4px;
+}
+.rt-list__filter {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.rt-list__filter > span {
+  display: flex;
+  gap: 8px;
+}
+.rt-list__filter input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  border: 1px solid #aaa;
+  border-radius: 3px;
+  font-size: 15px;
+}
+.rt-list .grid {
+  grid-area: list;
+}
+.rt-list .grid td {
+  height: 36px;
+}
+.rt-list__detail {
+  grid-area: detail;
+  margin: 0 4px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid var(--grid-line);
+  overflow: auto;
+}
+.rt-list__text p {
+  margin: 0 0 2px;
+  font-size: 14px;
+}
+.rt-list .action-panel {
+  grid-area: panel;
+  width: 220px;
+}
+.rt-list .action-panel__caption {
+  font-size: 13px;
+  height: 52px;
+}
+.modal.rt-list__request {
+  width: min(1100px, 100vw - 40px);
+  max-height: calc(100vh - 160px);
+  inset: 140px auto auto 50%;
+}
+.rt-list__request .modal__body {
+  overflow: auto;
+}
+.rt-list > * {
+  min-width: 0;
+}

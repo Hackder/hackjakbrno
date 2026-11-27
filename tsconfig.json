@@ -1,0 +1,10 @@
+{
+  // Type-checks the shared lint rules; each project has its own tsconfig.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["esnext"],
+    "types": ["node"]
+  },
+  "include": ["tooling/**/*.js", "tooling/**/*.ts"],
+  "exclude": ["node_modules", "tooling/lint-rules/anti-slop"]
+}

@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>08 Kontextové nápovědy</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --paper: #ffffff;
+        --ink: #1d2033;
+        --muted: #5e6378;
+        --line: #e3e4ee;
+        --indigo: #4542b8;
+        --indigo-soft: #eeeefc;
+        --indigo-mid: #c9c8f2;
+        --hi: #fff0a0;
+        --red: #b42d24;
+        --red-soft: #fcebe9;
+        --green: #23804f;
+        --green-soft: #e6f4ec;
+        --titlebar: #163d62;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #e6e7ee;
+        color: var(--ink);
+        font:
+          14.5px/1.5 "Lexend",
+          "Segoe UI",
+          sans-serif;
+      }
+      .doc,
+      .state {
+        max-width: 1600px;
+        margin: 0 auto;
+        padding: 0 24px;
+      }
+      .doc {
+        padding-top: 28px;
+      }
+      .doc a {
+        color: var(--indigo);
+      }
+      .doc h1 {
+        margin: 8px 0 4px;
+        font-size: 27px;
+        font-weight: 500;
+      }
+      .doc p {
+        max-width: 72ch;
+        margin: 0 0 12px;
+        color: var(--muted);
+      }
+      .zoom {
+        display: flex;
+        gap: 12px;
+        color: var(--muted);
+      }
+      body:has(#z75:checked) .frame {
+        zoom: 0.75;
+      }
+      body:has(#z50:checked) .frame {
+        zoom: 0.5;
+      }
+      .state {
+        margin: 24px auto 40px;
+      }
+      .state h2 {
+        margin: 0 0 8px;
+        font-size: 17px;
+        font-weight: 500;
+      }
+      .state h2 span {
+        color: var(--muted);
+        font-weight: 400;
+      }
+      .frame {
+        position: relative;
+        width: 1600px;
+        height: 900px;
+        overflow: hidden;
+        background: url(chameleon-cekarna.png) no-repeat;
+        box-shadow: 0 0 0 1px #c6c8d6;
+      }
+      svg.i {
+        width: 16px;
+        height: 16px;
+        flex: none;
+      }
+
+      /* Markers: small "?" dots pinned next to host controls that have a
+         manual step. They sit in the gap left of the control. */
+      .dot {
+        position: absolute;
+        display: grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--indigo);
+        background: var(--paper);
+        box-shadow:
+          0 0 0 2px var(--indigo-mid),
+          0 2px 4px #0002;
+      }
+      .dot.on {
+        color: #fff;
+        background: var(--indigo);
+        box-shadow: 0 0 0 4px #4542b833;
+      }
+      .ring {
+        position: absolute;
+        border: 2px dashed var(--indigo);
+        border-radius: 4px;
+      }
+      /* Title-bar links: quiet text buttons left of the window buttons. */
+      .tlinks {
+        position: absolute;
+        top: 88px;
+        right: 128px;
+        display: flex;
+        gap: 4px;
+      }
+      .tlinks span {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        height: 24px;
+        padding: 0 9px;
+        border-radius: 12px;
+        font-size: 13px;
+        color: #dfe7f1;
+      }
+      .tlinks span.on {
+        color: var(--ink);
+        background: var(--paper);
+      }
+      .tlinks span.warn {
+        color: var(--ink);
+        background: #ffd98a;
+      }
+
+      .card {
+        position: absolute;
+        width: 380px;
+        background: var(--paper);
+        border-radius: 10px;
+        box-shadow:
+          0 14px 36px #1d203340,
+          0 0 0 1px #1d20331a;
+      }
+      .card::before {
+        content: "";
+        position: absolute;
+        width: 14px;
+        height: 14px;
+        background: var(--paper);
+        transform: rotate(45deg);
+        box-shadow: 1px -1px 0 #1d20331a;
+      }
+      .card.right::before {
+        right: -7px;
+        top: 22px;
+        box-shadow: 1px -1px 0 #1d20331a;
+      }
+      .card.up::before {
+        top: -7px;
+        right: 60px;
+        box-shadow: -1px -1px 0 #1d20331a;
+      }
+      .card.left::before {
+        left: -7px;
+        top: 26px;
+        box-shadow: -1px 1px 0 #1d20331a;
+      }
+      .ch {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 14px 4px;
+        font-size: 12.5px;
+        color: var(--muted);
+      }
+      .ch .x {
+        margin-left: auto;
+      }
+      .cb {
+        padding: 4px 14px 14px;
+      }
+      .cb h4 {
+        margin: 0 0 6px;
+        font-size: 16px;
+        font-weight: 500;
+      }
+      .cb ol {
+        margin: 0;
+        padding-left: 20px;
+      }
+      .cb li {
+        margin: 2px 0;
+      }
+      .cb li.cur {
+        background: var(--hi);
+        border-radius: 3px;
+      }
+      .cf {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 10px 14px;
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .cf .r {
+        margin-left: auto;
+      }
+      .link {
+        color: var(--indigo);
+        font-weight: 500;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        height: 34px;
+        padding: 0 13px;
+        border: 0;
+        border-radius: 8px;
+        font: inherit;
+        font-weight: 500;
+        color: var(--indigo);
+        background: var(--indigo-soft);
+      }
+      .btn.pri {
+        color: #fff;
+        background: var(--indigo);
+      }
+      .btn.pri[disabled] {
+        opacity: 0.45;
+      }
+      .btn.red {
+        color: #fff;
+        background: var(--red);
+      }
+      .search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 38px;
+        margin: 8px 14px;
+        padding: 0 10px;
+        border: 1.5px solid var(--indigo);
+        border-radius: 8px;
+      }
+      .hit {
+        padding: 8px 14px;
+        border-top: 1px solid var(--line);
+      }
+      .hit.sel {
+        background: var(--indigo-soft);
+      }
+      .hit b {
+        font-weight: 500;
+      }
+      .hit .s {
+        display: block;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      mark {
+        background: var(--hi);
+        color: inherit;
+        border-radius: 2px;
+      }
+      .card img {
+        display: block;
+        width: 100%;
+        margin: 8px 0;
+        border-radius: 6px;
+        box-shadow: 0 0 0 1px var(--line);
+      }
+
+      /* Host error dialog, drawn in Chameleon style, to show the trigger. */
+      .hosterr {
+        position: absolute;
+        left: 560px;
+        top: 300px;
+        width: 420px;
+        background: #f0f0f4;
+        border: 1px solid var(--titlebar);
+        box-shadow: 4px 6px 18px #0b223a55;
+        font-family: "Fira Sans", Arial, sans-serif;
+      }
+      .hosterr .t {
+        height: 26px;
+        padding: 3px 10px;
+        color: #fff;
+        background: var(--titlebar);
+        font-size: 14px;
+      }
+      .hosterr .b {
+        padding: 14px;
+        font-size: 14px;
+      }
+      .hosterr .ok {
+        display: inline-block;
+        margin-top: 12px;
+        padding: 5px 22px;
+        background: #90d0e2;
+      }
+      .ta {
+        min-height: 76px;
+        padding: 8px 10px;
+        border: 1.5px solid var(--indigo);
+        border-radius: 8px;
+        font-size: 15px;
+      }
+      .ta.rec {
+        border-color: var(--red);
+        box-shadow: 0 0 0 3px var(--red-soft);
+      }
+      .ta .g {
+        color: #8d92a6;
+      }
+      .incl {
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .incl li {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 2px 0;
+      }
+      .incl svg {
+        width: 14px;
+        height: 14px;
+        color: var(--green);
+      }
+      .listen {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+        font-weight: 500;
+        color: var(--red);
+      }
+      .listen .w {
+        display: flex;
+        gap: 2px;
+        align-items: center;
+      }
+      .listen .w i {
+        width: 3px;
+        border-radius: 2px;
+        background: var(--red);
+      }
+      .toast {
+        position: absolute;
+        right: 128px;
+        width: 380px;
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 12px 14px;
+        background: var(--paper);
+        border-radius: 10px;
+        box-shadow:
+          0 14px 36px #1d203340,
+          0 0 0 1px #1d20331a;
+      }
+      .toast .b {
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        flex: none;
+        border-radius: 50%;
+        color: var(--green);
+        background: var(--green-soft);
+      }
+      .toast.err .b {
+        color: var(--red);
+        background: var(--red-soft);
+      }
+      .toast.busy .b {
+        color: var(--indigo);
+        background: var(--indigo-soft);
+      }
+      .toast h4 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .toast p {
+        margin: 2px 0 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .toast .ref {
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        color: var(--ink);
+      }
+      .bar {
+        height: 4px;
+        margin-top: 8px;
+        border-radius: 2px;
+        background: var(--line);
+      }
+      .bar i {
+        display: block;
+        width: 60%;
+        height: 100%;
+        border-radius: 2px;
+        background: var(--indigo);
+      }
+      .note {
+        position: absolute;
+        max-width: 300px;
+        padding: 8px 10px;
+        border-left: 3px solid var(--indigo);
+        background: #ffffffee;
+        font-size: 13px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" aria-hidden="true">
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <path
+          d="M12 3 2 20h20L12 3Z"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linejoin="round"
+        />
+        <path
+          d="M12 10v4.5"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+        <circle cx="12" cy="17.2" r="1.2" fill="currentColor" />
+      </symbol>
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path
+          d="M4 5.5C6.5 4 9.5 4 12 6c2.5-2 5.5-2 8-.5V19c-2.5-1.5-5.5-1.5-8 .5-2.5-2-5.5-2-8-.5V5.5ZM12 6v13.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24">
+        <circle
+          cx="10.5"
+          cy="10.5"
+          r="6.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+        <path
+          d="m15.5 15.5 5 5"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24">
+        <rect
+          x="9"
+          y="3"
+          width="6"
+          height="11"
+          rx="3"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+        />
+        <path
+          d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path
+          d="m4.5 12.5 5 5 10-11"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.6"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path
+          d="m6 6 12 12M18 6 6 18"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="i-up" viewBox="0 0 24 24">
+        <path
+          d="M12 19V6M6 11l6-6 6 6"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        />
+      </symbol>
+    </svg>
+
+    <header class="doc">
+      <a href="index.html">Všechny směry</a>
+      <h1>08 Kontextové nápovědy: pomoc přímo u ovládacího prvku</h1>
+      <p>
+        Žádný panel navíc. Malé otazníky stojí u tlačítek, ke kterým existuje
+        krok v návodu, a v titulní liště okna jsou dva tiché odkazy: Návody a
+        Nahlásit. Když Chameleon ukáže chybu, rozšíření nabídne nahlášení hned
+        vedle chybového okna, s předvyplněným textem.
+      </p>
+      <form class="zoom">
+        Měřítko
+        <label><input type="radio" name="z" id="z100" checked /> 100 %</label>
+        <label><input type="radio" name="z" id="z75" /> 75 %</label>
+        <label><input type="radio" name="z" id="z50" /> 50 %</label>
+      </form>
+    </header>
+
+    <section class="state">
+      <h2>
+        Výchozí stav
+        <span>otazníky u tlačítek s návodem, odkazy v titulní liště okna</span>
+      </h2>
+      <div class="frame">
+        <div class="tlinks">
+          <span
+            ><svg class="i"><use href="#i-book" /></svg>Návody</span
+          ><span
+            ><svg class="i"><use href="#i-alert" /></svg>Nahlásit</span
+          >
+        </div>
+        <span class="dot" style="left: 1386px; top: 285px">?</span>
+        <span class="dot" style="left: 1386px; top: 381px">?</span>
+        <span class="dot" style="left: 1386px; top: 477px">?</span>
+        <span class="dot" style="left: 1046px; top: 141px">?</span>
+        <div class="note" style="left: 1030px; top: 600px">
+          Otazník se ukáže jen u prvků, ke kterým návod opravdu má krok. Lze je
+          jedním klikem skrýt.
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>
+        Nápověda k prvku
+        <span>klik na otazník u „Na jiné oddělení“ ukáže přesný postup</span>
+      </h2>
+      <div class="frame">
+        <div class="tlinks">
+          <span
+            ><svg class="i"><use href="#i-book" /></svg>Návody</span
+          ><span
+            ><svg class="i"><use href="#i-alert" /></svg>Nahlásit</span
+          >
+        </div>
+        <span
+          class="ring"
+          style="left: 1396px; top: 277px; width: 204px; height: 38px"
+        ></span>
+        <span class="dot on" style="left: 1386px; top: 285px">?</span>
+        <div class="card right" style="left: 990px; top: 262px">
+          <div class="ch">
+            <svg class="i"><use href="#i-book" /></svg>Překlad pacienta, str.
+            2<svg class="i x"><use href="#i-x" /></svg>
+          </div>
+          <div class="cb">
+            <h4>Přeložení pacienta na jiné oddělení</h4>
+            <ol>
+              <li>V Čekárně vyberte pacienta v tabulce.</li>
+              <li class="cur">Klikněte na „Na jiné oddělení“.</li>
+              <li>Zvolte cílové oddělení a potvrďte OK.</li>
+            </ol>
+          </div>
+          <div class="cf">
+            <span class="link">Celý návod</span
+            ><span class="link">Další k Čekárně (4)</span
+            ><span class="r" style="color: var(--muted)">Pomohlo?</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>
+        Hledání
+        <span>odkaz Návody v titulní liště otevře hledání pod sebou</span>
+      </h2>
+      <div class="frame">
+        <div class="tlinks">
+          <span class="on"
+            ><svg class="i"><use href="#i-book" /></svg>Návody</span
+          ><span
+            ><svg class="i"><use href="#i-alert" /></svg>Nahlásit</span
+          >
+        </div>
+        <div class="card up" style="right: 128px; top: 124px; width: 420px">
+          <div class="search">
+            <svg class="i" style="color: var(--muted)">
+              <use href="#i-search" /></svg
+            >šablona textu
+          </div>
+          <div class="hit sel">
+            <b>RT modul – lékař/ka, str. 9</b
+            ><span class="s"
+              >Vyberte záložku „<mark>Šablony textů</mark>“, zvolte
+              <mark>šablonu</mark> a klikněte na „Vložit do
+              <mark>textu</mark>“.</span
+            >
+          </div>
+          <div class="hit">
+            <b>Používání konfigurace osobních textů</b
+            ><span class="s"
+              >Vlastní <mark>šablony</mark> pro ambulantní zprávy, str. 2</span
+            >
+          </div>
+          <div class="hit">
+            <b>NIS – Havárie, šablony dokumentů</b
+            ><span class="s"
+              >Papírové <mark>šablony</mark> pro případ výpadku, str. 1</span
+            >
+          </div>
+          <div class="cf">
+            <span style="color: var(--muted)"
+              >Pro Čekárnu: Ambulance, Objednací knihy a 3 další</span
+            >
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>Náhled kroku <span>karta se roztáhne o snímek z návodu</span></h2>
+      <div class="frame">
+        <div class="tlinks">
+          <span class="on"
+            ><svg class="i"><use href="#i-book" /></svg>Návody</span
+          ><span
+            ><svg class="i"><use href="#i-alert" /></svg>Nahlásit</span
+          >
+        </div>
+        <div class="card up" style="right: 128px; top: 124px; width: 560px">
+          <div class="ch">
+            <svg class="i"><use href="#i-book" /></svg>Základy ovládání RT
+            modulu – lékař/ka, str. 3<svg class="i x"><use href="#i-x" /></svg>
+          </div>
+          <div class="cb">
+            <h4>Práce se žádankami</h4>
+            <img
+              src="navod-rt-zadosti.png"
+              alt="Snímek z návodu: žádosti čekající na vyřízení"
+            />
+            <ol>
+              <li>Přepněte na záložku „Žádosti čekající na vyřízení“.</li>
+              <li>Vyberte žádanku ze seznamu.</li>
+              <li class="cur">
+                Pro detail stiskněte „F6 – Zobrazit“, pro novou sérii „Nová
+                radioterapie“.
+              </li>
+            </ol>
+          </div>
+          <div class="cf">
+            <span class="link">Zpět na výsledky</span
+            ><span class="link">Další krok</span
+            ><span class="r"
+              ><button type="button" class="btn">Otevřít PDF</button></span
+            >
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>
+        Hlášení: psaní
+        <span
+          >Chameleon ukázal chybu, nabídka nahlášení se objeví hned vedle</span
+        >
+      </h2>
+      <div class="frame">
+        <div class="tlinks">
+          <span
+            ><svg class="i"><use href="#i-book" /></svg>Návody</span
+          ><span class="warn"
+            ><svg class="i"><use href="#i-alert" /></svg>Nahlásit chybu</span
+          >
+        </div>
+        <div class="hosterr">
+          <div class="t">Chyba</div>
+          <div class="b">
+            Žádanku se nepodařilo uložit.<br />Server vrátil chybu 500 (Internal
+            Server Error).<br /><span class="ok">OK</span>
+          </div>
+        </div>
+        <div class="card left" style="left: 1000px; top: 280px; width: 390px">
+          <div class="ch">
+            <svg class="i" style="color: var(--red)">
+              <use href="#i-alert" /></svg
+            >Nahlásit tuto chybu na ONIS<svg class="i x">
+              <use href="#i-x" />
+            </svg>
+          </div>
+          <div class="cb">
+            <div class="ta">
+              Po kliknutí na Uložit se žádanka neuložila a objevila se chyba.
+            </div>
+            <ul class="incl">
+              <li>
+                <svg><use href="#i-check" /></svg>text chyby a odpověď serveru
+                (500)
+              </li>
+              <li>
+                <svg><use href="#i-check" /></svg>záznam obrazovky posledních 58
+                s
+              </li>
+              <li>
+                <svg><use href="#i-check" /></svg>Čekárna, A-ONK2, U5092
+              </li>
+            </ul>
+          </div>
+          <div class="cf">
+            <button type="button" class="btn">
+              <svg class="i"><use href="#i-mic" /></svg>Diktovat</button
+            ><span class="r"
+              ><button type="button" class="btn pri">Odeslat</button></span
+            >
+          </div>
+        </div>
+        <div class="note" style="left: 1000px; top: 560px">
+          Text je předvyplněný podle chyby; stačí odeslat, nebo ho přepsat.
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>Diktování <span>přepis se doplňuje do textu v kartě</span></h2>
+      <div class="frame">
+        <div class="tlinks">
+          <span
+            ><svg class="i"><use href="#i-book" /></svg>Návody</span
+          ><span class="warn"
+            ><svg class="i"><use href="#i-alert" /></svg>Nahlásit chybu</span
+          >
+        </div>
+        <div class="hosterr">
+          <div class="t">Chyba</div>
+          <div class="b">
+            Žádanku se nepodařilo uložit.<br />Server vrátil chybu 500 (Internal
+            Server Error).<br /><span class="ok">OK</span>
+          </div>
+        </div>
+        <div class="card left" style="left: 1000px; top: 280px; width: 390px">
+          <div class="ch">
+            <svg class="i" style="color: var(--red)">
+              <use href="#i-alert" /></svg
+            >Nahlásit tuto chybu na ONIS<svg class="i x">
+              <use href="#i-x" />
+            </svg>
+          </div>
+          <div class="cb">
+            <div class="listen">
+              <span class="w"
+                ><i style="height: 6px"></i><i style="height: 12px"></i
+                ><i style="height: 16px"></i><i style="height: 9px"></i
+                ><i style="height: 13px"></i></span
+              >Poslouchám 0:04
+            </div>
+            <div class="ta rec">
+              Po kliknutí na Uložit se žádanka neuložila. Stalo se to u
+              pacientky Vávrové <span class="g">už podruhé dnes</span>
+            </div>
+          </div>
+          <div class="cf">
+            <button type="button" class="btn red">Ukončit diktování</button
+            ><span class="r"
+              ><button type="button" class="btn pri" disabled>
+                Odeslat
+              </button></span
+            >
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="state">
+      <h2>
+        Odesílání, odesláno, chyba
+        <span>krátké zprávy pod titulní lištou, karta zmizí</span>
+      </h2>
+      <div class="frame">
+        <div class="tlinks">
+          <span
+            ><svg class="i"><use href="#i-book" /></svg>Návody</span
+          ><span
+            ><svg class="i"><use href="#i-alert" /></svg>Nahlásit</span
+          >
+        </div>
+        <div class="toast busy" style="top: 124px">
+          <span class="b"
+            ><svg class="i"><use href="#i-up" /></svg
+          ></span>
+          <div style="flex: 1">
+            <h4>Odesílám hlášení</h4>
+            <p>text, chyba serveru a záznam 58 s</p>
+            <div class="bar"><i></i></div>
+          </div>
+        </div>
+        <div class="toast" style="top: 214px">
+          <span class="b"
+            ><svg class="i"><use href="#i-check" /></svg
+          ></span>
+          <div>
+            <h4>Hlášení odesláno</h4>
+            <p>ONIS ho má i se záznamem obrazovky.</p>
+            <span class="ref">HL-2026-0412</span>
+          </div>
+          <svg class="i" style="margin-left: auto; color: var(--muted)">
+            <use href="#i-x" />
+          </svg>
+        </div>
+        <div class="toast err" style="top: 330px">
+          <span class="b"
+            ><svg class="i"><use href="#i-alert" /></svg
+          ></span>
+          <div>
+            <h4>Hlášení se nepodařilo odeslat</h4>
+            <p>
+              Server helpdesku neodpovídá. Text je uložený, další pokus za 30 s.
+            </p>
+            <div style="display: flex; gap: 6px; margin-top: 8px">
+              <button type="button" class="btn pri">Zkusit znovu</button
+              ><button type="button" class="btn">Zkopírovat text</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </body>
+</html>

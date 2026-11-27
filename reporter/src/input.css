@@ -1,0 +1,168 @@
+@import "tailwindcss" source(none);
+
+/* The portal only; the extension has its own styles. */
+@source "./server";
+
+/*
+ * Design tokens. Tailwind's default palette is removed
+ * (`--color-*: initial`), so only the colors below exist. Add a token here
+ * when the design needs one.
+ *
+ * Light mode only.
+ */
+
+@theme {
+  --color-*: initial;
+
+  /* Below text-xs, for dense tool UI such as the dev overlay. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: calc(1 / 0.6875);
+
+  /* The spaced-out capitals of a small label above a heading. */
+  --tracking-eyebrow: 0.2em;
+
+  /*
+   * A busy button's look (src/server/web/components/busy.tsx): the spinner fades in
+   * and what it replaces fades out (opacity only, so a label stays the
+   * button's accessible name), only once the action has run for 200 ms. A
+   * quicker action drops aria-busy during the delay, the animation goes with
+   * it, and nothing on screen ever changed.
+   */
+  --animate-busy-in: busy-in 120ms var(--ease-out) 200ms both;
+  --animate-busy-out: busy-out 120ms var(--ease-out) 200ms both;
+
+  /*
+   * The spinner rests `invisible opacity-0`; hidden, not only transparent,
+   * so the e2e tests (and anything else asking) see it as not shown.
+   */
+  @keyframes busy-in {
+    from {
+      visibility: hidden;
+      opacity: 0;
+    }
+    to {
+      visibility: visible;
+      opacity: 1;
+    }
+  }
+
+  @keyframes busy-out {
+    to {
+      opacity: 0;
+    }
+  }
+}
+
+:root {
+  color-scheme: light;
+
+  /* A clinical palette: white work surfaces on a faintly cool page, a
+     deep teal primary, neutral greys. Light only: the portal is used in
+     lit offices next to the hospital system, which is light too. */
+  --background: oklch(0.985 0.003 230);
+  --foreground: oklch(0.2 0.015 240);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.47 0.085 210);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.955 0.008 220);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.965 0.005 230);
+  --muted-foreground: oklch(0.52 0.015 240);
+  --accent: oklch(0.955 0.01 215);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.577 0.245 27.325);
+  --destructive-foreground: oklch(0.985 0 0);
+  --warning: oklch(0.666 0.179 58.318);
+  --border: oklch(0.91 0.006 230);
+  --input: oklch(0.86 0.008 230);
+  --ring: oklch(0.47 0.085 210 / 50%);
+}
+
+@theme inline {
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+/* `busy:` a button with aria-busy="true", or anything inside it. */
+@custom-variant busy (&:is(button[aria-busy="true"], button[aria-busy="true"] *));
+
+/*
+ * The live connection (src/server/web/connection.tsx): static/script.js sets
+ * data-connection on the root while the tab's /updates stream is down,
+ * "reconnecting" or "lost".
+ */
+@custom-variant reconnecting (:root[data-connection="reconnecting"] &);
+@custom-variant disconnected (:root[data-connection="lost"] &);
+
+/*
+ * The connection slip: hidden while the stream is live. When it goes down
+ * the slip rises in only after 500 ms, so a blip that reconnects sooner
+ * (the transition is cancelled before it starts) never shows; it leaves at
+ * once when the stream is back.
+ */
+@utility connection-slip {
+  visibility: hidden;
+  opacity: 0;
+  translate: 0 0.5rem;
+  transition:
+    opacity 150ms var(--ease-out),
+    translate 150ms var(--ease-out),
+    visibility 0s 150ms;
+
+  :root[data-connection] & {
+    visibility: visible;
+    opacity: 1;
+    translate: 0 0;
+    transition:
+      opacity 200ms var(--ease-out) 500ms,
+      translate 220ms var(--ease-out) 500ms,
+      visibility 0s 500ms;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    translate: none !important;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    @apply bg-background;
+    /* Room for the scrollbar is kept even on pages too short to scroll, so
+       the layout does not shift sideways when a patch makes one scroll. */
+    scrollbar-gutter: stable;
+    /* No rubber-band bounce past the page's top and bottom edges (macOS
+       trackpads). Set on html: the viewport takes the root's value. */
+    overscroll-behavior: none;
+  }
+
+  body {
+    @apply bg-background text-foreground m-0 min-h-screen font-sans antialiased;
+  }
+}

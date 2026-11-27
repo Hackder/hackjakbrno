@@ -1,0 +1,12 @@
+{
+  // One project for server, client and shared code: the typed API client
+  // imports the server's route types, and the type-aware linter needs a
+  // single project that sees every file.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx"
+  },
+  "include": ["src", "vite.config.ts", "../tooling/reset.d.ts"]
+}

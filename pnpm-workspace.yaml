@@ -1,0 +1,25 @@
+packages:
+  - chameleon
+  - reporter
+
+# Supply-chain hardening. A malicious release is usually caught and pulled
+# within days, so refuse anything published less than 14 days ago.
+minimumReleaseAge: 20160 # minutes = 14 days
+# Fail when a package's provenance/trust evidence got weaker than in an
+# earlier version (typical sign of a hijacked maintainer account).
+trustPolicy: no-downgrade
+# Transitive deps may only come from the registry, never git URLs or tarballs.
+blockExoticSubdeps: true
+# Install scripts are blocked by default; anything that needs one must be
+# listed here explicitly, and an unlisted one fails the install.
+strictDepBuilds: true
+onlyBuiltDependencies: []
+# Refuse to run on a Node version other than the one in package.json engines.
+engineStrict: true
+saveExact: true
+# Install scripts we deliberately never run. They only verify or rebuild
+# native binaries that already ship as prebuilt optional packages
+# (esbuild for drizzle-kit/vite, @parcel/watcher for the Tailwind CLI).
+ignoredBuiltDependencies:
+  - "@parcel/watcher"
+  - esbuild

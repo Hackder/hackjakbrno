@@ -1,0 +1,316 @@
+import assert from "node:assert/strict";
+import { type Context, Hono } from "hono";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { etag } from "hono/etag";
+import { HTTPException } from "hono/http-exception";
+import { z } from "zod/v4";
+import { staticCacheControl } from "../assets.ts";
+import { isSignedIn, listDevices } from "../auth/devices.ts";
+import { gzipCompress } from "../compress.ts";
+import { datastarSse } from "../datastar.tsx";
+import { db } from "../db.ts";
+import { devModeApp } from "../dev-mode.tsx";
+import { env } from "../env.ts";
+import { api } from "../api.ts";
+import { reports } from "../schema.ts";
+import { findReport, listReports, readReportEventsGzip } from "../state.ts";
+import { exhaustiveCheck } from "../utils.ts";
+import { type AppEnv, authGate, mountAuth } from "./auth.tsx";
+import { busyActions } from "./busy.ts";
+import { ReloadTab } from "./connection.tsx";
+import { Layout } from "./layout.tsx";
+import { ReportPage, ReportsPage } from "./reports.tsx";
+import { SettingsView, SignedOutView } from "./settings.tsx";
+import { type Page, type ViewState, openView, sessionOf } from "./session.ts";
+import { streamUpdates } from "./updates.ts";
+
+// The web layer reads state and renders it; it changes nothing itself
+// except per-session view state. Shared changes go through
+// src/server/state.ts's writers (the extension's reports, via ../api.ts). Every action answers 204 and the change reaches the browser
+// through the tab's /updates stream, like every other change; so does the
+// end of its control's busy state (./busy).
+
+/**
+ * Datastar evaluates its data-* expressions with `Function`, hence
+ * 'unsafe-eval'. Datastar 1.0.3+ has a nonce-based CSP mode, deliberately not
+ * used: it does not protect against injected data-* attributes, which run
+ * anyway. Escaping and sanitizing output is the real XSS protection. The dev
+ * overlay keeps its box in style attributes. Every script, stylesheet and
+ * font is our own.
+ */
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-eval'",
+  "style-src 'self' 'unsafe-inline'",
+  // The replay shows the recorded page, whose images and fonts come from
+  // the hospital system's own server.
+  "img-src 'self' data: blob: http: https:",
+  "font-src 'self' data: http: https:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+].join("; ");
+
+/**
+ * /favicon.ico and robots.txt keep a fixed URL, so they are cached for a day
+ * rather than forever: a change still lands.
+ */
+const FIXED_URL_CACHE = "public, max-age=86400";
+
+// ---------------------------------------------------------------------------
+// Pages and the stream
+// ---------------------------------------------------------------------------
+
+/**
+ * The tab's page, or the signed-out page once its device is gone.
+ * `deviceId` is null while the password gate is off.
+ */
+async function View({
+  view,
+  deviceId,
+}: {
+  view: ViewState;
+  deviceId: string | null;
+}) {
+  const now = Temporal.Now.instant();
+  if (deviceId !== null && !isSignedIn(deviceId, now)) {
+    return <SignedOutView />;
+  }
+  switch (view.page.kind) {
+    case "reports":
+      return <ReportsPage reports={await listReports()} />;
+    case "report":
+      return <ReportPage report={await findReport(view.page.id)} />;
+    case "settings":
+      return (
+        <SettingsView
+          gate={
+            deviceId === null
+              ? null
+              : { devices: listDevices(now), currentDeviceId: deviceId }
+          }
+        />
+      );
+    default:
+      return exhaustiveCheck(view.page);
+  }
+}
+
+/**
+ * The request's device on a private route; null while the gate is off.
+ */
+function deviceIdOf(context: Context<AppEnv>, gate: boolean): string | null {
+  const device = context.get("device");
+  assert(
+    !gate || device !== null,
+    "with the gate on, authGate turns away requests without a device before any private route",
+  );
+  return device?.id ?? null;
+}
+
+/** A report id from the URL; anything else is a 404. */
+function reportId(raw: string): number {
+  const id = z.coerce.number().int().positive().safeParse(raw);
+  if (!id.success) {
+    throw new HTTPException(404, { message: "Hlášení neexistuje." });
+  }
+  return id.data;
+}
+
+/**
+ * A page load: a new view session showing `page`. The only place a view
+ * session starts, so a tab the server forgot reloads to get here (see
+ * `streamUpdates`).
+ */
+async function pageResponse(
+  context: Context<AppEnv>,
+  page: Page,
+  deviceId: string | null,
+): Promise<Response> {
+  const session = openView({ page });
+  return await context.html(
+    <Layout sessionId={session.id} replay={page.kind === "report"}>
+      <View view={session.view} deviceId={deviceId} />
+    </Layout>,
+  );
+}
+
+/** What the app is built with; src/server/main.ts passes the environment's. */
+export interface AppOptions {
+  /**
+   * AUTH_PASSWORD_HASH: with it the password gate is on, without it the
+   * app is open (src/server/auth/password.ts).
+   */
+  passwordHash: string | undefined;
+}
+
+/**
+ * The Hono app. A function of its options rather than of the environment,
+ * so tests can build it with the gate on or off.
+ */
+export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+  const gate = passwordHash !== undefined;
+
+  // First, so every response gets these headers, the gate's 401s and
+  // redirects, errors and 404s included.
+  app.use("*", async (context, next) => {
+    await next();
+    context.header("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+    context.header("X-Content-Type-Options", "nosniff");
+    // Not "no-referrer": with it browsers send `Origin: null` on a form post,
+    // which breaks any same-origin check on writes.
+    context.header("Referrer-Policy", "same-origin");
+    if (env.NODE_ENV === "production") {
+      context.header("Strict-Transport-Security", "max-age=31536000");
+    }
+  });
+
+  // The extension's API, before the gate: the extension has no portal
+  // login. Registered first, its routes answer without reaching the
+  // middleware below.
+  app.route("/", api);
+
+  // Deny by default while the password gate is on: before every other route
+  // and middleware, so nothing is served to a request without a signed-in
+  // device unless ./auth lists it as public (the login page and what it
+  // loads). Off, it lets everything through.
+  app.use("*", authGate(gate));
+
+  app.use("/static/*", etag());
+  app.use("*", gzipCompress());
+  app.use("/static/*", async (context, next) => {
+    await next();
+    if (context.res.status === 200) {
+      context.header(
+        "Cache-Control",
+        staticCacheControl(
+          context.req.path.replace(/^\//, ""),
+          context.req.query("v"),
+        ),
+      );
+    }
+  });
+  app.use("/static/*", serveStatic({ root: "./" }));
+
+  // Old browsers and crawlers request /favicon.ico unprompted; serve the real
+  // icon there instead of rendering a 404 page.
+  app.use(
+    "/favicon.ico",
+    serveStatic({
+      path: "./static/favicon.ico",
+      onFound: (_path, context) => {
+        context.header("Cache-Control", FIXED_URL_CACHE);
+      },
+    }),
+  );
+
+  app.get("/robots.txt", (context) => {
+    context.header("Cache-Control", FIXED_URL_CACHE);
+    return context.text("User-agent: *\nAllow: /\n");
+  });
+  app.get("/health", async (context) => {
+    context.header("Cache-Control", "no-store");
+    try {
+      await db.select({ id: reports.id }).from(reports).limit(1);
+      return context.text("OK");
+    } catch {
+      return context.text("Service Unavailable", 503);
+    }
+  });
+
+  app.get(
+    "/",
+    async (context) =>
+      await pageResponse(
+        context,
+        { kind: "reports" },
+        deviceIdOf(context, gate),
+      ),
+  );
+  app.get("/reports/:id", async (context) => {
+    const id = reportId(context.req.param("id"));
+    return await pageResponse(
+      context,
+      { kind: "report", id },
+      deviceIdOf(context, gate),
+    );
+  });
+  /**
+   * The report's rrweb events for the replay player, a JSON array stored
+   * gzipped and sent as it is: every browser accepts gzip. The browser
+   * counts decoded bytes, so for its progress bar it gets the decoded size
+   * too: gzip's trailer holds it (ISIZE, the last 4 bytes, little-endian,
+   * modulo 4 GiB), so the blob is never inflated here.
+   */
+  app.get("/reports/:id/events", async (context) => {
+    const events = await readReportEventsGzip(
+      reportId(context.req.param("id")),
+    );
+    if (events === null) {
+      return context.text("Hlášení neexistuje.", 404);
+    }
+    return context.body(new Uint8Array(events), 200, {
+      "Content-Type": "application/json",
+      "Content-Encoding": "gzip",
+      "X-Uncompressed-Length": String(events.readUInt32LE(events.length - 4)),
+    });
+  });
+  app.get(
+    "/settings",
+    async (context) =>
+      await pageResponse(
+        context,
+        { kind: "settings" },
+        deviceIdOf(context, gate),
+      ),
+  );
+
+  /** The tab's stream of page renders; see `streamUpdates`. */
+  app.get("/updates", async (context) => {
+    const sessionId = await sessionOf(context.req);
+    const deviceId = deviceIdOf(context, gate);
+    return datastarSse(context, async (sender) => {
+      await streamUpdates(sessionId, sender, {
+        render: (view) => <View view={view} deviceId={deviceId} />,
+        signedIn: () =>
+          deviceId === null || isSignedIn(deviceId, Temporal.Now.instant()),
+        reload: () => <ReloadTab />,
+      });
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // Actions: validate, then change the state or the view state, and
+  // answer 204.
+  // ---------------------------------------------------------------------------
+
+  // Every action, the ones ./auth mounts below included: one sent from a
+  // busy control ends its busy state on the tab's stream when it is done,
+  // and a retry of it (same request id) is not run again.
+  app.use("/actions/*", busyActions());
+
+  if (passwordHash !== undefined) {
+    mountAuth(app, passwordHash);
+  }
+
+  if (env.NODE_ENV === "development") {
+    app.route("/", devModeApp);
+  }
+
+  app.notFound((context) => context.text("Not found", 404));
+  app.onError((error, context) => {
+    const status = error instanceof HTTPException ? error.status : 500;
+    const message =
+      error instanceof HTTPException ? error.message : "Internal server error";
+
+    if (status >= 500) {
+      console.error("Request failed", error);
+    }
+    return context.text(message, status);
+  });
+
+  return app;
+}

@@ -4,6 +4,7 @@ import { z } from "zod/v4";
 import { type ClientConfig, ClientConfigSchema } from "../../shared/config.ts";
 import {
   type Manual,
+  ManualHtmlSchema,
   ManualSchema,
   type SearchResult,
   SearchResultSchema,
@@ -133,10 +134,17 @@ export async function loadManuals(): Promise<Manual[] | undefined> {
   return ask({ kind: "manuals" }, z.array(ManualSchema));
 }
 
+/** A Markdown manual's HTML, rendered and made safe by the server. */
+export async function loadManualHtml(id: number): Promise<string | undefined> {
+  return (await ask({ kind: "manual", id }, ManualHtmlSchema))?.html;
+}
+
+/** `screen`: the NIS screen's title, whose manuals rank higher. */
 export async function searchManuals(
   query: string,
+  screen: string,
 ): Promise<SearchResult[] | undefined> {
-  return ask({ kind: "search", query }, z.array(SearchResultSchema));
+  return ask({ kind: "search", query, screen }, z.array(SearchResultSchema));
 }
 
 // Forwards the recorder's metric events to the background worker, which

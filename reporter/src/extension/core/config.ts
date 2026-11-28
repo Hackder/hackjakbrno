@@ -58,9 +58,3 @@ export function screenTitle(): string {
     document.title;
   return title.trim();
 }
-
-// Words of screen titles (folded) that the manuals' titles name differently.
-export const SCREEN_SYNONYMS = new Map([
-  ["cekarna", "ambulance"],
-  ["radioterapie", "rt"],
-]);

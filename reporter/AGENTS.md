@@ -122,6 +122,31 @@ key columns makes drizzle-kit empty the tables, and dropping a column
 where one is added makes it ask whether that is a rename, which fails
 without a terminal.)
 
+## Manuals
+
+Admins manage the manuals in the portal's Návody (upload by button or drop,
+several at once; edit the facts; replace the file; delete), everyone signed
+in reads them there, and the extension's Návody tab shows the same through
+`/api/manuals*`. A manual is a `documents` row; its file (PDF or Markdown,
+20 MB at most; `format` is the extension point for more) is an object in
+the store (`documents/<uuid>/<name>`, a new key per upload). At upload
+(`documents.ts`) the file is checked by extension and content, a Markdown
+file is rendered to HTML once (micromark + GFM: raw HTML escaped, links in a
+new tab, images as links, `==text==` as <mark>, headings with `md-<slug>`
+ids), and the text is cut into chunks of at most 600 characters
+(`document_chunks`): a PDF by page (running header/footer and page numbers
+dropped), Markdown by heading, then by paragraph. A chunk's anchor
+(`page=N`, the heading's id, or "") is stable while the file is not
+replaced: document id + anchor is the reference to store. Search
+(`searchManuals(query, screen?)` in `manuals.ts`, plain substring over
+titles and chunks, the screen's manuals ranked up) and
+`documentsForScreen(screen)` are the boundary another engine replaces.
+Indexers read `documentChunks(id?)` (each chunk with its manual's facts) and
+the change feed in `state.ts`: `documentsToIndex()` / `markDocumentIndexed`
+(the `indexed` flag, reset by every change) and `documentDeletionsToIndex()`
+/ `clearDocumentDeletions` (tombstones). A new database gets the CSV list
+and the bundled PDF once, at server start, when the table is empty.
+
 ## Stack
 
 Node 26 · Hono on `@hono/node-server` · Hono JSX rendered on the server ·
@@ -289,8 +314,11 @@ src/server/similarity.ts similar items by meaning in IRIS: index, search,
 iris/                    the IRIS image: Dockerfile, setup.sql (the table,
                          the model's config), start.sh
 src/server/seed.ts       demo data: `seed:export` and `seed` (Demo data)
-src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
-                         search; src/shared/manuals.ts is their contract
+src/server/documents.ts  a manual's upload read: format (extension and
+                         content), chunks, Markdown -> safe HTML, title;
+                         the manuals a new database starts with
+src/server/manuals.ts    the manuals' boundary: list, search, for a screen
+                         (Manuals below); src/shared/manuals.ts their contract
 src/server/db.ts, schema.ts   libSQL + Drizzle; the tables
 src/server/storage.ts    the object store (folder or S3) and the keys;
                          storage-migrate.ts moves old blobs into it
@@ -302,6 +330,7 @@ src/server/auth/         device sessions, login limiter, scrypt password
 src/server/web/web.tsx   createApp: headers, API, gate, routes, actions
 src/server/web/reports.tsx  report list and report detail pages
 src/server/web/metrics.tsx  the "Provoz" page: last hour per instance
+src/server/web/docs.tsx  the "Návody" pages: manuals and one manual
 src/server/web/replay.tsx   markup of <report-replay> (static/replay.js,
                          a Rocket component over vendored rrweb's Replayer)
 src/server/web/          layout, updates stream, view sessions, busy

@@ -26,6 +26,22 @@ export type Page =
   | ({ kind: "reports" } & ReportsFilter)
   | { kind: "report"; id: number }
   | { kind: "metrics" }
+  /**
+   * The manuals, filtered by `query` (from the URL); `uploaded`: what this
+   * tab's last upload added and refused.
+   */
+  | { kind: "docs"; query: string; uploaded?: Uploaded }
+  /**
+   * A manual, its PDF opened at `page` (`page=N`, from the URL); `form`: its
+   * edit dialog's or file replacement's outcome.
+   */
+  | {
+      kind: "doc";
+      id: number;
+      page?: string;
+      form?: FormState;
+      fileError?: string;
+    }
   /** Every shared component, in development only. */
   | { kind: "components" }
   /**
@@ -38,6 +54,14 @@ export type Page =
       /** The last "Otestovat" on this tab; a save clears it (stale then). */
       modelTest?: Result<Classification, string>;
     };
+
+/** An upload's outcome on this tab; `at` (epoch ms) empties its input. */
+export interface Uploaded {
+  at: number;
+  added: number;
+  /** Why each refused file was refused. */
+  errors: string[];
+}
 
 /** A settings form's outcome on this tab: shown until the next. */
 export type FormState =

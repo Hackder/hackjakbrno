@@ -275,3 +275,66 @@ export function SwitchField({
     </label>
   );
 }
+
+/**
+ * Files for its form (a multipart one, posted with `busy(...).submit`): a
+ * transparent file input over the whole control, so a click opens the
+ * file dialog and files dropped on it fill it; a choice submits the form
+ * at once. `zone` is a dashed drop area with a hint, else it looks like a
+ * secondary button. A new `id` makes it a new, empty input (after a
+ * successful upload), so the same file can be chosen again.
+ */
+export function FilePicker({
+  id,
+  name,
+  label,
+  hint,
+  accept,
+  multiple = false,
+  zone = false,
+  busy,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  hint?: string;
+  accept: string;
+  multiple?: boolean;
+  zone?: boolean;
+  busy: Busy;
+}) {
+  return (
+    <label
+      data-attr:aria-busy={busy.aria}
+      data-on:dragenter="el.toggleAttribute('data-over', true)"
+      data-on:dragleave="el.toggleAttribute('data-over', false)"
+      data-on:drop="el.toggleAttribute('data-over', false)"
+      class={cn(
+        "has-[:focus-visible]:outline-accent relative cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2",
+        zone
+          ? "border-line-strong hover:border-fg-3 data-over:border-accent data-over:bg-accent-soft flex flex-col items-center gap-1 rounded-lg border border-dashed px-6 py-7 text-center transition-colors duration-150"
+          : cn(
+              BUTTON_SIZE.md,
+              BUTTON.secondary,
+              "inline-flex items-center gap-1.5 rounded-md font-medium whitespace-nowrap",
+            ),
+      )}
+    >
+      <input
+        id={id}
+        type="file"
+        name={name}
+        accept={accept}
+        multiple={multiple}
+        data-on:change="el.files.length > 0 && el.form.requestSubmit()"
+        class="absolute inset-0 cursor-pointer opacity-0"
+      />
+      <BusyIcon
+        icon="upload-simple"
+        class={zone ? "text-fg-3 mb-1 text-2xl" : "text-[1.15em]"}
+      />
+      <span class={zone ? "text-sm font-medium" : ""}>{label}</span>
+      {hint !== undefined && <span class="text-fg-3 text-2xs">{hint}</span>}
+    </label>
+  );
+}

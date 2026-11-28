@@ -1,15 +1,24 @@
 import type { RefObject } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import { fold, type Manual, type SearchResult } from "../../shared/manuals.ts";
-import { SCREEN_SYNONYMS, SERVER_URL } from "../core/config.ts";
+import {
+  fold,
+  type Manual,
+  manualsForScreen,
+  type SearchResult,
+} from "../../shared/manuals.ts";
+import { SERVER_URL } from "../core/config.ts";
 import { show } from "../core/store.ts";
-import { loadManuals, searchManuals } from "../core/transport.ts";
+import {
+  loadManualHtml,
+  loadManuals,
+  searchManuals,
+} from "../core/transport.ts";
 import { Icon } from "./icons.tsx";
 
-// The Návody tab: search over the manuals' titles and PDF text, the manuals
-// for the current screen, all manuals by section, and a reader with the
-// browser's PDF viewer. It stays mounted while hidden, so it keeps the
+// The Návody tab: search over the manuals' titles and text, the manuals
+// for the current screen, all manuals by section, and a reader (the
+// browser's PDF viewer, or a Markdown manual's HTML). It stays mounted while hidden, so it keeps the
 // search, the open manual and its scroll position.
 //
 // Keyboard: like a combobox (aria-activedescendant). Focus stays in the
@@ -24,9 +33,18 @@ interface Results {
   list: SearchResult[] | undefined;
 }
 
+/** Where in a manual: a PDF page or a Markdown heading (see `ChunkText`). */
+interface At {
+  anchor: string;
+  label: string;
+}
+
+/** A manual's start. */
+const TOP: At = { anchor: "", label: "" };
+
 interface Reading {
   manual: Manual;
-  page: number;
+  at: At;
 }
 
 interface DocsProps {
@@ -86,7 +104,7 @@ export function Docs({ active, screen, search }: DocsProps) {
       setResults(undefined);
       return;
     }
-    void searchManuals(value).then((list) => {
+    void searchManuals(value, screen).then((list) => {
       if (latest.current === value) {
         setResults({ query: value, list });
         setActiveItem(undefined);
@@ -94,9 +112,9 @@ export function Docs({ active, screen, search }: DocsProps) {
     });
   }
 
-  function open(item: string, manual: Manual, page: number) {
+  function open(item: string, manual: Manual, at: At) {
     setActiveItem(item);
-    setReading({ manual, page });
+    setReading({ manual, at });
     setInReader(true);
   }
 
@@ -198,7 +216,7 @@ function clamp(index: number, length: number): number {
   return Math.min(Math.max(index, 0), length - 1);
 }
 
-type Open = (item: string, manual: Manual, page: number) => void;
+type Open = (item: string, manual: Manual, at: At) => void;
 
 /** Attributes of an item the arrow keys move through. */
 function item(id: string, current: string | undefined) {
@@ -230,7 +248,7 @@ function statusLabel(
     return "Návody se nepodařilo načíst. Zkuste okno zavřít a otevřít.";
   }
   if (!searching) {
-    return `${plural(manuals.length, ["návod", "návody", "návodů"])} · hledá se v názvech i v textu PDF`;
+    return `${plural(manuals.length, ["návod", "návody", "návodů"])} · hledá se v názvech i v textu`;
   }
   // No answer yet: nothing rather than the total.
   if (results === undefined) {
@@ -251,20 +269,11 @@ function statusLabel(
     : `${plural(found, ["výskyt", "výskyty", "výskytů"])} ${preposition} ${plural(docs, ["návodu", "návodech", "návodech"])}`;
 }
 
-/** Manuals whose title shares a word stem with the screen's title. */
-function forScreen(manuals: Manual[], screen: string): Manual[] {
-  const words = fold(screen)
-    .split(/[^a-z0-9]+/)
-    .filter((word) => word.length >= 4);
-  const stems = [
-    ...words,
-    ...words.flatMap((word) => SCREEN_SYNONYMS.get(word) ?? []),
-  ].map((word) => word.slice(0, 5));
-  return manuals.filter((manual) =>
-    fold(manual.title)
-      .split(/[^a-z0-9]+/)
-      .some((word) => stems.some((stem) => word.startsWith(stem))),
-  );
+/** "SONIS · Lékař"; an upload has neither until an admin sets them. */
+function facts(manual: Manual): string {
+  return [manual.section, manual.audience]
+    .filter((fact) => fact !== "")
+    .join(" · ");
 }
 
 interface BrowseProps {
@@ -278,11 +287,8 @@ function Browse({ manuals, screen, current, onOpen }: BrowseProps) {
   if (manuals.length === 0) {
     return null;
   }
-  const here = forScreen(manuals, screen);
-  const groups = Map.groupBy(
-    manuals,
-    (manual) => `${manual.section} · ${manual.audience}`,
-  );
+  const here = manualsForScreen(manuals, screen);
+  const groups = Map.groupBy(manuals, (manual) => facts(manual));
   return (
     <>
       <section class="docs-section">
@@ -300,7 +306,7 @@ function Browse({ manuals, screen, current, onOpen }: BrowseProps) {
                 manual={manual}
                 query=""
                 onOpen={onOpen}
-                page={1}
+                at={TOP}
               />
             ))}
           </div>
@@ -323,7 +329,7 @@ function Browse({ manuals, screen, current, onOpen }: BrowseProps) {
                   manual={manual}
                   query=""
                   onOpen={onOpen}
-                  page={1}
+                  at={TOP}
                 />
               ))}
             </div>
@@ -371,25 +377,29 @@ function SearchResults({
         const id = `doc-${String(manual.id)}`;
         return (
           <div key={result.id} class="card">
-            {/* The title opens page 1 of a title match, else the first hit. */}
+            {/* The title opens the start of a title match, else the first hit. */}
             <Row
               {...item(id, current)}
               manual={manual}
               query={results.query}
               onOpen={onOpen}
-              page={result.titleMatch ? 1 : (result.hits[0]?.page ?? 1)}
+              at={result.titleMatch ? TOP : (result.hits[0] ?? TOP)}
             />
-            {result.hits.map((hit) => (
+            {result.hits.map((hit, index) => (
               <button
-                key={hit.page}
-                {...item(`${id}-${String(hit.page)}`, current)}
+                key={`${hit.anchor} ${hit.snippet}`}
+                {...item(`${id}-${String(index)}`, current)}
                 type="button"
                 class="snippet"
-                onClick={(event) =>
-                  onOpen(event.currentTarget.id, manual, hit.page)
-                }
+                onClick={(event) => onOpen(event.currentTarget.id, manual, hit)}
               >
-                <span class="page-chip">str. {hit.page}</span>
+                {hit.label === "" ? (
+                  <span />
+                ) : (
+                  <span class="page-chip" title={hit.label}>
+                    {hit.label}
+                  </span>
+                )}
                 <span>
                   <Marked text={hit.snippet} query={results.query} />
                 </span>
@@ -419,24 +429,22 @@ interface RowProps extends ReturnType<typeof item> {
   /** Highlighted in the title. */
   query: string;
   onOpen: Open;
-  /** The page the row opens. */
-  page: number;
+  /** Where the row opens it. */
+  at: At;
 }
 
-function Row({ manual, query, onOpen, page, ...attributes }: RowProps) {
+function Row({ manual, query, onOpen, at, ...attributes }: RowProps) {
   return (
     <button
       {...attributes}
       type="button"
       class="row"
-      onClick={() => onOpen(attributes.id, manual, page)}
+      onClick={() => onOpen(attributes.id, manual, at)}
     >
       <Icon name="file" size={16} />
       <span class="row__title">
         <Marked text={manual.title} query={query} />
-        <small>
-          {manual.section} · {manual.audience}
-        </small>
+        <small>{facts(manual)}</small>
       </span>
       <span class="row__meta">
         {manual.pages === null ? "" : `${String(manual.pages)} str.`}
@@ -480,10 +488,13 @@ interface ReaderProps {
   onBack: () => void;
 }
 
-// The browser's own PDF viewer in a frame, opened at the page; it has the
-// page navigation and its own search.
-function Reader({ reading: { manual, page }, back, onBack }: ReaderProps) {
-  const src = `${SERVER_URL}/api/manuals/${String(manual.id)}/pdf#page=${String(page)}`;
+// A PDF in the browser's own viewer in a frame, opened at the page (its
+// anchor is the viewer's fragment; it has the page navigation and its own
+// search); a Markdown manual as the HTML
+// the server rendered.
+function Reader({ reading: { manual, at }, back, onBack }: ReaderProps) {
+  const file = `${SERVER_URL}/api/manuals/${String(manual.id)}/file`;
+  const src = at.anchor === "" ? file : `${file}#${at.anchor}`;
   return (
     <>
       <div class="reader-head">
@@ -500,13 +511,18 @@ function Reader({ reading: { manual, page }, back, onBack }: ReaderProps) {
         <div class="reader-head__title">
           <b title={manual.title}>{manual.title}</b>
           <small>
-            {manual.section} · {manual.audience}
-            {manual.pages === null
-              ? ""
-              : ` · PDF, ${String(manual.pages)} str. · otevřeno na str. ${String(page)}`}
+            {[
+              facts(manual),
+              manual.format === "pdf"
+                ? `PDF, ${String(manual.pages ?? 0)} str.`
+                : "",
+              at.label,
+            ]
+              .filter((part) => part !== "")
+              .join(" · ")}
           </small>
         </div>
-        {manual.pages === null ? null : (
+        {manual.format === "pdf" && (
           <a
             class="btn btn--ghost btn--icon"
             href={src}
@@ -519,18 +535,70 @@ function Reader({ reading: { manual, page }, back, onBack }: ReaderProps) {
           </a>
         )}
       </div>
-      {manual.pages === null ? (
-        <div class="body">
-          <div class="empty">
-            <Icon name="file" size={32} />
-            <span>PDF tohoto návodu zatím není k dispozici.</span>
-            <MissingHint />
-          </div>
-        </div>
-      ) : (
+      {manual.format === "pdf" && (
         // oxlint-disable-next-line react/iframe-missing-sandbox -- a sandboxed frame blocks the browser's PDF viewer
         <iframe key={src} class="reader-pdf" src={src} title={manual.title} />
       )}
+      {manual.format === "markdown" && (
+        <Markdown id={manual.id} anchor={at.anchor} />
+      )}
+      {manual.format === null && (
+        <ReaderNote text="Tento návod zatím nemá soubor." />
+      )}
     </>
+  );
+}
+
+function ReaderNote({ text }: { text: string }) {
+  return (
+    <div class="body">
+      <div class="empty">
+        <Icon name="file" size={32} />
+        <span>{text}</span>
+        <MissingHint />
+      </div>
+    </div>
+  );
+}
+
+// A Markdown manual's HTML, fetched when it opens, scrolled to the
+// heading of `anchor` (its id). The server rendered it and escaped any
+// HTML in the Markdown, so it is safe to insert; its links open in a new
+// tab.
+function Markdown({ id, anchor }: { id: number; anchor: string }) {
+  /** Undefined: loading; null: it failed. */
+  const [html, setHtml] = useState<string | null>();
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setHtml(undefined);
+    void loadManualHtml(id).then((loaded) => setHtml(loaded ?? null));
+  }, [id]);
+  useEffect(() => {
+    const element = body.current;
+    if (element === null) {
+      return;
+    }
+    const heading =
+      anchor === "" ? null : element.querySelector(`#${CSS.escape(anchor)}`);
+    element.scrollTo({
+      top:
+        heading === null
+          ? 0
+          : element.scrollTop +
+            heading.getBoundingClientRect().top -
+            element.getBoundingClientRect().top -
+            8,
+    });
+  }, [html, anchor]);
+  if (html === null) {
+    return <ReaderNote text="Návod se nepodařilo načíst, zkuste to znovu." />;
+  }
+  return (
+    <div
+      ref={body}
+      class="body reader-md"
+      // oxlint-disable-next-line react/no-danger -- the server's sanitized rendering (src/server/documents.ts)
+      dangerouslySetInnerHTML={{ __html: html ?? "" }}
+    />
   );
 }

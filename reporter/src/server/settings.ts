@@ -388,6 +388,58 @@ export const SYSTEMS = {
           },
         },
       },
+      // Where the extension reads the open patient; the defaults fit
+      // Chameleon: the header's name ("Bez pacienta" when none) and RČ
+      // ("5609210882 | B", "ID | Číslo" when none), and the card number at
+      // the end of the active window's name ("Karta Hukill Jesus 61").
+      patient: {
+        title: "Pacient",
+        fields: {
+          patientNameSelector: {
+            kind: "text",
+            label: "Prvek se jménem pacienta",
+            hint: "CSS selektor prvku stránky NIS se jménem otevřeného pacienta. U každého údaje pacienta: prázdné, nenalezené nebo bez shody znamená, že hlášení odejde bez něj (např. když není otevřený žádný pacient).",
+            default: ".header__name",
+            optional: true,
+          },
+          patientNamePattern: {
+            kind: "text",
+            label: "Výběr jména z textu",
+            hint: "Regulární výraz (JavaScript): první skupina v závorkách, bez skupin celá shoda; prázdné: celý text.",
+            default: "^(?!Bez pacienta$).+",
+            optional: true,
+          },
+          patientBirthNumberSelector: {
+            kind: "text",
+            label: "Prvek s rodným číslem",
+            hint: "CSS selektor prvku s rodným číslem otevřeného pacienta.",
+            default: ".header__rc",
+            optional: true,
+          },
+          patientBirthNumberPattern: {
+            kind: "text",
+            label: "Výběr rodného čísla z textu",
+            hint: "Regulární výraz jako u jména.",
+            default: "^\\d{6}/?\\d{3,4}",
+            optional: true,
+          },
+          patientIdSelector: {
+            kind: "text",
+            label: "Prvek s ID pacienta",
+            hint: "CSS selektor prvku s číslem pacienta v NIS (v Chameleonu číslo karty v názvu aktivního okna).",
+            default:
+              '.window-list__item[aria-current="true"] .window-list__name',
+            optional: true,
+          },
+          patientIdPattern: {
+            kind: "text",
+            label: "Výběr ID z textu",
+            hint: "Regulární výraz jako u jména.",
+            default: "^Karta .+ (\\d+)$",
+            optional: true,
+          },
+        },
+      },
       // One choice, not a toggle leading it: a group's choice must lead it.
       hint: {
         title: "Nápověda při hlášení",

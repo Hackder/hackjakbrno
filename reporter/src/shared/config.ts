@@ -8,12 +8,22 @@ import { z } from "zod/v4";
 // ("off", also from a server that does not send it), and where the page
 // shows the logged-in NIS user (Nastavení → Hlášení → Uživatel NIS: a CSS
 // selector and a regular expression; none from a server that does not send
-// it, and the report then goes without a user).
+// it, and the report then goes without a user), and where it shows the
+// open patient (Nastavení → Hlášení → Pacient: the same pair per fact).
+
+const PageTextSchema = z.object({ selector: z.string(), pattern: z.string() });
 
 export const ClientConfigSchema = z.object({
   dictation: z.object({ whisper: z.boolean(), google: z.boolean() }),
   attachments: z.boolean(),
   hint: z.enum(["open", "sent", "off"]).default("off"),
-  nisUser: z.object({ selector: z.string(), pattern: z.string() }).optional(),
+  nisUser: PageTextSchema.optional(),
+  patient: z
+    .object({
+      name: PageTextSchema,
+      birthNumber: PageTextSchema,
+      id: PageTextSchema,
+    })
+    .optional(),
 });
 export type ClientConfig = z.infer<typeof ClientConfigSchema>;

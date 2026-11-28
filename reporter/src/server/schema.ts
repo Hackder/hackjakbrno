@@ -50,6 +50,16 @@ export const reports = sqliteTable(
     nisDepartment: text("nis_department")
       .notNull()
       .default(sql`''`),
+    // The patient open in the NIS (ReportInput); "": none, unknown, or from before.
+    patientName: text("patient_name")
+      .notNull()
+      .default(sql`''`),
+    patientBirthNumber: text("patient_birth_number")
+      .notNull()
+      .default(sql`''`),
+    patientId: text("patient_id")
+      .notNull()
+      .default(sql`''`),
     /** JSON: the help suggestion the user saw (HintResponseSchema); null: none. */
     hint: text("hint"),
     /** The report's ticket in ALVAO; null until it is created, or when that failed. */

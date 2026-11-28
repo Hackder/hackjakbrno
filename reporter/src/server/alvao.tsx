@@ -2,6 +2,7 @@ import { z } from "zod/v4";
 import {
   ConsoleErrorSchema,
   FailedRequestSchema,
+  patientLabel,
   type ReportInput,
 } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
@@ -175,6 +176,12 @@ function Description({ id, report, portalUrl }: DescriptionProps) {
               : `, oddělení ${report.nisDepartment}`}
           </td>
         </tr>
+        {patientLabel(report) !== "" && (
+          <tr>
+            <th>Pacient</th>
+            <td>{patientLabel(report)}</td>
+          </tr>
+        )}
         <tr>
           <th>Prohlížeč</th>
           <td>{report.userAgent}</td>

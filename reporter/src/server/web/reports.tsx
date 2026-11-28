@@ -1,4 +1,5 @@
 import type { PropsWithChildren } from "hono/jsx";
+import { patientLabel } from "../../shared/report.ts";
 import { deviceLabel } from "../auth/devices.ts";
 import type {
   Account,
@@ -805,6 +806,9 @@ export function ReportPage({
                     ? ""
                     : `, oddělení ${report.nisDepartment}`}
                 </Fact>
+                {patientLabel(report) !== "" && (
+                  <Fact label="Pacient">{patientLabel(report)}</Fact>
+                )}
                 <Fact label="Prohlížeč">
                   <span title={report.userAgent}>
                     {deviceLabel(report.userAgent)}

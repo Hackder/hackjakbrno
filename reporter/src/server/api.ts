@@ -132,6 +132,20 @@ export const api = new Hono()
         selector: reports.nisUserSelector,
         pattern: reports.nisUserPattern,
       },
+      patient: {
+        name: {
+          selector: reports.patientNameSelector,
+          pattern: reports.patientNamePattern,
+        },
+        birthNumber: {
+          selector: reports.patientBirthNumberSelector,
+          pattern: reports.patientBirthNumberPattern,
+        },
+        id: {
+          selector: reports.patientIdSelector,
+          pattern: reports.patientIdPattern,
+        },
+      },
     } satisfies ClientConfig);
   })
   // Dictation's Whisper engine: one part of a recording in, its text out.

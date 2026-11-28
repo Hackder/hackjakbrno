@@ -32,8 +32,11 @@ import {
 } from "../state.ts";
 import {
   SYSTEM_IDS,
+  type SettingValue,
   type SystemId,
   fieldsOf,
+  groupsOf,
+  optionFields,
   systemFormSchema,
 } from "../settings.ts";
 import { classifySample } from "../triage/classify.ts";
@@ -504,6 +507,31 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
       throw new HTTPException(400, { message: "Neznámé pole." });
     }
     await saveSettings(system, { [field]: "" });
+    return context.body(null, 204);
+  });
+
+  // Puts back the defaults of an option not in use (`?group=&option=`):
+  // what it had stored goes. The chosen option's are not cleared here.
+  app.post("/actions/settings/clear-option", async (context) => {
+    const system = systemOf(context);
+    const group = context.req.query("group") ?? "";
+    const option = context.req.query("option") ?? "";
+    const choice = Object.entries(
+      groupsOf(system).find(([name]) => name === group)?.[1].fields ?? {},
+    ).find(([, field]) => field.kind === "choice");
+    const fields = optionFields({ system, group, option });
+    const values: Record<string, SettingValue> = (await settings())[system];
+    if (
+      choice === undefined ||
+      fields.length === 0 ||
+      values[choice[0]] === option
+    ) {
+      throw new HTTPException(400, { message: "Nelze smazat." });
+    }
+    await saveSettings(
+      system,
+      Object.fromEntries(fields.map(([name, field]) => [name, field.default])),
+    );
     return context.body(null, 204);
   });
 

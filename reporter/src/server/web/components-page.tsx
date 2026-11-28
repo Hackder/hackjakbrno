@@ -4,6 +4,7 @@ import { Avatar, Badge } from "./components/badge.tsx";
 import {
   Button,
   Select,
+  ChoiceField,
   SwitchField,
   TextArea,
   TextField,
@@ -21,6 +22,7 @@ import {
   Section,
 } from "./components/panel.tsx";
 import { Confirm, Dialog } from "./components/popover.tsx";
+import { SecretField } from "./components/secret.tsx";
 import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { Shares } from "./components/shares.tsx";
 import { Thumbnails } from "./components/thumbnails.tsx";
@@ -234,7 +236,69 @@ export function ComponentsPage({ account }: { account: Account | null }) {
                 hint="Přepínač na řádku: popis vlevo, přepínač vpravo."
               />
               <SwitchField label="Vypnuto" name="demo-off" checked={false} />
+              <SwitchField
+                label="Přepínač s vlastními poli"
+                name="demo-switch-fields"
+                checked
+                hint="Jeho pole jsou pod řádkem, jen když je zapnutý."
+              >
+                <TextField
+                  label="Adresa"
+                  name="demo-switch-url"
+                  value="http://127.0.0.1:8178/inference"
+                />
+              </SwitchField>
+              <ChoiceField
+                label="Volba"
+                name="demo-choice"
+                value="a"
+                hint="Jedna z možností; pod ní jen pole zvolené."
+                options={[
+                  {
+                    value: "a",
+                    label: "Složka",
+                    content: (
+                      <TextField label="Složka" name="demo-choice-a" value="" />
+                    ),
+                  },
+                  {
+                    value: "b",
+                    label: "S3",
+                    content: (
+                      <TextField
+                        label="Bucket"
+                        name="demo-choice-b"
+                        value="reporter"
+                      />
+                    ),
+                    idle: (
+                      <p class="text-fg-2 text-xs">
+                        Nezvolená možnost s uloženými údaji.
+                      </p>
+                    ),
+                  },
+                ]}
+              />
             </div>
+            <SecretField
+              id="demo-secret-saved"
+              label="Heslo (uložené)"
+              name="demo-secret-saved"
+              saved="rter"
+              hint="Zapisovatelné tajemství."
+              clear={{
+                busy: busy("demo-clear"),
+                action: NOTHING,
+                description: "Spojení, které ho vyžaduje, přestane fungovat.",
+              }}
+            />
+            <SecretField
+              id="demo-secret-empty"
+              label="API klíč (nic)"
+              name="demo-secret-empty"
+              saved={null}
+              hint="Místní modely ho často nepotřebují."
+            />
             <div class="sm:col-span-2">
               <TextArea
                 label="Prompt"

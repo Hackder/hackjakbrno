@@ -22,7 +22,7 @@ await test("Markdown renders safely: no raw HTML, no script links", () => {
   assert.match(html, /&lt;script&gt;/);
   assert.match(
     html,
-    /<a target="_blank" rel="noreferrer" href="img\/schema.png">schema<\/a>/,
+    /<a target="_blank" rel="noopener noreferrer" href="img\/schema.png">schema<\/a>/,
   );
 });
 

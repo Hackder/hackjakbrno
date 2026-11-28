@@ -204,7 +204,10 @@ export function renderMarkdown(source: string): string {
       /<img src="([^"]*)" alt="([^"]*)"(?: title="[^"]*")? \/>/g,
       '<a href="$1">$2</a>',
     )
-    .replaceAll('<a href="', '<a target="_blank" rel="noreferrer" href="');
+    .replaceAll(
+      '<a href="',
+      '<a target="_blank" rel="noopener noreferrer" href="',
+    );
   // Tags at odd indices, text between them.
   let inCode = 0;
   const ids = new Set<string>();

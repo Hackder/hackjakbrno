@@ -545,7 +545,7 @@ export function Reader({
             class="btn btn--ghost btn--icon"
             href={src}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             aria-label="Otevřít PDF v novém okně"
             title="Otevřít PDF v novém okně"
           >

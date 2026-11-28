@@ -124,7 +124,8 @@ export function ListHeading({ children }: PropsWithChildren) {
  * with plain text at its right (`aside`: a time), a line of facts under it
  * ending in the row's tags (`tags`, right-aligned; on a narrow screen they
  * wrap under the facts), and what goes on the right (buttons). With
- * `href` the whole row is a link.
+ * `href` the whole row is a link: its title's, stretched over the row, so
+ * a link in its facts or tags (`relative`, to sit above it) is not nested.
  */
 export function ListRow({
   id,
@@ -150,7 +151,16 @@ export function ListRow({
       {leading}
       <span class="min-w-0 flex-1">
         <span class="flex min-w-0 items-baseline gap-3">
-          <span class="min-w-0 flex-1">{title}</span>
+          {href === undefined ? (
+            <span class="min-w-0 flex-1">{title}</span>
+          ) : (
+            <a
+              href={href}
+              class="min-w-0 flex-1 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent"
+            >
+              {title}
+            </a>
+          )}
           {aside !== undefined && (
             <span class="text-fg-3 shrink-0 text-xs tabular-nums">{aside}</span>
           )}
@@ -176,19 +186,16 @@ export function ListRow({
   const row = "flex items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5";
   return (
     <li id={id}>
-      {href === undefined ? (
-        <div class={cn(row, "flex-wrap")}>{content}</div>
-      ) : (
-        <a
-          href={href}
-          class={cn(
-            row,
-            "hover:bg-subtle/70 transition-colors duration-150 focus-visible:-outline-offset-2",
-          )}
-        >
-          {content}
-        </a>
-      )}
+      <div
+        class={cn(
+          row,
+          href === undefined
+            ? "flex-wrap"
+            : "hover:bg-subtle/70 relative transition-colors duration-150",
+        )}
+      >
+        {content}
+      </div>
     </li>
   );
 }

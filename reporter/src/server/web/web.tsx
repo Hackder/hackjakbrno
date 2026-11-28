@@ -157,7 +157,14 @@ async function View({
         offset: (filter.page - 1) * PAGE_SIZE,
         limit: PAGE_SIZE,
       });
-      return <ReportsPage account={shown} filter={filter} {...list} />;
+      return (
+        <ReportsPage
+          account={shown}
+          filter={filter}
+          {...list}
+          alvaoWebUrl={(await settings()).alvao.webUrl}
+        />
+      );
     }
     case "report": {
       const report = await findReport(view.page.id);

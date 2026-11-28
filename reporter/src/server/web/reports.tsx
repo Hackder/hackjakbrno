@@ -158,20 +158,26 @@ function screenOf(report: Report): string {
   return report.pageTitle === "" ? "Bez názvu" : report.pageTitle;
 }
 
+/** ALVAO's own tag of a ticket: "T48213SD". */
+function ticketTag(ticketId: number): string {
+  return `T${String(ticketId)}SD`;
+}
+
+/** The ticket's page in ALVAO's web app (a setting, "" when not set). */
+function ticketUrl(alvaoWebUrl: string, ticketId: number): string {
+  return `${alvaoWebUrl.replace(/\/$/, "")}/Ticket/${String(ticketId)}`;
+}
+
 /**
- * The report's ticket in ALVAO ("T48213SD", ALVAO's own tag), or that the
- * server has yet to create it (it retries until ALVAO takes it).
+ * That the server has yet to create the report's ticket (it retries until
+ * ALVAO takes it). Nothing once the ticket is filed, the normal state.
  */
 function TicketBadge({ ticketId }: { ticketId: number | null }) {
   return ticketId === null ? (
     <Badge variant="warn" icon="clock" title="Tiket v ALVAO ještě nevznikl">
       Čeká na odeslání
     </Badge>
-  ) : (
-    <Badge variant="ok" icon="check-circle" title="Tiket v ALVAO">
-      {`ALVAO T${String(ticketId)}SD`}
-    </Badge>
-  );
+  ) : null;
 }
 
 /** What a report's recording holds: errors, failed requests, its length. */
@@ -238,7 +244,13 @@ function PriorityBadge({ report }: { report: Report }) {
   }
 }
 
-function ReportRow({ report }: { report: Report }) {
+function ReportRow({
+  report,
+  alvaoWebUrl,
+}: {
+  report: Report;
+  alvaoWebUrl: string;
+}) {
   const title = report.title ?? report.message;
   const empty = title.trim() === "";
   return (
@@ -261,15 +273,33 @@ function ReportRow({ report }: { report: Report }) {
           </span>
           <span class="max-md:hidden">{hostOf(report.pageUrl)}</span>
           <span class="max-md:hidden">{deviceLabel(report.userAgent)}</span>
+          {report.ticketId !== null &&
+            (alvaoWebUrl === "" ? (
+              <span class="tabular-nums" title="Tiket v ALVAO">
+                {ticketTag(report.ticketId)}
+              </span>
+            ) : (
+              <a
+                href={ticketUrl(alvaoWebUrl, report.ticketId)}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Otevřít tiket v ALVAO"
+                class="hover:text-accent relative tabular-nums hover:underline"
+              >
+                {ticketTag(report.ticketId)}
+              </a>
+            ))}
         </>
       }
       tags={
         <>
           <PriorityBadge report={report} />
           <ReportBadges report={report} />
-          <span class="ml-1">
-            <TicketBadge ticketId={report.ticketId} />
-          </span>
+          {report.ticketId === null && (
+            <span class="ml-1">
+              <TicketBadge ticketId={report.ticketId} />
+            </span>
+          )}
         </>
       }
     />
@@ -281,11 +311,14 @@ export function ReportsPage({
   filter,
   reports,
   total,
+  alvaoWebUrl,
 }: {
   account: Account | null;
   filter: ReportsFilter;
   reports: Report[];
   total: number;
+  /** ALVAO's web app (a setting), for the tickets' links; "": no links. */
+  alvaoWebUrl: string;
 }) {
   const now = Temporal.Now.instant();
   const today = dayOf(now);
@@ -363,7 +396,11 @@ export function ReportsPage({
               {dayLabel(Temporal.PlainDate.from(day), today)}
             </ListHeading>,
             ...dayReports.map((report) => (
-              <ReportRow key={report.id} report={report} />
+              <ReportRow
+                key={report.id}
+                report={report}
+                alvaoWebUrl={alvaoWebUrl}
+              />
             )),
           ])}
         </List>
@@ -545,11 +582,12 @@ function SimilarPanel({
                   )}
                   {report.ticketId !== null && alvaoWebUrl !== "" ? (
                     <Button
-                      label={`T${String(report.ticketId)}SD`}
+                      label={ticketTag(report.ticketId)}
                       icon="arrow-square-out"
                       variant="secondary"
                       size="sm"
-                      href={`${alvaoWebUrl.replace(/\/$/, "")}/Ticket/${String(report.ticketId)}`}
+                      href={ticketUrl(alvaoWebUrl, report.ticketId)}
+                      external
                     />
                   ) : (
                     <TicketBadge ticketId={report.ticketId} />
@@ -636,7 +674,8 @@ export function ReportPage({
                   icon="arrow-square-out"
                   variant="secondary"
                   size="sm"
-                  href={`${alvaoWebUrl.replace(/\/$/, "")}/Ticket/${String(report.ticketId)}`}
+                  href={ticketUrl(alvaoWebUrl, report.ticketId)}
+                  external
                 />
               )}
             </p>
@@ -734,7 +773,7 @@ export function ReportPage({
                   <a
                     href={report.pageUrl}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     class="text-accent hover:underline"
                   >
                     {report.pageUrl}

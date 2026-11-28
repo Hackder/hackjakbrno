@@ -613,6 +613,7 @@ export function DocPage({
               variant="ghost"
               icon="arrow-square-out"
               href={file}
+              external
             />
           )}
           {admin && (

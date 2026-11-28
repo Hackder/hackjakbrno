@@ -382,8 +382,8 @@ export function ComponentsPage({ account }: { account: Account | null }) {
                   <Badge variant="neutral" icon="play">
                     0:42
                   </Badge>
-                  <Badge variant="ok" icon="check-circle">
-                    ALVAO T48213SD
+                  <Badge variant="warn" icon="clock">
+                    Čeká na odeslání
                   </Badge>
                 </>
               }

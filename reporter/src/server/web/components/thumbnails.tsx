@@ -15,7 +15,7 @@ export function Thumbnails({ images }: { images: Thumbnail[] }) {
           <a
             href={image.src}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             title={image.name}
             class="group block"
           >

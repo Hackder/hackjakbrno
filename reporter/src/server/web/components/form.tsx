@@ -45,6 +45,7 @@ export function Button({
   save = false,
   testsSaved = false,
   href,
+  external = false,
   disabled = false,
   popover,
   class: className,
@@ -70,6 +71,8 @@ export function Button({
    */
   testsSaved?: boolean;
   href?: string;
+  /** `href` is outside the portal (ALVAO, a file): it opens in a new tab. */
+  external?: boolean;
   disabled?: boolean;
   /** The id of the popover it opens, or closes ("hide") from inside it. */
   popover?: { id: string; action?: "hide" };
@@ -102,7 +105,12 @@ export function Button({
   );
   if (href !== undefined && !disabled) {
     return (
-      <a href={href} class={classes}>
+      <a
+        href={href}
+        target={external ? "_blank" : undefined}
+        rel={external ? "noopener noreferrer" : undefined}
+        class={classes}
+      >
         {content}
       </a>
     );

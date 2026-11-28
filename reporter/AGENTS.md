@@ -52,7 +52,9 @@ portal tab <--SSE /updates (whole page, morphed)-- updates.ts          |
   (`GET /reports/:id/events`, `Content-Encoding: gzip`).
 - After the insert, `saveReport` creates the ALVAO ticket in the background
   (`alvao.tsx`) and stores its id (`ticketId`); when ALVAO fails the error
-  is logged and the report stays without one. Locally the `ALVAO_*`
+  is logged and the report stays without one until a retry pass: at server
+  start and every 5 minutes, oldest first, ending at the first failure.
+  Locally the `ALVAO_*`
   defaults point at the fake ALVAO (`pnpm --filter @hack/alvao dev`).
 
 ## Server layout

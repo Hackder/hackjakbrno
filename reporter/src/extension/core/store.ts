@@ -77,7 +77,8 @@ export type Suggestion =
 
 /**
  * Speech being dictated into the report's text: `since` is performance.now()
- * at the start, `heard` whether any text came yet.
+ * at the start, `heard` whether any text came yet, `stopped` the take's
+ * stop().
  */
 export type DictationState =
   | { status: "off" }
@@ -89,7 +90,12 @@ export type DictationState =
       partial: string;
       heard: boolean;
     }
-  | { status: "transcribing"; take: Take; heard: boolean }
+  | {
+      status: "transcribing";
+      take: Take;
+      heard: boolean;
+      stopped: Promise<void>;
+    }
   | { status: "failed"; error: string };
 
 /** The support window: shown or hidden (it keeps its content), its tab, the report. */
@@ -325,15 +331,23 @@ export function removeAttachment(index: number) {
   }
 }
 
-/** Sends the draft; from the form, or again after a failure. */
+/**
+ * Sends the draft; from the form, or again after a failure. A running
+ * dictation finishes first, so its text goes with the report; one still
+ * starting is dropped (it sees it is off and stops itself).
+ */
 export async function submit() {
-  const { report } = state;
-  if (report.status !== "editing" && report.status !== "failed") {
+  const { report: before } = state;
+  if (before.status !== "editing" && before.status !== "failed") {
     return;
   }
-  const dictating =
-    state.dictation.status !== "off" && state.dictation.status !== "failed";
-  if (dictating) {
+  if (state.dictation.status === "starting") {
+    setState({ dictation: { status: "off" } });
+  }
+  await finishDictation();
+  // The draft with the dictated text; a second click meanwhile sees it sending.
+  const { report } = state;
+  if (report.status !== "editing" && report.status !== "failed") {
     return;
   }
   // The suggestion shown goes with the report; one still coming is dropped.
@@ -575,27 +589,40 @@ export async function toggleDictation() {
       });
       return;
     }
-    case "listening": {
-      // The last text comes in; no text at all is an error.
-      const { take, heard } = dictation;
-      setState({ dictation: { status: "transcribing", take, heard } });
-      await take.stop();
-      const current = running(take);
-      if (current !== undefined) {
-        setState({
-          dictation: current.heard
-            ? { status: "off" }
-            : {
-                status: "failed",
-                error:
-                  "Nebyla rozpoznána žádná řeč. Zkuste mluvit blíž k mikrofonu.",
-              },
-        });
-      }
+    case "listening":
+      await finishDictation();
       return;
-    }
     case "starting":
     case "transcribing":
       return;
+  }
+}
+
+/** Finishes the running dictation; resolves once its last text is in the report's. */
+async function finishDictation() {
+  const { dictation } = state;
+  if (dictation.status === "transcribing") {
+    await dictation.stopped;
+    return;
+  }
+  if (dictation.status !== "listening") {
+    return;
+  }
+  // The last text comes in; no text at all is an error.
+  const { take, heard } = dictation;
+  const stopped = take.stop();
+  setState({ dictation: { status: "transcribing", take, heard, stopped } });
+  await stopped;
+  const current = running(take);
+  if (current !== undefined) {
+    setState({
+      dictation: current.heard
+        ? { status: "off" }
+        : {
+            status: "failed",
+            error:
+              "Nebyla rozpoznána žádná řeč. Zkuste mluvit blíž k mikrofonu.",
+          },
+    });
   }
 }

@@ -505,9 +505,9 @@ function PriorityPanel({
 }
 
 /**
- * Reports like this one by meaning (IRIS, src/server/similarity.ts): what
- * someone may have reported already, with how alike, when, from which
- * screen, and its ALVAO ticket.
+ * Reports like this one (IRIS, src/server/similarity.ts): what someone may
+ * have reported already, why it matched, when, from which screen, and its
+ * ALVAO ticket.
  */
 function SimilarPanel({
   similar,
@@ -519,7 +519,7 @@ function SimilarPanel({
   return (
     <Section
       title="Podobná hlášení"
-      description="Hlášení s podobným popisem a chybami, nejpodobnější nahoře."
+      description="Nahoře hlášení se stejnou chybou, pak s podobným popisem nebo podobnou chybou."
     >
       {similar.length === 0 ? (
         <Panel class="text-fg-2 px-4 py-3 text-xs sm:px-5">
@@ -527,7 +527,7 @@ function SimilarPanel({
         </Panel>
       ) : (
         <List>
-          {similar.map(({ report, score }) => (
+          {similar.map(({ report, reason, score }) => (
             <ListRow
               key={report.id}
               title={
@@ -551,9 +551,22 @@ function SimilarPanel({
               }
               trailing={
                 <span class="flex shrink-0 items-center gap-2">
-                  <Badge variant="accent" title="Podobnost">
-                    {percent(score)}
-                  </Badge>
+                  {reason === "sameError" ? (
+                    <Badge
+                      variant="warn"
+                      title="Stejná chybová hláška a stejný neúspěšný požadavek"
+                    >
+                      stejná chyba
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="accent"
+                      title="Podobnost; stejná obrazovka přidává 5 bodů"
+                    >
+                      {reason === "words" ? "podobný popis" : "podobná chyba"}{" "}
+                      {percent(score)}
+                    </Badge>
+                  )}
                   {report.ticketId !== null && alvaoWebUrl !== "" ? (
                     <Button
                       label={`T${String(report.ticketId)}SD`}

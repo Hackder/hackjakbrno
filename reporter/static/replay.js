@@ -586,8 +586,8 @@ rocket("report-replay", {
         } else if (target.id === "replay-fullscreen") {
           toggleFullscreen();
         } else if (target === skipButton) {
-          const skip = skipButton.getAttribute("aria-pressed") !== "true";
-          skipButton.setAttribute("aria-pressed", String(skip));
+          const skip = skipButton.getAttribute("aria-checked") !== "true";
+          skipButton.setAttribute("aria-checked", String(skip));
           replayer.setConfig({ skipInactive: skip });
         } else if (target.dataset["speed"] !== undefined) {
           for (const button of host.querySelectorAll("[data-speed]")) {

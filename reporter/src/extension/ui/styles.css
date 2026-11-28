@@ -64,8 +64,7 @@ kbd {
 /* Entry points: native items of Chameleon's left menu, one row recipe for
    both; the report entry differs only in weight. Their height (101px, the
    same collapsed) is DOCK_H in Window.tsx. The dock is part of the menu, so
-   it stacks at the page's base level: under every host layer (dialogs,
-   dropdowns, popups) and under our window. */
+   it stacks at the base level of our own layer, under our window. */
 .dock {
   container-type: inline-size;
   z-index: 0;

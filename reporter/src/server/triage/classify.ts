@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { z } from "zod/v4";
 import { type Result, err, ok } from "../../shared/std.ts";
 import type { Settings } from "../settings.ts";
+import { exhaustiveCheck } from "../utils.ts";
 import {
   type LabelLogprobs,
   VARIANTS,
@@ -10,38 +11,46 @@ import {
 } from "./calibration.ts";
 import { type Priority, type Probabilities, decide } from "./decision.ts";
 import { exampleTurns } from "./examples.ts";
-import { classifyJev } from "./jev.ts";
 import { PRIORITY_OUTPUT, userMessage } from "./prompt.ts";
+import { classifySystemOne } from "./system-one.ts";
 
 // The probability source, approach A (error-categorization.md, section 6):
 // the prompt asks for one digit 1-4, and the probabilities of those digits
 // as the model's first token are the distribution over the levels. Asked
 // in several variants and calibrated (./calibration.ts), as raw they are
 // overconfident. Then the decision step (./decision.ts) picks the
-// suggestion. The call is
-// OpenAI Chat Completions, so any compatible provider works if it returns
-// logprobs (local Ollama by default). Used by the server for every report,
+// suggestion. This is the language model's protocol adapter, OpenAI Chat
+// Completions, so any compatible provider works if it returns logprobs
+// (local Ollama by default); `classifyPriority` picks it or the decision
+// model's (./system-one.ts). Used by the server for every report,
 // by the settings page's test and by the eval runner (./eval.ts), so all
 // three measure the same thing.
 
 /** Alternatives listed for the first token; OpenAI's upper limit. */
 const TOP_LOGPROBS = 20;
 
-/** Where the model is and what it is told (the portal's model settings). */
+/** Where a model is (one model's connection in the model settings). */
 export interface ModelEndpoint {
   /** Includes the version path, e.g. http://127.0.0.1:11434/v1. */
   baseUrl: string;
   /** "" for none. */
   apiKey: string;
   model: string;
-  /** The priority prompt; the answer format is appended (./prompt.ts). */
-  prompt: string;
-  /** The title prompt (./title.ts). */
-  titlePrompt: string;
-  /** The hint prompt (../hint.ts). */
-  hintPrompt: string;
-  /** One deadline for the whole report, so a hung model costs one timeout. */
+  /** One deadline for the whole task, so a hung model costs one timeout. */
   timeoutMs: number;
+}
+
+/** The language model's connection, or null when it is not used. */
+export function llmEndpoint(model: Settings["model"]): ModelEndpoint | null {
+  if (model.llmProtocol === "none") {
+    return null;
+  }
+  return {
+    baseUrl: model.llmUrl,
+    apiKey: model.llmKey,
+    model: model.llmModel,
+    timeoutMs: model.llmTimeoutMs,
+  };
 }
 
 /** What one classification gives ONIS and the eval. */
@@ -121,8 +130,9 @@ export function labelLogprobs(
 }
 
 /**
- * Asks the model at `endpoint` for the report's priority from its text and
- * its recording's digest (./digest.ts), `variants` times
+ * Asks the language model at `endpoint` for the report's priority from its
+ * text and its recording's digest (./digest.ts) with the priority `prompt`
+ * (the answer format appended, ./prompt.ts), `variants` times
  * (one example order each, one after another: a local server answers one
  * at a time anyway) and calibrated with `temperature`; the eval overrides
  * both. A failed variant is left out of the average. Never throws: when
@@ -132,6 +142,7 @@ export function labelLogprobs(
  */
 export async function classifyWith(
   endpoint: ModelEndpoint,
+  prompt: string,
   { text, recording }: { text: string; recording: string },
   {
     variants = VARIANTS,
@@ -146,7 +157,12 @@ export async function classifyWith(
   let failure = "";
   const report = userMessage(text, recording);
   for (let variant = 0; variant < variants; variant++) {
-    const answer = await askVariant(endpoint, report, variant, signal);
+    const answer = await askVariant(
+      endpoint,
+      { prompt, report },
+      variant,
+      signal,
+    );
     if (answer.ok) {
       answers.push(answer.value);
     } else {
@@ -173,8 +189,8 @@ export async function classifyWith(
 /** One Chat Completions call: the examples in `variant`'s order, then the report. */
 async function askVariant(
   endpoint: ModelEndpoint,
-  /** The report as `userMessage` renders it. */
-  report: string,
+  /** The priority prompt and the report as `userMessage` renders it. */
+  { prompt, report }: { prompt: string; report: string },
   variant: number,
   signal: AbortSignal,
 ): Promise<Result<{ logprobs: LabelLogprobs; outsideMass: number }, string>> {
@@ -182,7 +198,7 @@ async function askVariant(
     endpoint,
     {
       messages: [
-        { role: "system", content: endpoint.prompt + PRIORITY_OUTPUT },
+        { role: "system", content: prompt + PRIORITY_OUTPUT },
         ...exampleTurns(variant),
         { role: "user", content: report },
       ],
@@ -215,7 +231,8 @@ async function askVariant(
 /**
  * One Chat Completions call to `endpoint`'s model, at temperature 0 and
  * without thinking; returns the first choice, or why there is none in
- * Czech. Shared by the triage variants and the title (./title.ts).
+ * Czech. Shared by the triage variants, the title (./title.ts) and the
+ * hint (../hint.ts).
  */
 export async function chatCompletion(
   endpoint: ModelEndpoint,
@@ -268,30 +285,44 @@ export async function chatCompletion(
 }
 
 /**
- * The report's priority from the priority model the settings choose: the
- * main model (`classifyWith`) or Jev (./jev.ts).
+ * The report's priority from the model the settings choose for it: the
+ * language model (`classifyWith`) or the decision model (./system-one.ts).
+ * Off, or a model not in use, is a failure like an unreachable model: the
+ * priority stays with ONIS.
  */
 export async function classifyPriority(
   model: Settings["model"],
   report: { text: string; recording: string },
 ): Promise<Result<Classification, string>> {
-  if (model.priorityModel === "jev") {
-    return await classifyJev(
-      {
-        baseUrl: model.jevUrl,
-        apiKey: model.jevKey,
-        model: model.jevModel,
-        prompt: model.prompt,
-        timeoutMs: model.jevTimeoutMs,
-      },
-      report,
-    );
+  switch (model.priority) {
+    case "llm": {
+      const endpoint = llmEndpoint(model);
+      return endpoint === null
+        ? err("Jazykový model se nepoužívá (Modely → Jazykový model).")
+        : await classifyWith(endpoint, model.priorityPrompt, report);
+    }
+    case "decision":
+      return model.decisionProtocol === "none"
+        ? err("Rozhodovací model se nepoužívá (Modely → Rozhodovací model).")
+        : await classifySystemOne(
+            {
+              baseUrl: model.decisionUrl,
+              apiKey: model.decisionKey,
+              model: model.decisionModel,
+              timeoutMs: model.decisionTimeoutMs,
+            },
+            model.priorityPrompt,
+            report,
+          );
+    case "off":
+      return err("Odhad priority je vypnutý.");
+    default:
+      return exhaustiveCheck(model.priority);
   }
-  return await classifyWith(model, report);
 }
 
 /**
- * The settings page's test: the saved priority model on one fixed report,
+ * The settings page's test: the priority's saved model on one fixed report,
  * so ONIS sees whether it answers before real reports rely on it.
  */
 export async function classifySample(

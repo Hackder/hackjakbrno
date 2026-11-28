@@ -76,7 +76,7 @@ import {
   newReportKeys,
   objectStore,
 } from "./storage.ts";
-import { classifyPriority } from "./triage/classify.ts";
+import { classifyPriority, llmEndpoint } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
 import { digest, digestText } from "./triage/digest.ts";
 import { titleWith } from "./triage/title.ts";
@@ -727,9 +727,7 @@ async function triage(id: number, input: ReportInput): Promise<void> {
         `Triage #${id}: ${shares}; outside ${outsideMass.toFixed(3)} -> ${priority} (${model}, ${latencyMs} ms)`,
       );
     } else {
-      const model =
-        endpoint.priorityModel === "jev" ? endpoint.jevModel : endpoint.model;
-      console.error(`Triage #${id}: ${model}: ${result.error}`);
+      console.error(`Triage #${id} (${endpoint.priority}): ${result.error}`);
     }
     await db
       .update(reports)
@@ -754,15 +752,20 @@ async function triage(id: number, input: ReportInput): Promise<void> {
 }
 
 /**
- * The report's title (./triage/title.ts), like `triage`: never throws, and
- * a failure leaves the title null, so the portal and ALVAO fall back to the
+ * The report's title (./triage/title.ts) by the language model, like
+ * `triage`: never throws, and a failure, the title off or no language
+ * model leaves the title null, so the portal and ALVAO fall back to the
  * user's text. A title after the ticket exists is pushed to ALVAO.
  */
 async function generateTitle(id: number, input: ReportInput): Promise<void> {
   try {
-    const endpoint = await savedEndpoint();
+    const model = await savedEndpoint();
+    const endpoint = model.title === "llm" ? llmEndpoint(model) : null;
+    if (endpoint === null) {
+      return;
+    }
     const started = performance.now();
-    const result = await titleWith(endpoint, {
+    const result = await titleWith(endpoint, model.titlePrompt, {
       text: input.message,
       screen: extractContext(input).screen,
     });
@@ -1367,17 +1370,18 @@ export async function saveSettings(
           .onConflictDoUpdate({ target: settingsTable.key, set: row });
       }
     }
-    // Keys no field has any more go, and old keys read as this system's
-    // (LEGACY_KEYS, e.g. `storage.s3` or `iris.url`), now stored under
-    // their new keys.
+    // Keys no field has any more go (but not an old key another system
+    // still reads, e.g. `reports.hint`), and old keys read as this
+    // system's (LEGACY_KEYS, e.g. `storage.s3` or `model.apiKey`), now
+    // stored under their new keys.
     await tx.delete(settingsTable).where(
       or(
         and(
           like(settingsTable.key, `${system}.%`),
-          notInArray(
-            settingsTable.key,
-            [...fields.keys()].map((name) => `${system}.${name}`),
-          ),
+          notInArray(settingsTable.key, [
+            ...[...fields.keys()].map((name) => `${system}.${name}`),
+            ...LEGACY_KEYS.map(({ from }) => from),
+          ]),
         ),
         inArray(
           settingsTable.key,

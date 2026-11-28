@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { z } from "zod/v4";
 import type { ReportInput } from "../../shared/report.ts";
 import { jsonParse } from "../../shared/std.ts";
+import { settingsFrom } from "../settings.ts";
 import { VARIANTS, calibrate } from "./calibration.ts";
 import {
   type FirstToken,
@@ -95,7 +96,7 @@ interface SeenRequest {
 
 /** A fake model server always answering `answer` (with HTTP `status`). */
 async function fakeModel(
-  answer: ChatAnswer | ReturnType<typeof jevAnswer> | { detail: string },
+  answer: ChatAnswer | ReturnType<typeof systemOneAnswer> | { detail: string },
   status = 200,
 ): Promise<{
   baseUrl: string;
@@ -157,12 +158,9 @@ await test("classifyWith: reads the first token's top_logprobs of a Chat Complet
     baseUrl: model.baseUrl,
     apiKey: "secret",
     model: "m",
-    prompt: "P",
-    titlePrompt: "",
-    hintPrompt: "",
     timeoutMs: 5000,
   };
-  const result = await classifyWith(endpoint, {
+  const result = await classifyWith(endpoint, "P", {
     text: "Nejde nic",
     recording: NO_RECORDING,
   });
@@ -207,12 +205,9 @@ await test("classifyWith: an answer without logprobs is its own failure", async 
     baseUrl: model.baseUrl,
     apiKey: "",
     model: "m",
-    prompt: "P",
-    titlePrompt: "",
-    hintPrompt: "",
     timeoutMs: 5000,
   };
-  const result = await classifyWith(endpoint, {
+  const result = await classifyWith(endpoint, "P", {
     text: "Nejde nic",
     recording: NO_RECORDING,
   });
@@ -225,8 +220,8 @@ await test("classifyWith: an answer without logprobs is its own failure", async 
   );
 });
 
-/** Jev's Score answer as its API reference shows it, for our four levels. */
-function jevAnswer(probabilities: Record<string, number>) {
+/** A System One Score answer as its API reference shows it, for our four levels. */
+function systemOneAnswer(probabilities: Record<string, number>) {
   return {
     model: "jev-1.14.0",
     answers: {
@@ -247,33 +242,30 @@ function jevAnswer(probabilities: Record<string, number>) {
   };
 }
 
-/** The model settings with Jev chosen at `jevUrl`. */
-function jevSettings(jevUrl: string, jevKey = "jev-key") {
+/** The model settings with the decision model at `url` doing the priority. */
+function decisionSettings(url: string, key = "decision-key") {
   return {
-    baseUrl: "http://127.0.0.1:1/v1",
-    model: "main",
-    apiKey: "",
-    priorityModel: "jev" as const,
-    jevUrl,
-    jevModel: "jev-latest",
-    jevKey,
-    jevTimeoutMs: 5000,
-    prompt: "P",
-    titlePrompt: "",
-    hintPrompt: "",
-    graceMs: 0,
-    timeoutMs: 5000,
+    ...settingsFrom(new Map()).model,
+    priority: "decision" as const,
+    decisionProtocol: "systemone" as const,
+    decisionUrl: url,
+    decisionKey: key,
+    decisionTimeoutMs: 5000,
+    priorityPrompt: "P",
   };
 }
 
 const REPORT = { text: "Nejde nic", recording: NO_RECORDING };
 
-await test("classifyPriority: Jev's Score probabilities go to decide() without calibration", async () => {
-  const jev = await fakeModel(
-    jevAnswer({ "0": 0.05, "1": 0.45, "2": 0.4, "3": 0.1 }),
+await test("classifyPriority: the decision model's Score probabilities go to decide() without calibration", async () => {
+  const decision = await fakeModel(
+    systemOneAnswer({ "0": 0.05, "1": 0.45, "2": 0.4, "3": 0.1 }),
   );
-  const result = await classifyPriority(jevSettings(jev.baseUrl), REPORT);
-  jev.close();
+  const result = await classifyPriority(
+    decisionSettings(decision.baseUrl),
+    REPORT,
+  );
+  decision.close();
   assert.ok(result.ok);
   const { probabilities, outsideMass, priority, model } = result.value;
   const expected = { Kritická: 0.1, Vysoká: 0.4, Střední: 0.45, Nízká: 0.05 };
@@ -285,10 +277,10 @@ await test("classifyPriority: Jev's Score probabilities go to decide() without c
   assert.equal(priority, "Vysoká");
   assert.match(model, /^jev-1\.14\.0 @ 127\.0\.0\.1:\d+$/u);
   // One call: the report as the state, the prompt as one Score question.
-  assert.deepEqual(jev.requests, [
+  assert.deepEqual(decision.requests, [
     {
       path: "/v1/systemone",
-      auth: "Bearer jev-key",
+      auth: "Bearer decision-key",
       body: {
         model: "jev-latest",
         state: `<hlaseni>\nNejde nic\n</hlaseni>\n<zaznam>\n${NO_RECORDING}\n</zaznam>`,
@@ -304,26 +296,61 @@ await test("classifyPriority: Jev's Score probabilities go to decide() without c
   ]);
 });
 
-await test("classifyPriority: what Jev's levels lack of 1 is the outside mass", async () => {
-  const jev = await fakeModel(jevAnswer({ "0": 0.6, "1": 0.2 }));
-  const result = await classifyPriority(jevSettings(jev.baseUrl), REPORT);
-  jev.close();
+await test("classifyPriority: what the decision model's levels lack of 1 is the outside mass", async () => {
+  const decision = await fakeModel(systemOneAnswer({ "0": 0.6, "1": 0.2 }));
+  const result = await classifyPriority(
+    decisionSettings(decision.baseUrl),
+    REPORT,
+  );
+  decision.close();
   assert.ok(result.ok);
   assert.ok(Math.abs(result.value.outsideMass - 0.2) < 1e-9);
   assert.ok(Math.abs(result.value.probabilities.Nízká - 0.75) < 1e-9);
   assert.equal(result.value.probabilities.Kritická, 0);
 });
 
-await test("classifyPriority: a Jev failure is a reason, like the main model's", async () => {
-  const jev = await fakeModel({ detail: "Invalid API key" }, 401);
-  const refused = await classifyPriority(jevSettings(jev.baseUrl), REPORT);
-  const noKey = await classifyPriority(jevSettings(jev.baseUrl, ""), REPORT);
-  jev.close();
+await test("classifyPriority: a decision model failure is a reason, like the language model's", async () => {
+  const decision = await fakeModel({ detail: "Invalid API key" }, 401);
+  const refused = await classifyPriority(
+    decisionSettings(decision.baseUrl),
+    REPORT,
+  );
+  const noKey = await classifyPriority(
+    decisionSettings(decision.baseUrl, ""),
+    REPORT,
+  );
+  decision.close();
   assert.ok(!refused.ok);
   assert.match(refused.error, /HTTP 401.*Invalid API key/u);
   assert.ok(!noKey.ok);
   assert.match(noKey.error, /API klíč/u);
-  assert.equal(jev.requests.length, 1);
+  assert.equal(decision.requests.length, 1);
+});
+
+await test("classifyPriority: off, or its model not in use, is a reason without a call", async () => {
+  const model = await fakeModel({ detail: "not called" }, 500);
+  const settings = {
+    ...decisionSettings(model.baseUrl),
+    llmUrl: model.baseUrl,
+  };
+  const results = await Promise.all([
+    classifyPriority({ ...settings, priority: "off" }, REPORT),
+    classifyPriority({ ...settings, decisionProtocol: "none" }, REPORT),
+    classifyPriority(
+      { ...settings, priority: "llm", llmProtocol: "none" },
+      REPORT,
+    ),
+  ]);
+  model.close();
+  assert.deepEqual(
+    results.map((result) => (result.ok ? "" : result.error)),
+    [
+      "Odhad priority je vypnutý.",
+      "Rozhodovací model se nepoužívá (Modely → Rozhodovací model).",
+      "Jazykový model se nepoužívá (Modely → Jazykový model).",
+    ],
+  );
+  assert.equal(model.requests.length, 0);
 });
 
 await test("extractContext: failed or slow requests and console errors from the recording", () => {
@@ -416,19 +443,20 @@ await test("titleWith: empty text skips the model, its marker gets the fixed tit
     baseUrl: model.baseUrl,
     apiKey: "",
     model: "m",
-    prompt: "",
-    titlePrompt: "T {{NO_DESCRIPTION}}",
-    hintPrompt: "",
     timeoutMs: 5000,
   };
+  const prompt = "T {{NO_DESCRIPTION}}";
   try {
-    assert.deepEqual(await titleWith(endpoint, { text: "  ", screen: "" }), {
-      ok: true,
-      value: "Hlášení bez popisu: NIS",
-    });
+    assert.deepEqual(
+      await titleWith(endpoint, prompt, { text: "  ", screen: "" }),
+      {
+        ok: true,
+        value: "Hlášení bez popisu: NIS",
+      },
+    );
     assert.equal(model.requests.length, 0);
     assert.deepEqual(
-      await titleWith(endpoint, {
+      await titleWith(endpoint, prompt, {
         text: "sdlbrlibeigb",
         screen: "Čekárna",
       }),

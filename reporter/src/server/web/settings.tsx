@@ -256,7 +256,8 @@ function SystemSettings({
  * led by a toggle has its other fields under the toggle's row, shown while
  * it is on; one led by a choice, each option's fields under the choice,
  * shown while it is chosen, and for an option not in use that has
- * something stored, a note that clears it. Hidden fields are still sent
+ * something stored, a note that clears it; its fields of no option below,
+ * always shown. Hidden fields are still sent
  * and saved, so nothing is lost by switching.
  */
 function GroupFields({
@@ -315,7 +316,8 @@ function GroupFields({
   if (lead?.[1].kind === "choice") {
     const [name, field] = lead;
     const chosen = String(values[name] ?? field.default);
-    return (
+    const shared = rest.filter(([, each]) => each.option === undefined);
+    const choice = (
       <ChoiceField
         label={field.label}
         hint={field.hint}
@@ -354,6 +356,14 @@ function GroupFields({
           };
         })}
       />
+    );
+    return shared.length === 0 ? (
+      choice
+    ) : (
+      <div class="flex flex-col gap-4">
+        {choice}
+        {grid(shared)}
+      </div>
     );
   }
   return grid(fields);

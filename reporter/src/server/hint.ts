@@ -8,14 +8,13 @@ import {
   documentChunks,
   savedEndpoint,
   searchDocumentChunks,
-  settings,
 } from "./state.ts";
-import { chatCompletion } from "./triage/classify.ts";
+import { chatCompletion, llmEndpoint } from "./triage/classify.ts";
 import { digest, digestText } from "./triage/digest.ts";
 
 // The report window's help suggestion (shared/hint.ts): from the
 // recording's digest (triage/digest.ts), the user's text (maybe none yet)
-// and the manuals, the model at the severity model's endpoint writes what
+// and the manuals, the language model (settings: model) writes what
 // the problem likely is and what to do, citing the manuals' passages it
 // was given. One call per request, aborted with it (the extension keeps
 // one in flight); never throws: no model means "unavailable", nothing
@@ -72,7 +71,9 @@ export async function suggestHint(
   request: HintRequest,
   signal: AbortSignal,
 ): Promise<HintResponse> {
-  if ((await settings()).reports.hint === "off") {
+  const model = await savedEndpoint();
+  const endpoint = model.hint === "off" ? null : llmEndpoint(model);
+  if (endpoint === null) {
     return UNAVAILABLE;
   }
   // The recording, digested. A server error, a request without an answer
@@ -141,12 +142,11 @@ export async function suggestHint(
   }
 
   // One model call, JSON out.
-  const endpoint = await savedEndpoint();
   const answer = await chatCompletion(
     endpoint,
     {
       messages: [
-        { role: "system", content: endpoint.hintPrompt + OUTPUT_FORMAT },
+        { role: "system", content: model.hintPrompt + OUTPUT_FORMAT },
         {
           role: "user",
           content: [

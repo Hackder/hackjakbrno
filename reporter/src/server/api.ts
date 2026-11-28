@@ -20,6 +20,7 @@ import {
   settings,
 } from "./state.ts";
 import { transcribe } from "./transcribe.ts";
+import { llmEndpoint } from "./triage/classify.ts";
 
 // The extension's API, called from its background service worker through
 // the typed client (`hc<Api>(serverUrl)`). Mounted before the portal's
@@ -123,11 +124,12 @@ export const api = new Hono()
   )
   // What the extension follows of the settings; public, read-only.
   .get("/api/config", async (context) => {
-    const { dictation, reports } = await settings();
+    const { dictation, reports, model } = await settings();
     return context.json({
       dictation: { google: dictation.google, whisper: dictation.whisper },
       attachments: reports.attachments,
-      hint: reports.hint,
+      // Only the language model writes it.
+      hint: llmEndpoint(model) === null ? "off" : model.hint,
       nisUser: {
         selector: reports.nisUserSelector,
         pattern: reports.nisUserPattern,

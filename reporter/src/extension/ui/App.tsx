@@ -1,7 +1,7 @@
-import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import type { ComponentChildren, RefObject } from "preact";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
 
-import { SEGMENT_MS } from "../core/config.ts";
+import { NIS_MENU, SEGMENT_MS } from "../core/config.ts";
 import {
   cancelDictation,
   type Draft,
@@ -28,16 +28,48 @@ function useFocusOnMount<T extends HTMLElement>() {
   return ref;
 }
 
+/**
+ * Keeps the dock as wide as Chameleon's left menu while it is resized, and
+ * follows the menu to a new element when Chameleon re-renders it. Sets the
+ * style directly, so a drag does not re-render the window.
+ */
+function useMenuWidth(dock: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    let menu: Element | null = null;
+    const sizes = new ResizeObserver(([entry]) => {
+      const width = entry?.target.getBoundingClientRect().width ?? 0;
+      dock.current?.style.setProperty("width", `${String(width)}px`);
+    });
+    function follow() {
+      const found = document.querySelector(NIS_MENU);
+      if (found !== null && found !== menu) {
+        menu = found;
+        sizes.disconnect();
+        sizes.observe(found);
+      }
+    }
+    const tree = new MutationObserver(follow);
+    tree.observe(document.body, { childList: true, subtree: true });
+    follow();
+    return () => {
+      tree.disconnect();
+      sizes.disconnect();
+    };
+  }, [dock]);
+}
+
 const SUBMIT_KEY = `${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl"}↵`;
 // A report holds one to two recorder segments.
 const RECORDING_HINT = `IT dostane záznam posl. ${String((2 * SEGMENT_MS) / 1000)} s`;
 
 export function App() {
   const state = useStoreState();
+  const dock = useRef<HTMLElement>(null);
   const docsEntry = useRef<HTMLButtonElement>(null);
   const reportEntry = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
   const { shown, tab, report } = state;
+  useMenuWidth(dock);
 
   // F1 opens the manuals, or focuses their search; only when the page did
   // not handle the key itself (Chameleon binds F1 on some screens). Our
@@ -130,17 +162,20 @@ export function App() {
           />
         </div>
       </Window>
-      <nav class="dock" aria-label="Podpora">
+      {/* Narrow (Chameleon's collapsed menu), the labels hide and the
+          aria-labels and tooltips name the entries. */}
+      <nav ref={dock} class="dock" aria-label="Podpora">
         <button
           ref={docsEntry}
           type="button"
           class="dock-help"
           aria-expanded={shown && tab === "docs"}
+          aria-label="Návody k obrazovce"
           title="Návody k této obrazovce (F1)"
           onClick={() => toggle("docs")}
         >
           <Icon name="docs" size={18} />
-          Návody k obrazovce
+          <span>Návody k obrazovce</span>
           <kbd>F1</kbd>
         </button>
         <button
@@ -148,6 +183,8 @@ export function App() {
           type="button"
           class="dock-button"
           aria-expanded={shown && tab === "report"}
+          aria-label="Nahlásit problém"
+          title="Nahlásit problém"
           onClick={() => toggle("report")}
         >
           <span class="dock-button__icon">

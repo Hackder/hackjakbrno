@@ -12,7 +12,7 @@ import {
   rollFault,
 } from "../shared/faults.ts";
 import { blockThread, jsonParse } from "../shared/std.ts";
-import { adminApi, call, queryClient } from "./api.ts";
+import { queryClient } from "./api.ts";
 import { WarningDialog } from "./kit/Modal.tsx";
 import { WindowContext } from "./shell/state.tsx";
 
@@ -98,9 +98,9 @@ function fire(
   if (fault === undefined) {
     return null;
   }
-  void call(
-    adminApi.faults[":id"].hit.$post({ param: { id: String(fault.id) } }),
-  );
+  // A beacon, not fetch: a bug reporter recording the page's requests must
+  // not see the fault injection (it would name the fault in the replay).
+  navigator.sendBeacon(`/admin-api/faults/${String(fault.id)}/hit`);
   return fault;
 }
 

@@ -43,7 +43,13 @@ Dostupné stavy: „objednán“, „přišel“, „ošetření“, „čeká�
 4. Klikněte na „OK“.
 5. Zkontrolujte, že se změna objevila ve sloupci „Poznámka“ tabulky.
 
-Pokud se poznámka po „OK“ v tabulce neobjeví, klikněte na „Aktualizovat“. Když chybí i potom, uložení se nepovedlo, nahlaste problém tlačítkem „Nahlásit problém“.
+## Poznámka se neuloží
+
+Pokud se poznámka po „OK“ v tabulce neobjeví:
+
+1. Klikněte na „Aktualizovat“ v pravém panelu.
+2. Zkontrolujte, že je vybrán správný den v kalendáři a správný pacient.
+3. Když poznámka chybí i potom, uložení se nepovedlo, přestože se neobjevila žádná chyba. Neopakujte zápis stále dokola a nahlaste problém tlačítkem „Nahlásit problém“.
 
 ## Obnovení seznamu a pomalé načítání
 

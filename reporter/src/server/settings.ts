@@ -128,15 +128,15 @@ export const SYSTEMS = {
       triage: {
         title: "Posuzování",
         fields: {
-          // A warm local model answers in about 2.5 s, so the ticket is
-          // usually created with its priority; a later suggestion follows
-          // as an update.
+          // A warm local model answers in about 2.5 s and writes the title
+          // in under 1 s more, so the ticket is usually created with both;
+          // a later suggestion follows as an update, a later title does not.
           graceMs: {
             kind: "duration",
             unit: "s",
             label: "Čekání tiketu na návrh",
             hint: "Jak dlouho nový tiket v ALVAO čeká na návrh priority; pozdější návrh se do tiketu doplní.",
-            default: 3000,
+            default: 4000,
             min: 0,
             max: 60,
           },

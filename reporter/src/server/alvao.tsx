@@ -95,14 +95,21 @@ async function call<T>(
   return schema.parse(json.value);
 }
 
-/** The ticket's title: the first line of the user's text, else the screen. */
+/**
+ * The ticket's name: the model's title, else the first line of the user's
+ * text, else the screen.
+ */
 function ticketName({
+  title,
   message,
   pageTitle,
-}: Pick<ReportInput, "message" | "pageTitle">): string {
+}: Pick<ReportInput, "message" | "pageTitle"> & {
+  title: string | null;
+}): string {
   const firstLine = message.split("\n", 1)[0]?.trim() ?? "";
   const screen = pageTitle === "" ? "NIS" : pageTitle;
-  const name = firstLine === "" ? `Problém v NIS: ${screen}` : firstLine;
+  const name =
+    title ?? (firstLine === "" ? `Problém v NIS: ${screen}` : firstLine);
   return name.length > 100 ? `${name.slice(0, 99)}…` : name;
 }
 
@@ -189,6 +196,7 @@ export async function createTicket(
   { alvao }: Settings,
   id: number,
   report: Omit<ReportInput, "attachments"> & {
+    title: string | null;
     suggestedPriority: Priority | null;
   },
 ): Promise<number> {

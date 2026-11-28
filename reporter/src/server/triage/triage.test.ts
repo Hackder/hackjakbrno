@@ -9,6 +9,7 @@ import { type FirstToken, classifyWith, labelLogprobs } from "./classify.ts";
 import { extractContext } from "./context.ts";
 import { decide } from "./decision.ts";
 import { userMessage } from "./prompt.ts";
+import { cleanTitle } from "./title.ts";
 
 await test("decide: a 25 % chance of Kritická is enough to escalate (section 7)", () => {
   assert.equal(
@@ -272,4 +273,18 @@ await test("extractContext: failed or slow requests and console errors from the 
     /POST http:\/\/nis\.local\/api\/save → HTTP 500, 80 ms/u,
   );
   assert.match(message, /api\/offline → bez odpovědi/u);
+});
+
+await test("cleanTitle: first line, no wrapping quotes or trailing period, capped at 100", () => {
+  assert.equal(
+    cleanTitle(
+      " „Uložení preskripce chemoterapie selže (HTTP 500).“ \nVysvětlení",
+    ),
+    "Uložení preskripce chemoterapie selže (HTTP 500)",
+  );
+  assert.equal(cleanTitle('"Nejde tisk"'), "Nejde tisk");
+  assert.equal(cleanTitle("  \n"), "");
+  const long = cleanTitle("a".repeat(150));
+  assert.equal(long.length, 100);
+  assert.ok(long.endsWith("…"));
 });

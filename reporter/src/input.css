@@ -163,6 +163,12 @@
 @custom-variant in-fullscreen (:fullscreen &);
 
 /*
+ * `drop-over:` a tree branch's row while files are dragged over the branch
+ * (components/tree.tsx sets data-over on its <li>).
+ */
+@custom-variant drop-over (li[data-over] > &);
+
+/*
  * A Markdown manual, rendered on the server (src/server/documents.ts):
  * headings, lists, tables, code, highlights. The extension has its own copy
  * in its styles.

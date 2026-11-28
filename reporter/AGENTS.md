@@ -126,7 +126,11 @@ without a terminal.)
 
 Admins manage the manuals in the portal's Návody (upload by button or drop,
 several at once; edit the facts; replace the file; delete), everyone signed
-in reads them there, and the extension's Návody tab shows the same through
+in reads them there as a tree derived from the facts (section, then
+audience, then each screen; empty levels skipped, no section: Nezařazené;
+`web/docs.tsx`). Uploading into a branch (its icon, or a drop on it) gives
+the new manual the branch's facts and opens its form there; which branches
+are open is the tab's view state, and the extension's Návody tab shows the same through
 `/api/manuals*`. A manual is a `documents` row; its file (PDF or Markdown,
 20 MB at most; `format` is the extension point for more) is an object in
 the store (`documents/<uuid>/<name>`, a new key per upload). At upload

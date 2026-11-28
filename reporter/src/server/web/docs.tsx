@@ -1,22 +1,28 @@
+import { createHash } from "node:crypto";
 import { raw } from "hono/html";
+import type { PropsWithChildren } from "hono/jsx";
 import type { SearchResult } from "../../shared/manuals.ts";
-import type { Account, DocumentInfo } from "../state.ts";
-import { Badge } from "./components/badge.tsx";
-import { Button, FilePicker, TextField } from "./components/form.tsx";
+import type { Account, DocumentInfo, DocumentMeta } from "../state.ts";
+import {
+  Button,
+  FilePicker,
+  FormOutcome,
+  TextField,
+} from "./components/form.tsx";
 import { Icon, type IconKind } from "./components/icon.tsx";
 import {
   EmptyState,
   List,
-  ListHeading,
   ListRow,
   PageHeader,
   Panel,
   PanelFooter,
 } from "./components/panel.tsx";
-import { Confirm, Dialog } from "./components/popover.tsx";
+import { Confirm } from "./components/popover.tsx";
+import { Tree, TreeBranch, TreeLeaf } from "./components/tree.tsx";
 import { LivePage } from "./layout.tsx";
-import { busy } from "./post.ts";
-import type { FormState, Uploaded } from "./session.ts";
+import { busy, post } from "./post.ts";
+import type { Expanded, FormState, Uploaded } from "./session.ts";
 
 // The manuals (/docs) and one manual (/docs/:id): everyone signed in reads
 // them, admins upload, edit, replace and delete (ADMIN_ROUTES in ./auth).
@@ -26,6 +32,85 @@ import type { FormState, Uploaded } from "./session.ts";
 
 const ACCEPT = ".pdf,.md,.markdown,application/pdf,text/markdown";
 const UNSORTED = "Nezařazené";
+
+/** A level of the tree: one of a manual's facts and its value. */
+type Step = [field: "section" | "audience" | "screens", value: string];
+
+/** The facts that place a manual in the tree. */
+export type Place = Pick<DocumentMeta, "section" | "audience" | "screens">;
+
+/**
+ * Where a manual sits in the tree: its section (none: Nezařazené), its
+ * audience, then each of its screens (a manual for two is under both); an
+ * empty level is skipped. The CSV list categorises by section and audience.
+ */
+function manualPaths(manual: Place): Step[][] {
+  const head: Step[] = [["section", manual.section]];
+  if (manual.audience !== "") {
+    head.push(["audience", manual.audience]);
+  }
+  const screens = manual.screens
+    .split(",")
+    .map((screen) => screen.trim())
+    .filter((screen) => screen !== "");
+  return screens.length === 0
+    ? [head]
+    : screens.map((screen) => [...head, ["screens", screen]]);
+}
+
+/** A branch's key in the tab's `expanded`: its path. */
+function branchKey(path: Step[]): string {
+  return JSON.stringify(path);
+}
+
+/** `expanded` with every branch a manual is in opened. */
+export function openedFor(
+  expanded: Expanded | undefined,
+  manual: Place,
+): Expanded {
+  const keys = manualPaths(manual).flatMap((path) =>
+    path.map((_, depth) => branchKey(path.slice(0, depth + 1))),
+  );
+  return { ...expanded, ...Object.fromEntries(keys.map((key) => [key, true])) };
+}
+
+interface Branch {
+  path: Step[];
+  branches: Map<string, Branch>;
+  /** The manuals right in it. */
+  manuals: DocumentInfo[];
+  /** Every manual under it, for its count. */
+  ids: Set<number>;
+}
+
+function branch(path: Step[]): Branch {
+  return { path, branches: new Map(), manuals: [], ids: new Set() };
+}
+
+/** The manuals as a tree of their paths, Nezařazené first. */
+function growTree(manuals: DocumentInfo[]): Branch {
+  const unsorted: Step[] = [["section", ""]];
+  const root = branch([]);
+  root.branches.set(branchKey(unsorted), branch(unsorted));
+  for (const manual of manuals) {
+    for (const path of manualPaths(manual)) {
+      let at = root;
+      for (const depth of path.keys()) {
+        const sub = path.slice(0, depth + 1);
+        const key = branchKey(sub);
+        const next = at.branches.get(key) ?? branch(sub);
+        at.branches.set(key, next);
+        next.ids.add(manual.id);
+        at = next;
+      }
+      at.manuals.push(manual);
+    }
+  }
+  if (root.branches.get(branchKey(unsorted))?.ids.size === 0) {
+    root.branches.delete(branchKey(unsorted));
+  }
+  return root;
+}
 
 function formatIcon(manual: DocumentInfo): IconKind {
   switch (manual.format) {
@@ -55,90 +140,281 @@ function fileLabel(manual: DocumentInfo): string {
     : `Markdown, ${size}`;
 }
 
-function DocRow({
+/** "SONIS › Lékař › Chemoterapie"; Nezařazené without a section. */
+function placeLabel(manual: Place): string {
+  return [
+    manual.section === "" ? UNSORTED : manual.section,
+    manual.audience,
+    manual.screens,
+  ]
+    .filter((part) => part !== "")
+    .join(" › ");
+}
+
+/** A manual's format as an icon; `class` sizes it. */
+function FileIcon({
   manual,
-  hit,
+  class: size,
 }: {
   manual: DocumentInfo;
-  /** What the search found, and where (opens there). */
-  hit?: SearchResult["hits"][number] | undefined;
+  class: string;
 }) {
-  // A PDF's page for the viewer's fragment, a heading's id for the URL's.
-  let at = "";
-  if (hit !== undefined && hit.anchor !== "") {
-    at = manual.format === "pdf" ? `?${hit.anchor}` : `#${hit.anchor}`;
-  }
   return (
-    <ListRow
-      href={`/docs/${String(manual.id)}${at}`}
-      leading={
-        <Icon
-          icon={formatIcon(manual)}
-          class="text-fg-3 text-xl"
-          aria-hidden="true"
-        />
-      }
-      title={<span class="font-medium">{manual.title}</span>}
-      meta={
-        <>
-          {manual.audience !== "" && <span>{manual.audience}</span>}
-          {manual.screens !== "" && <span>{manual.screens}</span>}
-          <span>{fileLabel(manual)}</span>
-          {hit !== undefined && <span class="text-fg-2">{hit.snippet}</span>}
-        </>
-      }
+    <Icon
+      icon={formatIcon(manual)}
+      class={`text-fg-3 ${size}`}
+      aria-hidden="true"
     />
   );
 }
 
-/** The manuals by section, or what the search found. */
-function Listing({
-  admin,
+/**
+ * A manual's facts as a card of fields with Uložit (admins); `children`
+ * are more buttons in its footer.
+ */
+function DocEditor({
+  sessionId,
+  manual,
+  form,
+  children,
+}: PropsWithChildren<{
+  sessionId: string;
+  manual: DocumentInfo;
+  form: FormState | undefined;
+}>) {
+  const id = String(manual.id);
+  const saving = busy("save-doc", id);
+  const errors = form?.kind === "invalid" ? form.errors : {};
+  return (
+    <form data-on:submit={saving.submit(`/actions/documents/update?id=${id}`)}>
+      <input type="hidden" name="sessionid" value={sessionId} />
+      <Panel>
+        <div class="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
+          <TextField
+            label="Název"
+            name="title"
+            required
+            value={manual.title}
+            error={errors.title}
+          />
+          <TextField
+            label="Sekce"
+            name="section"
+            value={manual.section}
+            placeholder={UNSORTED}
+            error={errors.section}
+          />
+          <TextField
+            label="Určeno pro"
+            name="audience"
+            value={manual.audience}
+            placeholder="Obecné, Lékař, Sestra…"
+            error={errors.audience}
+          />
+          <TextField
+            label="Obrazovky NIS"
+            name="screens"
+            value={manual.screens}
+            placeholder="Objednávání, Chemoterapie"
+            error={errors.screens}
+          />
+        </div>
+        <PanelFooter>
+          <FormOutcome state={form} />
+          <span class="ml-auto flex items-center gap-2">
+            {children}
+            <Button submit label="Uložit" variant="primary" busy={saving} />
+          </span>
+        </PanelFooter>
+      </Panel>
+    </form>
+  );
+}
+
+/** What an upload added and refused, under its control. */
+function UploadOutcome({ uploaded }: { uploaded: Uploaded }) {
+  return (
+    <output class="mt-2 flex flex-col gap-1 text-xs">
+      {uploaded.added > 0 && (
+        <p class="text-ok flex items-center gap-1">
+          <Icon icon="check-circle" aria-hidden="true" />
+          {`Nahráno: ${String(uploaded.added)}. Zkontrolujte zařazení níže.`}
+        </p>
+      )}
+      {uploaded.errors.map((error) => (
+        <p key={error} class="text-danger flex items-center gap-1">
+          <Icon icon="warning-circle" aria-hidden="true" />
+          {error}
+        </p>
+      ))}
+    </output>
+  );
+}
+
+/** What the page's tree needs besides the manuals. */
+interface TreeView {
+  sessionId: string;
+  admin: boolean;
+  expanded: Expanded;
+  /** Manuals whose facts are open in the tree. */
+  editing: number[];
+  forms: Partial<Record<string, FormState>>;
+  /** Keys the upload inputs, which a finished upload empties. */
+  uploadedAt: number;
+}
+
+/**
+ * A branch and what is under it: its branches first, then its manuals.
+ * Admins upload into it (its row's button, or files dropped on it): the
+ * new manual gets the branch's facts.
+ */
+function BranchView({
+  at,
+  sole,
+  view,
+}: {
+  at: Branch;
+  /** All there is in its parent: then open too unless the tab closed it. */
+  sole: boolean;
+  view: TreeView;
+}) {
+  const key = branchKey(at.path);
+  const openByDefault = at.path.length === 1 || sole;
+  const open = view.expanded[key] ?? openByDefault;
+  const only = at.branches.size === 1 && at.manuals.length === 0;
+  const [, value] = at.path.at(-1) ?? ["section", ""];
+  const label = value === "" ? UNSORTED : value;
+  const hash = createHash("sha256").update(key).digest("hex").slice(0, 12);
+  const uploading = busy("upload-docs", key);
+  return (
+    <TreeBranch
+      label={label}
+      count={at.ids.size}
+      open={open}
+      toggle={post("/actions/documents/toggle", [
+        ["node", key],
+        ["open", open ? "0" : "1"],
+      ])}
+      dropFiles={view.admin}
+      actions={
+        view.admin ? (
+          <form
+            enctype="multipart/form-data"
+            data-on:submit={uploading.submit("/actions/documents/upload")}
+          >
+            <input type="hidden" name="sessionid" value={view.sessionId} />
+            {at.path.map(([field, fieldValue]) => (
+              <input
+                key={field}
+                type="hidden"
+                name={field}
+                value={fieldValue}
+              />
+            ))}
+            <FilePicker
+              id={`upload-${hash}-${String(view.uploadedAt)}`}
+              name="files"
+              label={`Nahrát do ${label}`}
+              accept={ACCEPT}
+              multiple
+              look="icon"
+              busy={uploading}
+            />
+          </form>
+        ) : undefined
+      }
+    >
+      {[...at.branches.values()].map((sub) => (
+        <BranchView
+          key={branchKey(sub.path)}
+          at={sub}
+          sole={only}
+          view={view}
+        />
+      ))}
+      {at.manuals.map((manual) => {
+        const id = String(manual.id);
+        const done = busy("done-doc", id);
+        return (
+          <TreeLeaf
+            key={id}
+            href={`/docs/${id}`}
+            leading={<FileIcon manual={manual} class="text-base" />}
+            title={manual.title}
+            meta={<span>{fileLabel(manual)}</span>}
+          >
+            {view.admin && view.editing.includes(manual.id) && (
+              <div class="mt-1 mb-3 ml-8">
+                <DocEditor
+                  sessionId={view.sessionId}
+                  manual={manual}
+                  form={view.forms[id]}
+                >
+                  <Button
+                    label="Hotovo"
+                    variant="ghost"
+                    busy={done}
+                    click={done.post("/actions/documents/done", [["id", id]])}
+                  />
+                </DocEditor>
+              </div>
+            )}
+          </TreeLeaf>
+        );
+      })}
+    </TreeBranch>
+  );
+}
+
+/** What the search found, flat, each where it is in the tree. */
+function Results({
   manuals,
   query,
   results,
 }: {
-  admin: boolean;
   manuals: DocumentInfo[];
   query: string;
-  results: SearchResult[] | null;
+  results: SearchResult[];
 }) {
-  if (results !== null) {
-    const byId = new Map(manuals.map((manual) => [manual.id, manual]));
-    return results.length === 0 ? (
+  const byId = new Map(manuals.map((manual) => [manual.id, manual]));
+  if (results.length === 0) {
+    return (
       <EmptyState icon="magnifying-glass" title="Nic nenalezeno">
         {`„${query}“ není v názvu ani v textu žádného návodu.`}
       </EmptyState>
-    ) : (
-      <List>
-        {results.flatMap((result) => {
-          const manual = byId.get(result.id);
-          return manual === undefined
-            ? []
-            : [<DocRow key={manual.id} manual={manual} hit={result.hits[0]} />];
-        })}
-      </List>
     );
   }
-  if (manuals.length === 0) {
-    return (
-      <EmptyState icon="book-open-text" title="Žádné návody">
-        {admin ? "Nahrajte první výše." : "Zatím je nikdo nenahrál."}
-      </EmptyState>
-    );
-  }
-  const groups = Map.groupBy(manuals, (manual) =>
-    manual.section === "" ? UNSORTED : manual.section,
-  );
   return (
     <List>
-      {[...groups].flatMap(([section, members]) => [
-        <ListHeading key={section}>
-          {section}
-          <Badge variant="neutral">{members.length}</Badge>
-        </ListHeading>,
-        ...members.map((manual) => <DocRow key={manual.id} manual={manual} />),
-      ])}
+      {results.flatMap((result) => {
+        const manual = byId.get(result.id);
+        if (manual === undefined) {
+          return [];
+        }
+        // A PDF's page for the viewer's fragment, a heading's id for the URL's.
+        const hit = result.hits[0];
+        let at = "";
+        if (hit !== undefined && hit.anchor !== "") {
+          at = manual.format === "pdf" ? `?${hit.anchor}` : `#${hit.anchor}`;
+        }
+        return [
+          <ListRow
+            key={manual.id}
+            href={`/docs/${String(manual.id)}${at}`}
+            leading={<FileIcon manual={manual} class="text-xl" />}
+            title={<span class="font-medium">{manual.title}</span>}
+            meta={
+              <>
+                <span>{placeLabel(manual)}</span>
+                <span>{fileLabel(manual)}</span>
+                {hit !== undefined && (
+                  <span class="text-fg-2">{hit.snippet}</span>
+                )}
+              </>
+            }
+          />,
+        ];
+      })}
     </List>
   );
 }
@@ -151,6 +427,9 @@ export function DocsPage({
   query,
   results,
   uploaded,
+  expanded,
+  editing,
+  forms,
 }: {
   sessionId: string;
   account: Account | null;
@@ -160,8 +439,12 @@ export function DocsPage({
   /** The search's, when there is a query. */
   results: SearchResult[] | null;
   uploaded: Uploaded | undefined;
+  expanded: Expanded;
+  editing: number[];
+  forms: Partial<Record<string, FormState>>;
 }) {
   const uploading = busy("upload-docs");
+  const tree = growTree(manuals);
   return (
     <LivePage account={account} nav="docs">
       <PageHeader title="Návody">
@@ -187,36 +470,42 @@ export function DocsPage({
             id={`upload-${String(uploaded?.at ?? 0)}`}
             name="files"
             label="Nahrát návody"
-            hint="PDF nebo Markdown (.md), nejvýš 20 MB. Přetáhněte sem nebo vyberte."
+            hint="PDF nebo Markdown (.md), nejvýš 20 MB. Do skupiny nahrajete ikonou u ní nebo přetažením na ni."
             accept={ACCEPT}
             multiple
-            zone
+            look="zone"
             busy={uploading}
           />
-          {uploaded !== undefined && (
-            <output class="mt-2 flex flex-col gap-1 text-xs">
-              {uploaded.added > 0 && (
-                <p class="text-ok flex items-center gap-1">
-                  <Icon icon="check-circle" aria-hidden="true" />
-                  {`Nahráno: ${String(uploaded.added)}`}
-                </p>
-              )}
-              {uploaded.errors.map((error) => (
-                <p key={error} class="text-danger flex items-center gap-1">
-                  <Icon icon="warning-circle" aria-hidden="true" />
-                  {error}
-                </p>
-              ))}
-            </output>
-          )}
+          {uploaded !== undefined && <UploadOutcome uploaded={uploaded} />}
         </form>
       )}
-      <Listing
-        admin={admin}
-        manuals={manuals}
-        query={query}
-        results={results}
-      />
+      {results !== null && (
+        <Results manuals={manuals} query={query} results={results} />
+      )}
+      {results === null && manuals.length === 0 && (
+        <EmptyState icon="book-open-text" title="Žádné návody">
+          {admin ? "Nahrajte první výše." : "Zatím je nikdo nenahrál."}
+        </EmptyState>
+      )}
+      {results === null && manuals.length > 0 && (
+        <Tree>
+          {[...tree.branches.values()].map((at) => (
+            <BranchView
+              key={branchKey(at.path)}
+              at={at}
+              sole={false}
+              view={{
+                sessionId,
+                admin,
+                expanded,
+                editing,
+                forms,
+                uploadedAt: uploaded?.at ?? 0,
+              }}
+            />
+          ))}
+        </Tree>
+      )}
     </LivePage>
   );
 }
@@ -249,10 +538,8 @@ export function DocPage({
   }
   const id = String(manual.id);
   const file = `/api/manuals/${id}/file`;
-  const saving = busy("save-doc", id);
   const replacing = busy("replace-doc", id);
   const deleting = busy("delete-doc", id);
-  const errors = form?.kind === "invalid" ? form.errors : {};
   return (
     <LivePage account={account} nav="docs">
       <a
@@ -264,14 +551,7 @@ export function DocPage({
       </a>
       <PageHeader
         title={manual.title}
-        description={[
-          manual.section === "" ? UNSORTED : manual.section,
-          manual.audience,
-          manual.screens,
-          fileLabel(manual),
-        ]
-          .filter((part) => part !== "")
-          .join(" · ")}
+        description={`${placeLabel(manual)} · ${fileLabel(manual)}`}
       >
         <div class="flex flex-wrap items-center gap-2">
           {manual.format !== null && (
@@ -284,12 +564,6 @@ export function DocPage({
           )}
           {admin && (
             <>
-              <Button
-                label="Upravit"
-                variant="secondary"
-                icon="pencil-simple"
-                popover={{ id: "doc-edit" }}
-              />
               <form
                 enctype="multipart/form-data"
                 data-on:submit={replacing.submit(
@@ -333,61 +607,9 @@ export function DocPage({
         </p>
       )}
       {admin && (
-        <Dialog id="doc-edit" title="Upravit návod">
-          <form
-            data-on:submit={saving.submit(`/actions/documents/update?id=${id}`)}
-          >
-            <input type="hidden" name="sessionid" value={sessionId} />
-            <div class="flex flex-col gap-4 px-5 py-4">
-              <TextField
-                label="Název"
-                name="title"
-                required
-                value={manual.title}
-                error={errors.title}
-              />
-              <TextField
-                label="Sekce"
-                name="section"
-                value={manual.section}
-                error={errors.section}
-              />
-              <TextField
-                label="Určeno pro"
-                name="audience"
-                value={manual.audience}
-                placeholder="Obecné, Lékař, Sestra…"
-                error={errors.audience}
-              />
-              <TextField
-                label="Obrazovky NIS"
-                name="screens"
-                value={manual.screens}
-                hint="Kde v Chameleonu návod nabídnout, např. Objednávání, Chemoterapie."
-                error={errors.screens}
-              />
-            </div>
-            <PanelFooter>
-              {form?.kind === "saved" && (
-                <output class="text-ok flex items-center gap-1 text-xs">
-                  <Icon
-                    icon="check-circle"
-                    class="text-sm"
-                    aria-hidden="true"
-                  />
-                  Uloženo
-                </output>
-              )}
-              <Button
-                submit
-                label="Uložit"
-                variant="primary"
-                busy={saving}
-                class="ml-auto"
-              />
-            </PanelFooter>
-          </form>
-        </Dialog>
+        <div class="mb-4">
+          <DocEditor sessionId={sessionId} manual={manual} form={form} />
+        </div>
       )}
       {manual.format === "markdown" && manual.html !== null && (
         <Panel class="px-5 py-6 sm:px-8">

@@ -69,13 +69,16 @@ await test("readDocument: type, title, chunks by heading", async () => {
   assert.deepEqual(first, {
     anchor: "md-objednani-i-pacient-i",
     label: "Objednání & <i>pacient</i>",
-    text: "Text.",
+    text: "Objednání & <i>pacient</i> Text.",
   });
   // A long section: split between words, every part under the same anchor.
   assert.ok(rest.length > 1);
   assert.ok(rest.every((chunk) => chunk.anchor === "md-objednani"));
   assert.ok(rest.every((chunk) => chunk.text.length <= 600));
-  assert.equal(rest.map((chunk) => chunk.text).join(" "), long.join(" "));
+  assert.equal(
+    rest.map((chunk) => chunk.text).join(" "),
+    ["Objednání", ...long].join(" "),
+  );
 
   const untitled = await readDocument("Postup.markdown", encode("text"));
   assert.ok(untitled.ok);

@@ -845,7 +845,8 @@ summary:hover {
   background: #e4e6f4;
 }
 /* The search's active item (arrow keys). */
-[data-active="true"] {
+[data-active="true"],
+.snippet[data-active="true"] {
   background: #e4e6f4;
   box-shadow: inset 3px 0 var(--header);
 }

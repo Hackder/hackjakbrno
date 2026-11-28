@@ -15,6 +15,19 @@
       "port": 5173
     },
     {
+      "name": "alvao",
+      "runtimeExecutable": "fnm",
+      "runtimeArgs": [
+        "exec",
+        "--using=26.13.0",
+        "pnpm",
+        "--filter",
+        "@hack/alvao",
+        "dev"
+      ],
+      "port": 5191
+    },
+    {
       "name": "mockups",
       "runtimeExecutable": "python3",
       "runtimeArgs": [

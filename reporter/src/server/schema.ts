@@ -42,6 +42,14 @@ export const reports = sqliteTable(
     pageUrl: text("page_url").notNull(),
     pageTitle: text("page_title").notNull(),
     userAgent: text("user_agent").notNull(),
+    /** The NIS user the page showed (ReportInput); "": unknown, or from before. */
+    nisUser: text("nis_user")
+      .notNull()
+      .default(sql`''`),
+    /** The NIS department shown with that user (ReportInput); "": unknown. */
+    nisDepartment: text("nis_department")
+      .notNull()
+      .default(sql`''`),
     /** JSON: the help suggestion the user saw (HintResponseSchema); null: none. */
     hint: text("hint"),
     /** The report's ticket in ALVAO; null until it is created, or when that failed. */

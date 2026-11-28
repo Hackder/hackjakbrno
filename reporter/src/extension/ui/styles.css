@@ -21,7 +21,6 @@
 .dock,
 .window {
   position: fixed;
-  z-index: 2147483647;
   box-sizing: border-box;
   font-family: "Hack Reporter Fira Sans", "Fira Sans", "Segoe UI", sans-serif;
   font-size: 14px;
@@ -61,11 +60,54 @@ kbd {
   box-shadow: inset 0 -1px 0 #00000026;
 }
 
+/* Our elements in the top layer (layer() in App.tsx), without the UA's
+   popover box; the rules below place them. */
+[popover] {
+  inset: auto;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+/* The corner mark: always above everything, it brings the dock up when the
+   page covers it. While the dock is up, the pointer passes through to it. */
+.mark {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 24px;
+  height: 24px;
+}
+.mark::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  border-left: 2px solid var(--orange);
+  border-bottom: 2px solid var(--orange);
+}
+.mark:focus-visible {
+  outline: 2px solid var(--orange);
+  outline-offset: -2px;
+}
+.mark:has(+ .dock:popover-open) {
+  pointer-events: none;
+}
+
 /* Entry points: native items of Chameleon's left menu, one row recipe for
    both; the report entry differs only in weight. Their height (101px, the
    same collapsed) is DOCK_H in Window.tsx. The dock is part of the menu, so
-   it stacks at the base level of our own layer, under our window. */
+   at rest it stacks at the page's base level: under the page's windows and
+   dialogs, and under our window. */
 .dock {
+  display: block;
   container-type: inline-size;
   z-index: 0;
   left: 0;

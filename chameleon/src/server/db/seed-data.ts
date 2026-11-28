@@ -60,6 +60,31 @@ export const loggedUser = {
   workplace: "AMB2",
 } as const;
 
+/**
+ * Everyone who can log in; admin.html switches between them (the header and
+ * the reporter's ALVAO requester follow). Data the app writes is still by
+ * `loggedUser`'s staff.
+ */
+export const users = [
+  loggedUser,
+  {
+    id: 5093,
+    login: "U5093",
+    role: "Lékař",
+    staffId: 2,
+    departmentCode: "A-CHT",
+    workplace: "CHT",
+  },
+  {
+    id: 5097,
+    login: "U5097",
+    role: "Sestra",
+    staffId: 6,
+    departmentCode: "A-ONK2",
+    workplace: "AMB2",
+  },
+] as const;
+
 export const mainPatient = {
   cardNo: 61,
   title: "MUDr.",

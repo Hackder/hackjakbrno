@@ -121,6 +121,7 @@ function personJson(person: Person) {
     email: person.email,
     department: person.department,
     workPosition: person.workPosition,
+    login: person.login,
     organization: "Masarykův onkologický ústav",
   };
 }
@@ -309,6 +310,16 @@ const api = new Hono()
     const words = fold(query.replaceAll("''", "'"))
       .split(/\s+/u)
       .filter(Boolean);
+    // A login matches exactly and alone; anything else by words of the name
+    // and email.
+    const login = listPersons().filter(
+      (person) =>
+        person.login !== "" &&
+        fold(person.login) === fold(query.replaceAll("''", "'")),
+    );
+    if (login.length > 0) {
+      return context.json(login.map(personJson));
+    }
     const persons = listPersons().filter((person) => {
       const text = fold(`${person.name} ${person.email}`);
       return words.every((word) => text.includes(word));

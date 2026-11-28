@@ -18,7 +18,8 @@ db.exec(`
     name TEXT NOT NULL,
     email TEXT NOT NULL,
     department TEXT NOT NULL,
-    work_position TEXT NOT NULL
+    work_position TEXT NOT NULL,
+    login TEXT NOT NULL DEFAULT ''
   );
   CREATE TABLE IF NOT EXISTS services (
     id INTEGER PRIMARY KEY,
@@ -53,15 +54,37 @@ db.exec(`
   );
 `);
 
-// The hospital's people and the NIS department's services, as the demo needs them.
+// A database from before the login column.
+if (
+  !db
+    .prepare("SELECT name FROM pragma_table_info('persons')")
+    .all()
+    .some((column) => column.name === "login")
+) {
+  db.exec("ALTER TABLE persons ADD COLUMN login TEXT NOT NULL DEFAULT ''");
+}
+
+// The hospital's people and the NIS department's services, as the demo needs
+// them. The login is the person's NIS login, which the reporter files tickets
+// by: Chameleon's users (chameleon/src/server/db/seed-data.ts, switched in its
+// admin.html) are U5092 (Petr Křápek), U5093 (Alexandr Poprach) and U5097
+// (Kristýna Malá).
 const PERSONS = [
-  [1, "Petr Křápek", "petr.krapek@mou.cz", "ONIS", "Aplikační administrátor"],
+  [
+    1,
+    "Petr Křápek",
+    "petr.krapek@mou.cz",
+    "ONIS",
+    "Aplikační administrátor",
+    "U5092",
+  ],
   [
     2,
     "Jana Dvořáková",
     "jana.dvorakova@mou.cz",
     "Onkologická ambulance 2",
     "Všeobecná sestra",
+    "",
   ],
   [
     3,
@@ -69,8 +92,49 @@ const PERSONS = [
     "tomas.novotny@mou.cz",
     "Klinika radiační onkologie",
     "Lékař",
+    "",
   ],
-  [4, "Eva Svobodová", "eva.svobodova@mou.cz", "ONIS", "Správce NIS"],
+  [4, "Eva Svobodová", "eva.svobodova@mou.cz", "ONIS", "Správce NIS", ""],
+  [
+    5,
+    "Alexandr Poprach",
+    "alexandr.poprach@mou.cz",
+    "Onkologická ambulance 2",
+    "Lékař",
+    "U5093",
+  ],
+  [
+    6,
+    "Jana Nováková",
+    "jana.novakova@mou.cz",
+    "Onkologická ambulance 1",
+    "Lékař",
+    "",
+  ],
+  [
+    7,
+    "Ondřej Dvořák",
+    "ondrej.dvorak@mou.cz",
+    "Ambulance chemoterapie",
+    "Lékař",
+    "",
+  ],
+  [
+    8,
+    "Radek Šimek",
+    "radek.simek@mou.cz",
+    "Radioterapeutická ambulance",
+    "Lékař",
+    "",
+  ],
+  [
+    9,
+    "Kristýna Malá",
+    "kristyna.mala@mou.cz",
+    "Onkologická ambulance 2",
+    "Všeobecná sestra",
+    "U5097",
+  ],
 ] as const;
 const SERVICES = [
   [
@@ -86,9 +150,13 @@ const SERVICES = [
   [3, "ONIS/Hardware/Tiskárny", "Poruchy tiskáren a čteček."],
 ] as const;
 for (const person of PERSONS) {
-  db.prepare("INSERT OR IGNORE INTO persons VALUES (?, ?, ?, ?, ?)").run(
-    ...person,
-  );
+  db.prepare(
+    `INSERT INTO persons (id, name, email, department, work_position, login)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET name = excluded.name, email = excluded.email,
+       department = excluded.department, work_position = excluded.work_position,
+       login = excluded.login`,
+  ).run(...person);
 }
 for (const service of SERVICES) {
   db.prepare("INSERT OR IGNORE INTO services VALUES (?, ?, ?)").run(...service);
@@ -115,13 +183,14 @@ export const PersonSchema = z.object({
   email: z.string(),
   department: z.string(),
   workPosition: z.string(),
+  login: z.string(),
 });
 export type Person = z.infer<typeof PersonSchema>;
 
 export function listPersons(): Person[] {
   return all(
     PersonSchema,
-    "SELECT id, name, email, department, work_position AS workPosition FROM persons ORDER BY name",
+    "SELECT id, name, email, department, work_position AS workPosition, login FROM persons ORDER BY name",
   );
 }
 

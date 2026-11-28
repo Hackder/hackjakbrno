@@ -77,6 +77,24 @@ export function Confirm({
   );
 }
 
+/** Details under their opener (a button with `popovertarget={id}`). */
+export function Popover({
+  id,
+  label,
+  children,
+}: PropsWithChildren<{ id: string; label: string }>) {
+  return (
+    <dialog
+      id={id}
+      popover="auto"
+      aria-label={label}
+      class={cn(ANCHORED, "w-72 p-3")}
+    >
+      {children}
+    </dialog>
+  );
+}
+
 /** A menu under its opener; its items are <MenuItem>s. */
 export function Menu({ id, children }: PropsWithChildren<{ id: string }>) {
   return (

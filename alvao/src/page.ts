@@ -66,6 +66,15 @@ function layout(title: string, body: ReturnType<typeof html>, refresh = false) {
     </html>`;
 }
 
+// ALVAO's priorities (the API's values) as its Czech UI names them.
+const PRIORITY_LABEL = new Map([
+  ["Planning", "Plánování"],
+  ["Low", "Nízká"],
+  ["Medium", "Střední"],
+  ["High", "Vysoká"],
+  ["Critical", "Kritická"],
+]);
+
 function time(iso: string): string {
   return Temporal.ZonedDateTime.from(`${iso}[Europe/Prague]`).toLocaleString(
     "cs-CZ",
@@ -88,7 +97,9 @@ export function ticketListPage(tickets: TicketRow[]) {
         <td class="muted">${ticket.serviceName}</td>
         <td>${ticket.requesterName}</td>
         <td>
-          <span class="badge ${ticket.priority}">${ticket.priority}</span>
+          <span class="badge ${ticket.priority}"
+            >${PRIORITY_LABEL.get(ticket.priority) ?? ticket.priority}</span
+          >
         </td>
         <td>Nový</td>
         <td class="muted">${time(ticket.created)}</td>
@@ -185,7 +196,9 @@ export function ticketPage(ticket: TicketRow, acts: Act[]) {
             <div>
               <dt>Priorita</dt>
               <dd>
-                <span class="badge ${ticket.priority}">${ticket.priority}</span>
+                <span class="badge ${ticket.priority}"
+                  >${PRIORITY_LABEL.get(ticket.priority) ?? ticket.priority}</span
+                >
               </dd>
             </div>
             <div>

@@ -24,6 +24,7 @@ import {
   regimens,
   slotTemplate,
   staff,
+  users,
 } from "./seed-data.ts";
 
 /** Creates missing tables and seeds them once (idempotent). */
@@ -35,6 +36,19 @@ export function ensureDatabase(): void {
   );
   if (seeded.length === 0) {
     transaction(seed);
+  }
+  // Also into a database seeded before there were several users.
+  for (const user of users) {
+    execute(
+      `INSERT OR IGNORE INTO users (id, login, role, staff_id, department_code, workplace)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      user.id,
+      user.login,
+      user.role,
+      user.staffId,
+      user.departmentCode,
+      user.workplace,
+    );
   }
 }
 
@@ -93,14 +107,6 @@ function seed(): void {
       role: person.role,
     });
   }
-  insert("users", {
-    id: loggedUser.id,
-    login: loggedUser.login,
-    role: loggedUser.role,
-    staff_id: loggedUser.staffId,
-    department_code: loggedUser.departmentCode,
-    workplace: loggedUser.workplace,
-  });
   const doctorIds = staff.filter((p) => p.role === "lekar").map((p) => p.id);
 
   // Patients: the main patient first (id 1), then the others with valid RČ.

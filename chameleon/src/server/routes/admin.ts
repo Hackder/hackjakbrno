@@ -1,6 +1,7 @@
 import { sValidator } from "@hono/standard-validator";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
+import { z } from "zod/v4";
 
 import { IdParams } from "../../shared/api/common.ts";
 import {
@@ -11,6 +12,7 @@ import {
 import { resetDatabase } from "../db/seed.ts";
 import { broadcast, changeFault, listFaults, subscribe } from "../faults.ts";
 import { rejectInvalid } from "../http.ts";
+import { listUsers, loggedUserId, setLoggedUser } from "./session.ts";
 
 /** /admin-api: fault management for admin.html, and the fault stream for the app. */
 export const adminRoutes = new Hono()
@@ -50,6 +52,23 @@ export const adminRoutes = new Hono()
     sValidator("json", TriggerBodySchema, rejectInvalid),
     (c) => {
       broadcast({ type: "trigger", trigger: c.req.valid("json") });
+      return c.json({ ok: true });
+    },
+  )
+  // Who is logged in to the app (its header); every app tab follows.
+  .get("/users", (c) =>
+    c.json({ users: listUsers(), loggedUserId: loggedUserId() }),
+  )
+  .put(
+    "/logged-user",
+    sValidator("json", z.object({ id: z.number().int() }), rejectInvalid),
+    (c) => {
+      const { id } = c.req.valid("json");
+      if (!listUsers().some((user) => user.id === id)) {
+        return c.json({ error: "unknown user" }, 400);
+      }
+      setLoggedUser(id);
+      broadcast({ type: "user_changed" });
       return c.json({ ok: true });
     },
   )

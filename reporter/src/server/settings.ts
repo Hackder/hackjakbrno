@@ -285,10 +285,12 @@ export const SYSTEMS = {
             default: 1,
             min: 1,
           },
+          // Tickets are filed as the NIS user who sent the report (Hlášení →
+          // Uživatel NIS); this one only when ALVAO does not know that user.
           requester: {
             kind: "text",
-            label: "Žadatel",
-            hint: "Jméno, které najde vyhledávání žadatelů v ALVAO.",
+            label: "Výchozí žadatel",
+            hint: "Žadatel tiketu, jen když uživatele NIS z hlášení vyhledávání žadatelů v ALVAO nenajde (nebo ho rozšíření na stránce nepřečetlo). Jméno, které toto vyhledávání najde.",
             default: "Petr Křápek",
           },
           portalUrl: {
@@ -361,6 +363,28 @@ export const SYSTEMS = {
             label: "Přílohy (obrázky)",
             hint: "Uživatel může k hlášení přiložit obrázky (vložit, přetáhnout, vybrat). Vypnuté: server přílohy odmítne.",
             default: true,
+          },
+        },
+      },
+      // Where the extension reads the logged-in NIS user; the defaults fit
+      // Chameleon's header ("U5092(Superadmin) | A-ONK2 | Exit").
+      nisUser: {
+        title: "Uživatel NIS",
+        fields: {
+          nisUserSelector: {
+            kind: "text",
+            label: "Prvek s uživatelem",
+            hint: "CSS selektor prvku stránky NIS, jehož text obsahuje přihlášeného uživatele; tiket v ALVAO se založí na něj. Prázdné nebo nenalezené: hlášení odejde bez uživatele a tiket dostane výchozího žadatele (ALVAO → Tikety).",
+            default: ".header__status > span:nth-child(2)",
+            optional: true,
+          },
+          nisUserPattern: {
+            kind: "text",
+            label: "Výběr z textu",
+            hint: "Regulární výraz (JavaScript), který z textu prvku vybere přihlašovací kód uživatele: skupina (?<user>…), jinak první skupina v závorkách, bez skupin celá shoda; volitelná skupina (?<department>…) vybere oddělení. Prázdné: celý text. Neplatný nebo bez shody: bez uživatele.",
+            default:
+              "^\\s*(?<user>[^\\s(|]+)(?:\\([^)]*\\))?(?:\\s*\\|\\s*(?<department>[^\\s|]+))?",
+            optional: true,
           },
         },
       },

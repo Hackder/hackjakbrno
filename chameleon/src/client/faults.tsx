@@ -43,7 +43,7 @@ export function connectFaultStream(role: "app" | "admin"): void {
       for (const listener of listeners) {
         listener();
       }
-    } else if (data.type === "db_reset") {
+    } else if (data.type === "db_reset" || data.type === "user_changed") {
       void queryClient.invalidateQueries();
     } else if (role === "app") {
       const text = data.trigger.message ?? "Chameleon: neočekávaná chyba";

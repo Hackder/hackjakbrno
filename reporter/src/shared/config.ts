@@ -5,11 +5,15 @@ import { z } from "zod/v4";
 // whether reports take images, and when the report window asks for a help
 // suggestion (Nastavení → Hlášení, shared/hint.ts): as it opens and while
 // the user writes ("open"), after the report is sent ("sent"), or never
-// ("off", also from a server that does not send it).
+// ("off", also from a server that does not send it), and where the page
+// shows the logged-in NIS user (Nastavení → Hlášení → Uživatel NIS: a CSS
+// selector and a regular expression; none from a server that does not send
+// it, and the report then goes without a user).
 
 export const ClientConfigSchema = z.object({
   dictation: z.object({ whisper: z.boolean(), google: z.boolean() }),
   attachments: z.boolean(),
   hint: z.enum(["open", "sent", "off"]).default("off"),
+  nisUser: z.object({ selector: z.string(), pattern: z.string() }).optional(),
 });
 export type ClientConfig = z.infer<typeof ClientConfigSchema>;

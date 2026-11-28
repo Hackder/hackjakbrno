@@ -271,9 +271,9 @@
 [data-when-on],
 [data-panel],
 [data-idle] {
-  transition:
-    opacity 150ms var(--ease-out),
-    display 150ms allow-discrete;
+  /* Fade in only: a fade-out (display allow-discrete) kept the old panel
+     visible next to the new one while switching. */
+  transition: opacity 150ms var(--ease-out);
   @starting-style {
     opacity: 0;
   }

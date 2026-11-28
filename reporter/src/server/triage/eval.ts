@@ -1,6 +1,11 @@
+import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import { gunzipSync } from "node:zlib";
+import { z } from "zod/v4";
+import { ReportInputSchema } from "../../shared/report.ts";
+import { jsonParse } from "../../shared/std.ts";
 import {
   type LabelLogprobs,
   VARIANTS,
@@ -8,14 +13,20 @@ import {
   temperatureFor,
 } from "./calibration.ts";
 import { savedEndpoint } from "../state.ts";
-import { classifyWith } from "./classify.ts";
-import type { ContextRequest, TechnicalContext } from "./context.ts";
+import { type ModelEndpoint, classifyWith } from "./classify.ts";
 import {
+  type ContextRequest,
+  type TechnicalContext,
+  extractContext,
+} from "./context.ts";
+import {
+  COSTS,
   PRIORITIES,
   type Priority,
   type Probabilities,
   decide,
 } from "./decision.ts";
+import { titleWith } from "./title.ts";
 
 // The eval runner (error-categorization.md, section 9):
 //
@@ -38,6 +49,15 @@ import {
 // The split is by a hash of the text, so a ticket stays in its set: tune
 // the prompt, the costs and the temperature on dev, report the final
 // numbers on test.
+//
+//   pnpm eval:triage --scenarios [--base-url ...] [--model ...] ...
+//
+// runs triage and the title over every demo scenario (seed/scenarios.json)
+// with the report its browser run recorded (seed/baseline/), as the server
+// would, and writes seed/eval-report.md: each scenario's expected level
+// (its problem's priority) next to the suggestion, the title and the
+// latency, the metrics and the worst misses. The scenarios are written by
+// the team, not ONIS: a smoke test of the whole path, not a measurement.
 //
 // --fit (./calibration.ts) asks every ticket once with K variants and keeps
 // the raw logprobs, then without new calls fits the temperature on dev
@@ -178,10 +198,10 @@ function isTest(text: string): boolean {
   return byte < TEST_SHARE * 256;
 }
 
-/** Accuracy, under-/over-prioritization and the confusion matrix. */
-function printLabelMetrics(
+/** Accuracy, under-/over-prioritization and the confusion matrix, as lines. */
+function labelMetrics(
   pairs: { truth: Priority; suggested: Priority }[],
-): void {
+): string[] {
   const confusion = PRIORITIES.map(() => PRIORITIES.map(() => 0));
   let correct = 0;
   let under = 0;
@@ -203,20 +223,22 @@ function printLabelMetrics(
     }
   }
   const n = pairs.length;
-  console.log(`  accuracy             ${ratio(correct, n)}`);
-  console.log(
+  const lines: string[] = [];
+  lines.push(`  accuracy             ${ratio(correct, n)}`);
+  lines.push(
     `  under-prioritized    ${ratio(under, n)}   (suggested lower than ONIS: the safety metric)`,
   );
-  console.log(`  over-prioritized     ${ratio(over, n)}`);
-  console.log("  confusion (rows: ONIS, columns: suggested)");
-  console.log(
+  lines.push(`  over-prioritized     ${ratio(over, n)}`);
+  lines.push("  confusion (rows: ONIS, columns: suggested)");
+  lines.push(
     `  ${"".padEnd(10)}${PRIORITIES.map((p) => p.padStart(10)).join("")}`,
   );
   for (const [index, row] of confusion.entries()) {
-    console.log(
+    lines.push(
       `  ${(PRIORITIES[index] ?? "").padEnd(10)}${row.map((c) => String(c).padStart(10)).join("")}`,
     );
   }
+  return lines;
 }
 
 function ratio(count: number, total: number): string {
@@ -252,8 +274,8 @@ function mostLikely(probabilities: Probabilities): Priority {
  * most likely level, how often the decision step overrides it, and the
  * outside mass.
  */
-function printModelMetrics(results: Scored[]): void {
-  printLabelMetrics(
+function modelMetrics(results: Scored[]): string[] {
+  const lines = labelMetrics(
     results.map(({ truth, probabilities }) => ({
       truth,
       suggested: decide(probabilities),
@@ -285,28 +307,29 @@ function printModelMetrics(results: Scored[]): void {
     overridden += decide(probabilities) === top ? 0 : 1;
   }
   const n = Math.max(results.length, 1);
-  console.log(
+  lines.push(
     `  accuracy (most likely level, before the decision step) ${ratio(argmaxCorrect, results.length)}`,
   );
-  console.log(
+  lines.push(
     `  decision step changed the most likely level ${ratio(overridden, results.length)}`,
   );
-  console.log(`  log loss             ${logLoss(results).toFixed(3)}`);
-  console.log(
+  lines.push(`  log loss             ${logLoss(results).toFixed(3)}`);
+  lines.push(
     `  Brier score          ${(brier / n).toFixed(3)}   (sum over the 4 levels; 0 is perfect, 2 the worst)`,
   );
-  console.log(
+  lines.push(
     `  mean outside mass    ${(outside / n).toFixed(4)}   (should be near 0)`,
   );
-  console.log("  calibration of the most likely level");
-  console.log("    top p up to   tickets   mean p   correct");
+  lines.push("  calibration of the most likely level");
+  lines.push("    top p up to   tickets   mean p   correct");
   for (const bin of bins) {
     if (bin.count > 0) {
-      console.log(
+      lines.push(
         `    ${bin.upper.toFixed(2).padStart(11)} ${String(bin.count).padStart(9)} ${(bin.confidence / bin.count).toFixed(3).padStart(8)} ${(bin.correct / bin.count).toFixed(3).padStart(9)}`,
       );
     }
   }
+  return lines;
 }
 
 /** A ticket's raw answers, before calibration. */
@@ -352,6 +375,184 @@ function numberFlag(value: string | undefined, fallback: number): number {
   return parsed;
 }
 
+const SCENARIOS = new URL("../../../seed/scenarios.json", import.meta.url);
+const BASELINE = new URL("../../../seed/baseline/", import.meta.url);
+const REPORT = new URL("../../../seed/eval-report.md", import.meta.url);
+
+const ScenariosSchema = z.object({
+  problems: z.record(
+    z.string(),
+    z.object({
+      title: z.string(),
+      kind: z.string(),
+      priority: z.enum(PRIORITIES),
+    }),
+  ),
+  scenarios: z.array(
+    z.object({ id: z.string(), problem: z.string(), text: z.string() }),
+  ),
+});
+const BaselineSchema = z.object({ report: ReportInputSchema });
+
+/** Text for one markdown table cell. */
+function cell(text: string): string {
+  return text.replace(/\s+/gu, " ").replaceAll("|", "\\|").trim();
+}
+
+/** The scenarios run as the server runs a report; see the header comment. */
+async function evalScenarios(
+  endpoint: ModelEndpoint,
+  settings: { variants: number; temperature: number },
+): Promise<void> {
+  function readJson<T>(url: URL, schema: z.ZodType<T>, gzipped: boolean): T {
+    const bytes = readFileSync(url);
+    const json = jsonParse((gzipped ? gunzipSync(bytes) : bytes).toString());
+    assert(json.ok, `${url.pathname} is JSON`);
+    return schema.parse(json.value);
+  }
+  const { problems, scenarios } = readJson(SCENARIOS, ScenariosSchema, false);
+  console.log(
+    `${scenarios.length} scenarios; model ${endpoint.model} @ ${endpoint.baseUrl}; ${settings.variants} variants, T = ${settings.temperature}`,
+  );
+
+  // Triage and title per scenario, one call at a time like the server.
+  const rows = [];
+  for (const [index, scenario] of scenarios.entries()) {
+    const problem = problems[scenario.problem];
+    assert(problem !== undefined, `${scenario.id}'s problem is listed`);
+    const { report } = readJson(
+      new URL(`${scenario.id}.json.gz`, BASELINE),
+      BaselineSchema,
+      true,
+    );
+    const context = extractContext(report);
+    const triage = await classifyWith(
+      endpoint,
+      report.message,
+      context,
+      settings,
+    );
+    const started = performance.now();
+    const title = await titleWith(endpoint, {
+      text: report.message,
+      screen: context.screen,
+    });
+    const titleMs = Math.round(performance.now() - started);
+    rows.push({ scenario, problem, report, context, triage, title, titleMs });
+    process.stderr.write(`\r${index + 1}/${scenarios.length}`);
+  }
+  process.stderr.write("\n");
+
+  // Metrics over the answered ones, misses ranked by the decision's costs.
+  const answered = rows.flatMap((row) =>
+    row.triage.ok ? [{ ...row, result: row.triage.value }] : [],
+  );
+  const metrics = modelMetrics(
+    answered.map(({ problem, result }) => ({
+      truth: problem.priority,
+      probabilities: result.probabilities,
+      outsideMass: result.outsideMass,
+    })),
+  );
+  const misses = answered
+    .filter(({ problem, result }) => problem.priority !== result.priority)
+    .toSorted((a, b) => {
+      const cost =
+        COSTS[b.problem.priority][b.result.priority] -
+        COSTS[a.problem.priority][a.result.priority];
+      return cost !== 0
+        ? cost
+        : a.result.probabilities[a.problem.priority] -
+            b.result.probabilities[b.problem.priority];
+    });
+  function mean(values: number[]): number {
+    return Math.round(
+      values.reduce((sum, value) => sum + value, 0) /
+        Math.max(values.length, 1),
+    );
+  }
+  const latency = `mean latency: triage ${mean(answered.map(({ result }) => result.latencyMs))} ms (${settings.variants} calls), title ${mean(rows.map(({ titleMs }) => titleMs))} ms`;
+  function shares(probabilities: Probabilities): string {
+    return PRIORITIES.map(
+      (level) => `${level.charAt(0)} ${probabilities[level].toFixed(2)}`,
+    ).join(" ");
+  }
+  function contextLine({ screen, recording }: TechnicalContext): string {
+    return cell(
+      recording === null
+        ? `${screen}, no recording`
+        : `${screen}, ${recording.consoleErrors.length} errors, ${recording.requests.length} failed/slow requests`,
+    );
+  }
+  /** What the model saw of the recording, for a miss. */
+  function problemsLine({ recording }: TechnicalContext): string {
+    return cell(
+      [
+        ...(recording?.consoleErrors ?? []),
+        ...(recording?.requests ?? []).map(
+          ({ method, url, status, durationMs }) =>
+            `${method} ${url} ${status} ${durationMs} ms`,
+        ),
+      ].join("; "),
+    );
+  }
+
+  // The report: summary, the worst misses with what the model saw, every row.
+  const md = [
+    "# Triage and title eval on the demo scenarios",
+    "",
+    `Generated by \`pnpm eval:triage --scenarios\` on ${Temporal.Now.plainDateISO().toString()}: ${endpoint.model} @ ${endpoint.baseUrl}, ${settings.variants} variants, T = ${settings.temperature}. Expected = the scenario's problem priority in seed/scenarios.json (in the metrics it takes ONIS's place). Probabilities: K Kritická, V Vysoká, S Střední, N Nízká.`,
+    "",
+    `${answered.length} of ${rows.length} answered; ${latency}.`,
+    "",
+    "```",
+    ...metrics,
+    "```",
+    "",
+    `## Worst misses (${misses.length})`,
+    "",
+    ...misses
+      .slice(0, 15)
+      .flatMap(({ scenario, problem, result, context, report }) => [
+        `- **${scenario.id}** expected ${problem.priority}, got ${result.priority} (${shares(result.probabilities)}); ${problem.kind}: ${problem.title}`,
+        `  - text: ${cell(report.message)}`,
+        `  - context: ${[contextLine(context), problemsLine(context)].filter((part) => part !== "").join("; ")}`,
+      ]),
+    "",
+    "## All scenarios",
+    "",
+    "| id | expected | suggested | probabilities | title | triage ms | title ms | context | text |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ...rows.map(
+      ({ scenario, problem, triage, title, titleMs, context, report }) => {
+        // A miss in bold.
+        const mark =
+          triage.ok && triage.value.priority !== problem.priority ? "**" : "";
+        const suggested = triage.ok
+          ? `${mark}${triage.value.priority}${mark} | ${shares(triage.value.probabilities)} `
+          : `no answer: ${cell(triage.error)} | `;
+        return `| ${scenario.id} | ${problem.priority} (${problem.kind}) | ${suggested}| ${cell(title.ok ? title.value : `no title: ${title.error}`)} | ${triage.ok ? triage.value.latencyMs : ""} | ${titleMs} | ${contextLine(context)} | ${cell(report.message)} |`;
+      },
+    ),
+    "",
+  ];
+  writeFileSync(REPORT, md.join("\n"));
+  console.log(
+    [
+      latency,
+      ...metrics,
+      `worst misses: ${misses
+        .slice(0, 10)
+        .map(
+          ({ scenario, problem, result }) =>
+            `${scenario.id} ${problem.priority}→${result.priority}`,
+        )
+        .join(", ")}`,
+      `wrote ${REPORT.pathname}`,
+    ].join("\n"),
+  );
+}
+
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
@@ -363,20 +564,9 @@ async function main(): Promise<void> {
       variants: { type: "string" },
       temperature: { type: "string" },
       fit: { type: "boolean", default: false },
+      scenarios: { type: "boolean", default: false },
     },
   });
-  const [path] = positionals;
-  // --fit needs both sets: it fits on dev and reports on test.
-  const split = values.fit ? "all" : values.split;
-  if (path === undefined || !["dev", "test", "all"].includes(split)) {
-    console.error(
-      "Usage: pnpm eval:triage <tickets.csv> [--split dev|test|all] [--base-url <url>] [--model <id>] [--api-key-env <VAR>] [--variants <K>] [--temperature <T>] [--fit]",
-    );
-    process.exit(2);
-  }
-  const tickets = readTickets(path).filter(
-    (ticket) => split === "all" || isTest(ticket.text) === (split === "test"),
-  );
   const saved = await savedEndpoint();
   const keyVar = values["api-key-env"];
   const endpoint = {
@@ -390,6 +580,22 @@ async function main(): Promise<void> {
   const temperature = numberFlag(
     values.temperature,
     temperatureFor(endpoint.model),
+  );
+  if (values.scenarios) {
+    await evalScenarios(endpoint, { variants, temperature });
+    return;
+  }
+  const [path] = positionals;
+  // --fit needs both sets: it fits on dev and reports on test.
+  const split = values.fit ? "all" : values.split;
+  if (path === undefined || !["dev", "test", "all"].includes(split)) {
+    console.error(
+      "Usage: pnpm eval:triage <tickets.csv> [--split dev|test|all] [--base-url <url>] [--model <id>] [--api-key-env <VAR>] [--variants <K>] [--temperature <T>] [--fit]\n       pnpm eval:triage --scenarios [--base-url <url>] [--model <id>] [--api-key-env <VAR>] [--variants <K>] [--temperature <T>]",
+    );
+    process.exit(2);
+  }
+  const tickets = readTickets(path).filter(
+    (ticket) => split === "all" || isTest(ticket.text) === (split === "test"),
   );
   console.log(
     `${tickets.length} tickets (${split} split) from ${path}; model ${endpoint.model} @ ${endpoint.baseUrl}; ${variants} variants, T = ${temperature}`,
@@ -434,7 +640,7 @@ async function main(): Promise<void> {
     console.log(
       `\nModel vs. ONIS (${results.length} rated, ${tickets.length - results.length} without an answer)`,
     );
-    printModelMetrics(results);
+    console.log(modelMetrics(results).join("\n"));
   } else {
     const dev = answered.filter(({ test }) => !test);
     const test = answered.filter(({ test }) => test);
@@ -459,7 +665,7 @@ async function main(): Promise<void> {
       ],
     ] as const) {
       console.log(`\n${title}, test split`);
-      printModelMetrics(rescore(test, settings));
+      console.log(modelMetrics(rescore(test, settings)).join("\n"));
     }
   }
 
@@ -472,7 +678,7 @@ async function main(): Promise<void> {
     console.log(
       `\nReporter vs. ONIS, the baseline to beat (${rated.length} tickets with a reporter priority)`,
     );
-    printLabelMetrics(rated);
+    console.log(labelMetrics(rated).join("\n"));
   }
 }
 

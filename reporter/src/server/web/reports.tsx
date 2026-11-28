@@ -3,6 +3,7 @@ import { deviceLabel } from "../auth/devices.ts";
 import type {
   Account,
   AttachmentInfo,
+  FailingAround,
   Report,
   SimilarReport,
 } from "../state.ts";
@@ -25,6 +26,7 @@ import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { percent, Shares } from "./components/shares.tsx";
 import { Thumbnails } from "./components/thumbnails.tsx";
 import { LivePage } from "./layout.tsx";
+import { metricsUrl } from "./metrics.tsx";
 import { Replay } from "./replay.tsx";
 import type { ReportsFilter } from "./session.ts";
 
@@ -578,6 +580,7 @@ export function ReportPage({
   similar,
   attachments,
   alvaoWebUrl,
+  failingBefore,
 }: {
   account: Account | null;
   report: Report | null;
@@ -589,6 +592,8 @@ export function ReportPage({
   attachments: AttachmentInfo[];
   /** ALVAO's web app (a setting), for the ticket's link; "": no link. */
   alvaoWebUrl: string;
+  /** The request that failed most widely just before it (metrics). */
+  failingBefore: FailingAround | null;
 }) {
   return (
     <LivePage account={account} nav="reports">
@@ -643,6 +648,33 @@ export function ReportPage({
                 ) : (
                   report.message
                 )}
+              </p>
+            )}
+            {/* One user is the report; more is likely an outage. */}
+            {failingBefore !== null && failingBefore.failingClients > 1 && (
+              <p class="text-fg-2 mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <Icon icon="users-three" class="text-warn" aria-hidden="true" />
+                <span>
+                  {"V 10 minutách před nahlášením selhal požadavek "}
+                  <span class="font-mono">{failingBefore.name}</span>
+                  {` na této instanci ${failingBefore.failingClients} uživatelům.`}
+                </span>
+                <a
+                  href={metricsUrl({
+                    range:
+                      Temporal.Now.instant()
+                        .since(report.createdAt)
+                        .total("minutes") < 50
+                        ? "1h"
+                        : "24h",
+                    instance: failingBefore.instance,
+                    name: failingBefore.name,
+                    failure: "all",
+                  })}
+                  class="text-accent hover:underline"
+                >
+                  Zobrazit v Provozu
+                </a>
               </p>
             )}
           </div>

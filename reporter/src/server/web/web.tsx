@@ -14,6 +14,7 @@ import { devModeApp } from "../dev-mode.tsx";
 import { env } from "../env.ts";
 import { api } from "../api.ts";
 import { searchManuals } from "../manuals.ts";
+import { METRIC_TEXT_MAX } from "../../shared/metrics.ts";
 import { reports } from "../schema.ts";
 import {
   type Account,
@@ -21,6 +22,7 @@ import {
   addDocument,
   deleteDocument,
   findAccount,
+  failingBeforeReport,
   findDocument,
   listDocuments,
   replaceDocumentFile,
@@ -31,7 +33,8 @@ import {
   listAttachments,
   listReports,
   listUsers,
-  metricsByMinute,
+  METRIC_FAILURES,
+  metricsOverview,
   readAttachment,
   readReportEventsGzip,
   saveSettings,
@@ -54,7 +57,7 @@ import { busyActions } from "./busy.ts";
 import { DocPage, DocsPage, openedFor } from "./docs.tsx";
 import { ReloadTab } from "./connection.tsx";
 import { Layout } from "./layout.tsx";
-import { METRICS_MINUTES, MetricsPage } from "./metrics.tsx";
+import { METRICS_RANGES, METRICS_RANGE_KEYS, MetricsPage } from "./metrics.tsx";
 import { ComponentsPage } from "./components-page.tsx";
 import {
   PAGE_SIZE,
@@ -170,16 +173,32 @@ async function View({
           similar={await similarReports(view.page.id)}
           attachments={await listAttachments(view.page.id)}
           alvaoWebUrl={(await settings()).alvao.webUrl}
+          failingBefore={
+            report === null || report.failedRequests === 0
+              ? null
+              : await failingBeforeReport(report)
+          }
         />
       );
     }
-    case "metrics":
+    case "metrics": {
+      const { kind: _kind, ...filter } = view.page;
+      const { bucketMs, buckets } = METRICS_RANGES[filter.range];
       return (
         <MetricsPage
           account={shown}
-          instances={await metricsByMinute(now, METRICS_MINUTES)}
+          filter={filter}
+          overview={await metricsOverview({
+            now,
+            bucketMs,
+            buckets,
+            instance: filter.instance,
+            name: filter.name,
+            failure: filter.failure,
+          })}
         />
       );
+    }
     case "settings": {
       const admin = account.role === "admin";
       const users = await listUsers();
@@ -354,6 +373,14 @@ const ReportsQuerySchema = z
     onlyErrors: errors !== undefined,
   }));
 
+/** The metrics page's URL; anything off falls back to the default. */
+const MetricsQuerySchema = z.object({
+  range: z.enum(METRICS_RANGE_KEYS).catch("1h"),
+  instance: z.string().min(1).max(METRIC_TEXT_MAX).nullable().catch(null),
+  name: z.string().min(1).max(METRIC_TEXT_MAX).nullable().catch(null),
+  failure: z.enum(METRIC_FAILURES).catch("all"),
+});
+
 /** Which system a settings form saves, from its URL; else a 400. */
 function systemOf(context: Context<AppEnv>): SystemId {
   const query = z.enum(SYSTEM_IDS).safeParse(context.req.query("system"));
@@ -504,15 +531,14 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
       "Cache-Control": "private, max-age=31536000, immutable",
     });
   });
-  app.get(
-    "/metrics",
-    async (context) =>
-      await pageResponse(
-        context,
-        { kind: "metrics" },
-        deviceIdOf(context, gate),
-      ),
-  );
+  app.get("/metrics", async (context) => {
+    const filter = MetricsQuerySchema.parse(context.req.query());
+    return await pageResponse(
+      context,
+      { kind: "metrics", ...filter },
+      deviceIdOf(context, gate),
+    );
+  });
   // Every shared component, as a reference while building pages.
   if (env.NODE_ENV === "development") {
     app.get(

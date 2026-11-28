@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>B – Návod vedle řešení</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,400;0,500;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      /* Same top-left corner in every state; opening a manual adds the
+         reader on the right at once (no size animation), closing it takes
+         it away. */
+      .window {
+        left: 8px;
+        top: 101px;
+        width: 420px;
+        height: 690px;
+      }
+      [data-state^="doc"] .window {
+        width: 1040px;
+      }
+      .split {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+      }
+      .split__main {
+        display: flex;
+        flex: none;
+        flex-direction: column;
+        width: 418px;
+        min-height: 0;
+      }
+      .split__side {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-width: 0;
+        border-left: 1px solid #b9bfcf;
+      }
+      .split__side .reader__bar {
+        padding-left: 4px;
+      }
+      .sent {
+        display: grid;
+        grid-template-columns: 24px 1fr;
+        gap: 2px 10px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+        background: #fff;
+      }
+      .sent__badge {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: var(--green);
+      }
+      .sent__badge .icon {
+        stroke-width: 2.6;
+      }
+      .sent b {
+        font-weight: 500;
+      }
+      .sent q {
+        grid-column: 2;
+        overflow: hidden;
+        font-size: 12px;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        color: var(--muted);
+      }
+      .solution-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .solution-head .icon {
+        color: var(--header);
+      }
+      .actions [data-render="helped"] {
+        flex: 1;
+      }
+      .window .result {
+        flex: 1;
+        justify-content: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="note">
+      <h1>B · Návod vedle řešení <a href="index.html">všechny varianty</a></h1>
+      <p>
+        Po odeslání se v záložce Nahlásit problém objeví potvrzení a pod ním
+        hledání (backend počítá nápovědu až po odeslání). Klik na referenci
+        rozšíří okno doprava o čtečku návodu: postup zůstává vlevo vidět a
+        přepínání mezi zdroji je jen klik na jiný řádek vlevo, žádné Zpět. Šířka
+        se mění naráz, bez animace, levý horní roh zůstává na místě; zavřením
+        čtečky se okno vrátí na původní šířku. Nevýhody: široké okno zakryje
+        velkou část Chameleonu (na malé obrazovce se musí zúžit nebo čtečka
+        přejde přes postup) a změna velikosti po kliku je v rozporu s tím, že
+        okno jinak mění jen uživatel; je to jediná výjimka.
+      </p>
+    </div>
+    <nav class="states" aria-label="Stavy"></nav>
+
+    <div class="stage">
+      <section class="window" aria-label="Podpora Chameleon">
+        <div class="titlebar">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab" role="tab" aria-selected="true">
+              <i data-icon="report" data-size="14"></i> Nahlásit problém
+            </button>
+            <button type="button" class="tab" role="tab" aria-selected="false">
+              <i data-icon="docs" data-size="14"></i> Návody
+            </button>
+          </div>
+          <button
+            type="button"
+            class="titlebar__button"
+            aria-label="Minimalizovat"
+          >
+            <i data-icon="minimize"></i>
+          </button>
+          <button type="button" class="titlebar__button" aria-label="Zvětšit">
+            <i data-icon="maximize"></i>
+          </button>
+          <button
+            type="button"
+            class="titlebar__button titlebar__close"
+            aria-label="Zavřít"
+          >
+            <i data-icon="close"></i>
+          </button>
+        </div>
+
+        <div class="pane" data-when="s1">
+          <div class="body">
+            <label class="field">
+              <span class="field__label"
+                >Co se stalo? <span>Stačí jedna věta.</span></span
+              >
+              <textarea>
+Nejde mi schválit podání Abraxane, vyskočí chyba verifikace, že se dalo objednat jen do 14:30. Pacient je tu dnes.</textarea>
+            </label>
+            <div class="dictation">
+              <button type="button" class="btn btn--ghost btn--small">
+                <i data-icon="mic"></i> Diktovat
+              </button>
+            </div>
+            <section class="attach">
+              <h3>Automaticky se přiloží</h3>
+              <ul>
+                <li>
+                  <i data-icon="check"></i> Záznam obrazovky
+                  <span class="meta">1 min 12 s, nahrává se dál</span>
+                </li>
+                <li>
+                  <i data-icon="check"></i> Chyby systému
+                  <span class="meta">žádné nezachyceny</span>
+                </li>
+                <li>
+                  <i data-icon="check"></i> Stránka
+                  <span class="meta">Oprava instrukce Chemo plán</span>
+                </li>
+              </ul>
+            </section>
+          </div>
+          <div class="actions">
+            <button
+              type="button"
+              class="btn btn--ghost actions__start"
+              aria-label="Přiložit obrázek"
+            >
+              <i data-icon="image"></i>
+            </button>
+            <button type="button" class="btn">Zrušit</button>
+            <button type="button" class="btn btn--green" data-go="s2">
+              <i data-icon="send"></i> Odeslat <kbd>Ctrl↵</kbd>
+            </button>
+          </div>
+        </div>
+
+        <div class="split" data-when="s2 s3 doc*">
+          <div class="split__main">
+            <div class="sent">
+              <span class="sent__badge"
+                ><i data-icon="check" data-size="14"></i
+              ></span>
+              <b>Odesláno IT, hlášení č. 1042</b>
+              <q
+                >Nejde mi schválit podání Abraxane, vyskočí chyba verifikace, že
+                se dalo objednat jen do 14:30.</q
+              >
+            </div>
+            <div class="body">
+              <div data-when="s2" data-render="seek"></div>
+              <p class="solution-head" data-when="s3 doc*">
+                <i data-icon="bulb" data-size="18"></i> Možná to vyřešíte hned
+              </p>
+              <div data-when="s3 doc*" data-render="answer" data-current></div>
+            </div>
+            <div class="actions">
+              <button type="button" class="btn" data-when="s2">
+                Zavřít <kbd>Esc</kbd>
+              </button>
+              <div
+                data-when="s3 doc*"
+                data-render="helped"
+                data-question="Pomohlo to?"
+              ></div>
+            </div>
+          </div>
+          <div class="split__side" data-when="doc*">
+            <div
+              class="pane"
+              data-render="reader"
+              data-back="s3"
+              data-back-label="Zavřít návod"
+            ></div>
+          </div>
+        </div>
+
+        <div class="pane" data-when="s5">
+          <div class="body">
+            <div class="result" role="status">
+              <span class="result__badge"
+                ><i data-icon="check" data-size="24"></i
+              ></span>
+              <h3>Hlášení odesláno</h3>
+              <p>IT oddělení ho dostalo i se záznamem obrazovky.</p>
+              <span class="result__number">Číslo hlášení <b>1042</b></span>
+            </div>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn btn--green">
+              Zavřít <kbd>Esc</kbd>
+            </button>
+          </div>
+        </div>
+        <span class="grip"></span>
+      </section>
+
+      <nav class="dock" aria-label="Podpora">
+        <button type="button" class="dock-help">
+          <i data-icon="docs" data-size="18"></i><span>Návody k obrazovce</span
+          ><kbd>F1</kbd>
+        </button>
+        <button type="button" class="dock-button" aria-expanded="true">
+          <span class="dock-button__icon"
+            ><i data-icon="report" data-size="30"></i
+            ><span class="dock-button__dot"></span
+          ></span>
+          <span
+            ><b>Nahlásit problém</b
+            ><small>IT dostane záznam posl. 60 s</small></span
+          >
+        </button>
+      </nav>
+    </div>
+
+    <script src="shared.js"></script>
+    <script>
+      initMockup([
+        ["s1", "1 Psaní"],
+        ["s2", "2 Odesláno, hledá se"],
+        ["s3", "3 Řešení"],
+        ["doc1", "4a Návod vedle (Markdown)"],
+        ["doc2", "4b Návod vedle (PDF)"],
+        ["s5", "5 Nic nenalezeno"],
+      ]);
+    </script>
+  </body>
+</html>

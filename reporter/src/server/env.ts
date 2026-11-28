@@ -96,6 +96,20 @@ export const envSchema = z.object({
     .url()
     .default("http://127.0.0.1:5191/inference")
     .describe("Dictation: inference URL of whisper.cpp's whisper-server"),
+
+  // Triage (src/server/triage/): the model itself is set in the portal
+  // (Nastavení → Model závažnosti). Without it reports still arrive, unrated.
+  // Generous: the first call loads the model into memory, which takes
+  // seconds to tens of seconds; nobody waits on it (it runs after the
+  // report is stored).
+  TRIAGE_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(60_000)
+    .describe(
+      "Triage: how long to wait for the model before leaving the priority to ONIS",
+    ),
 });
 
 export type AppEnvOutput = Readonly<z.output<typeof envSchema>>;

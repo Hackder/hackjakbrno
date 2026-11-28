@@ -15,6 +15,7 @@ import {
 } from "./components/panel.tsx";
 import { Confirm, Dialog } from "./components/popover.tsx";
 import { SEGMENT, Segmented } from "./components/segmented.tsx";
+import { Shares } from "./components/shares.tsx";
 import { LivePage, RoleBadge } from "./layout.tsx";
 import { busy } from "./post.ts";
 
@@ -105,6 +106,30 @@ export function ComponentsPage({ account }: { account: Account | null }) {
                 1:30
               </Badge>
               <RoleBadge accountRole="admin" />
+            </Row>
+            <Row label="Návrh">
+              <Badge variant="outline" icon="sparkle">
+                Vysoká · návrh
+              </Badge>
+              <Badge variant="outline" icon="hourglass">
+                Posuzuje se
+              </Badge>
+              <Badge variant="neutral" icon="check">
+                Střední
+              </Badge>
+            </Row>
+            <Row label="Podíly">
+              <div class="w-full max-w-sm sm:pt-2">
+                <Shares
+                  label="Ukázka podílů"
+                  shares={[
+                    { label: "Kritická", share: 0.08 },
+                    { label: "Vysoká", share: 0.62, strong: true },
+                    { label: "Střední", share: 0.25 },
+                    { label: "Nízká", share: 0.05 },
+                  ]}
+                />
+              </div>
             </Row>
             <Row label="Segmenty">
               <Segmented label="Ukázka">

@@ -1,8 +1,11 @@
 import type { PropsWithChildren } from "hono/jsx";
 import { deviceLabel } from "../auth/devices.ts";
 import type { Account, Report } from "../state.ts";
+import type { Classification } from "../triage/classify.ts";
+import { PRIORITIES } from "../triage/decision.ts";
+import { exhaustiveCheck } from "../utils.ts";
 import { Badge } from "./components/badge.tsx";
-import { Button } from "./components/form.tsx";
+import { Button, Select } from "./components/form.tsx";
 import { Icon } from "./components/icon.tsx";
 import {
   EmptyState,
@@ -13,7 +16,9 @@ import {
   Panel,
 } from "./components/panel.tsx";
 import { SEGMENT, Segmented } from "./components/segmented.tsx";
+import { percent, Shares } from "./components/shares.tsx";
 import { LivePage } from "./layout.tsx";
+import { busy } from "./post.ts";
 import { Replay } from "./replay.tsx";
 import type { ReportsFilter } from "./session.ts";
 
@@ -21,8 +26,9 @@ import type { ReportsFilter } from "./session.ts";
 // time range, and one report with its replay (/reports/:id). Like every
 // page they are one function of state, rendered on load and again on every
 // change over the tab's /updates stream, so a report sent from the
-// extension shows up in every open tab at once. The list's filter and page
-// are in the URL (links, so Back and a bookmark keep them).
+// extension shows up in every open tab at once, and so does the model's
+// priority suggestion when it follows. The list's filter and page are in
+// the URL (links, so Back and a bookmark keep them).
 
 const ZONE = "Europe/Prague";
 
@@ -181,6 +187,57 @@ function ReportBadges({ report }: { report: Report }) {
   );
 }
 
+/**
+ * The report's priority, quiet on purpose: ONIS's final one (filled) once
+ * set, else the model's suggestion (outlined) or where it stands. Nothing
+ * for a report from before triage.
+ */
+function PriorityBadge({ report }: { report: Report }) {
+  if (report.finalPriority !== null) {
+    return (
+      <Badge variant="neutral" icon="check" title="Priorita stanovená ONIS">
+        {report.finalPriority}
+      </Badge>
+    );
+  }
+  switch (report.triageStatus) {
+    case null:
+      return null;
+    case "pending":
+      return (
+        <Badge
+          variant="outline"
+          icon="hourglass"
+          title="Model hlášení posuzuje"
+        >
+          Posuzuje se
+        </Badge>
+      );
+    case "unavailable":
+      return (
+        <Badge
+          variant="outline"
+          icon="prohibit"
+          title="Model nebyl dostupný; prioritu stanoví ONIS ručně."
+        >
+          Bez návrhu
+        </Badge>
+      );
+    case "done":
+      return report.suggestedPriority === null ? null : (
+        <Badge
+          variant="outline"
+          icon="sparkle"
+          title="Návrh modelu; konečnou prioritu stanoví ONIS."
+        >
+          {`${report.suggestedPriority} · návrh`}
+        </Badge>
+      );
+    default:
+      return exhaustiveCheck(report.triageStatus);
+  }
+}
+
 function ReportRow({ report }: { report: Report }) {
   const empty = report.message.trim() === "";
   return (
@@ -208,6 +265,7 @@ function ReportRow({ report }: { report: Report }) {
           <span class="max-md:hidden">{hostOf(report.pageUrl)}</span>
           <span class="max-md:hidden">{deviceLabel(report.userAgent)}</span>
           <span class="flex w-full flex-wrap items-center gap-1 sm:hidden">
+            <PriorityBadge report={report} />
             <ReportBadges report={report} />
             <span class="ml-auto">
               <TicketBadge ticketId={report.ticketId} />
@@ -217,7 +275,8 @@ function ReportRow({ report }: { report: Report }) {
       }
       trailing={
         <>
-          <span class="hidden sm:flex">
+          <span class="hidden items-center gap-1 sm:flex">
+            <PriorityBadge report={report} />
             <ReportBadges report={report} />
           </span>
           <span class="hidden w-36 shrink-0 flex-col items-end gap-1 sm:flex">
@@ -328,6 +387,132 @@ export function ReportsPage({
   );
 }
 
+/**
+ * The model's suggestion with its probabilities, its share outside the
+ * four labels, model and latency (internal, D7: only ONIS sees them, for
+ * checking the model). Also the result of "Otestovat" in Nastavení.
+ */
+export function ProbabilityPanel({
+  probabilities,
+  outsideMass,
+  priority,
+  model,
+  latencyMs,
+}: Classification) {
+  return (
+    <div class="flex flex-col gap-3">
+      <p class="text-sm">
+        <span class="text-fg-3 text-xs">Návrh modelu </span>
+        <span class="font-medium">{priority}</span>
+      </p>
+      <Shares
+        label="Pravděpodobnosti modelu"
+        shares={PRIORITIES.map((level) => ({
+          label: level,
+          share: probabilities[level],
+          strong: level === priority,
+        }))}
+      />
+      <p class="text-fg-3 text-2xs flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+        <span>{`Mimo štítky ${percent(outsideMass)}`}</span>
+        <span>{model}</span>
+        <span>{`${latencyMs} ms`}</span>
+      </p>
+    </div>
+  );
+}
+
+/** Where the model's suggestion stands when it has none to show. */
+function triageNote(report: Report): string {
+  switch (report.triageStatus) {
+    case null:
+      return "Hlášení je starší než návrhy priority.";
+    case "pending":
+      return "Model hlášení posuzuje…";
+    case "unavailable":
+      return "Model nebyl dostupný; prioritu stanoví ONIS ručně.";
+    case "done":
+      return "Model návrh nevrátil.";
+    default:
+      return exhaustiveCheck(report.triageStatus);
+  }
+}
+
+/**
+ * The report's priority: the model's suggestion and, below it, ONIS's
+ * final priority (a choice and "Uložit"; "Nestanoveno" takes it back).
+ */
+function PriorityPanel({
+  sessionId,
+  report,
+}: {
+  sessionId: string;
+  report: Report;
+}) {
+  const saving = busy("final-priority", String(report.id));
+  const {
+    triageStatus,
+    suggestedPriority,
+    triageProbabilities,
+    triageOutsideMass,
+    triageModel,
+    triageLatencyMs,
+  } = report;
+  const suggested =
+    triageStatus === "done" &&
+    suggestedPriority !== null &&
+    triageProbabilities !== null;
+  return (
+    <Panel>
+      <div class="flex flex-col gap-3 p-4 sm:p-5">
+        <h2 class="text-sm font-medium">Priorita</h2>
+        {suggested ? (
+          <ProbabilityPanel
+            priority={suggestedPriority}
+            probabilities={triageProbabilities}
+            outsideMass={triageOutsideMass ?? 0}
+            model={triageModel ?? ""}
+            latencyMs={triageLatencyMs ?? 0}
+          />
+        ) : (
+          <p class="text-fg-2 text-xs">{triageNote(report)}</p>
+        )}
+        <form
+          class="mt-2 flex flex-col gap-1.5 border-t pt-4"
+          data-on:submit={saving.submit("/actions/set-final-priority")}
+        >
+          <input type="hidden" name="sessionid" value={sessionId} />
+          <input type="hidden" name="report" value={String(report.id)} />
+          <div class="flex items-end gap-2">
+            <div class="min-w-0 flex-1">
+              <Select
+                label="Konečná priorita (ONIS)"
+                name="priority"
+                value={report.finalPriority ?? "none"}
+                options={[
+                  ["none", "Nestanoveno"],
+                  ...PRIORITIES.map((level): [string, string] => [
+                    level,
+                    level,
+                  ]),
+                ]}
+              />
+            </div>
+            <Button
+              submit
+              label="Uložit"
+              variant="secondary"
+              busy={saving}
+              class="h-9"
+            />
+          </div>
+          <p class="text-fg-3 text-2xs">Dočasně, než bude napojeno ALVAO.</p>
+        </form>
+      </div>
+    </Panel>
+  );
+}
+
 function Fact({ label, children }: PropsWithChildren<{ label: string }>) {
   return (
     <>
@@ -338,9 +523,11 @@ function Fact({ label, children }: PropsWithChildren<{ label: string }>) {
 }
 
 export function ReportPage({
+  sessionId,
   account,
   report,
 }: {
+  sessionId: string;
   account: Account | null;
   report: Report | null;
 }) {
@@ -383,30 +570,47 @@ export function ReportPage({
             </p>
           </div>
           <Replay eventsUrl={`/reports/${report.id}/events`} />
-          <Panel class="mt-6 p-4 sm:p-5">
-            <h2 class="text-sm font-medium">Kontext</h2>
-            <dl class="mt-3 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
-              <Fact label="Hlášení č.">
-                <span class="tabular-nums">{report.id}</span>
-              </Fact>
-              <Fact label="Obrazovka">{screenOf(report)}</Fact>
-              <Fact label="Adresa">
-                <a
-                  href={report.pageUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  class="text-accent hover:underline"
-                >
-                  {report.pageUrl}
-                </a>
-              </Fact>
-              <Fact label="Prohlížeč">
-                <span title={report.userAgent}>
-                  {deviceLabel(report.userAgent)}
-                </span>
-              </Fact>
-            </dl>
-          </Panel>
+          <div class="mt-6 grid items-start gap-6 lg:grid-cols-2">
+            <Panel class="p-4 sm:p-5">
+              <h2 class="text-sm font-medium">Kontext</h2>
+              <dl class="mt-3 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
+                <Fact label="Hlášení č.">
+                  <span class="tabular-nums">{report.id}</span>
+                </Fact>
+                <Fact label="Obrazovka">{screenOf(report)}</Fact>
+                <Fact label="Adresa">
+                  <a
+                    href={report.pageUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    class="text-accent hover:underline"
+                  >
+                    {report.pageUrl}
+                  </a>
+                </Fact>
+                <Fact label="Prohlížeč">
+                  <span title={report.userAgent}>
+                    {deviceLabel(report.userAgent)}
+                  </span>
+                </Fact>
+                {report.reporterName !== null && (
+                  <>
+                    <Fact label="Nahlásil(a)">
+                      {`${report.reporterName} (${report.reporterLogin ?? ""}), ${report.reporterRole ?? ""}`}
+                    </Fact>
+                    <Fact label="Pracoviště">
+                      {report.reporterDepartment ?? ""}
+                    </Fact>
+                    <Fact label="Stanice">
+                      {report.reporterWorkstation ?? ""}
+                    </Fact>
+                    <Fact label="Verze NIS">{report.nisVersion ?? ""}</Fact>
+                  </>
+                )}
+              </dl>
+            </Panel>
+            <PriorityPanel sessionId={sessionId} report={report} />
+          </div>
         </>
       )}
     </LivePage>

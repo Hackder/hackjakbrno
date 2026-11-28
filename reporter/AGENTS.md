@@ -50,15 +50,54 @@ stripping does not do JSX.
 
 ```
 extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
-                                                          | notify     ^ ticketId
-portal tab <--SSE /updates (whole page, morphed)-- updates.ts          |
-                                              state.ts --createTicket--> ALVAO
+              (201 { id })   (+ identity.ts)     |  | notify
+                                                 |  | then, not awaited:
+                                                 v
+  a. triage/classify.ts --model--> state.ts --> SQLite (suggestion)
+  b. after a, or after 3 s if a is slower:
+     state.ts --createTicket (alvao.tsx, priority if any)--> ALVAO
+              <--ticketId-- (stored)
+  c. suggestion after the ticket: state.ts --pushPriority (GET, PATCH)--> ALVAO
+  (each step stores its result and notifies; the retry pass redoes b, c)
+portal tab <--SSE /updates (whole page, morphed)-- updates.ts
+portal: POST /actions/set-final-priority --> setFinalPriority --> state.ts
 
 extension --POST /api/transcribe (one part)--> api.ts --transcribe.ts--> whisper-server
           <--{ text }-- (the audio is forwarded, never stored)
 
 extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 ```
+
+- Triage (`error-categorization.md`): every report gets a priority
+  suggestion from the model in the severity model settings (below; an
+  OpenAI Chat Completions call, local Ollama by default). `saveReport`
+  starts it once the report is stored and does not await it (status
+  `pending` → `done` | `unavailable`; a report is never lost or delayed by
+  the model, D9). `classify.ts` takes the endpoint as an argument
+  (`savedEndpoint()` in `state.ts`, with the timeout) and never imports
+  `state.ts`, so the two do not form an import cycle. The hookup's
+  tunables (grace wait, model timeout, retry interval) are read only
+  through `triageSettings()` in `state.ts`, at use time: constants and an
+  env default today, settings in Nastavení later. The model sees only the text and the technical context
+  from the recording (`triage/context.ts`), never the identity (D11). Its
+  first token's logprobs over the digits 1-4 give a distribution
+  (`triage/classify.ts`), asked `VARIANTS` times with the few-shot examples
+  (`triage/examples.ts`, chat turns, not in the editable prompt) in another
+  order, averaged and temperature-scaled per model id
+  (`triage/calibration.ts`); a cost matrix turns it into the suggestion
+  (`triage/decision.ts`). ONIS sets the final priority in the report
+  detail; the probabilities are shown there only (internal, D7) and logged.
+  The suggestion becomes the ALVAO ticket's priority (`alvao.tsx` maps the
+  levels); ONIS sets the final priority in ALVAO. Reading it back from ALVAO for the eval is the next
+  step (not built); until then the portal's final-priority control stays as
+  a stopgap.
+  `pnpm test` runs the unit tests (`node --test`); `pnpm eval:triage
+  <tickets.csv> [--split dev|test|all] [--base-url] [--model]
+  [--api-key-env VAR] [--variants K] [--temperature T] [--fit]` scores the
+  same code (the saved model unless overridden) against ONIS's priorities;
+  `--fit` fits the temperature on dev and compares on test
+  (`triage/eval-format-example.csv` shows the format only;
+  `triage/devset.csv` is synthetic, for tuning until real tickets come).
 
 - Passive metrics: `src/shared/metrics.ts` is the contract (a generic event
   any source fills as far as it can, plus the batch's context); one row
@@ -70,20 +109,37 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   updatedAt }` for an OpenAI-compatible API (`apiKey` "" = none), the
   defaults (and the default prompt) until saved. Call it at use time, it
   reads the database (one row, `model_settings`), so a save in Nastavení
-  applies at once. Edited only on the settings page.
+  applies at once. Edited only on the settings page. Triage uses them;
+  "Otestovat" there (`/actions/model-settings/test`, admin-only like the
+  other model-settings actions) runs the saved model
+  on a fixed sample report and shows the result or the failure reason on
+  that tab only (view state, not stored). The default prompt is ONIS's
+  digit prompt (`triage/prompt.ts`); an edited one must still make the
+  model answer one digit 1-4.
 
 - `src/shared/report.ts` (`ReportInputSchema`) is the contract; `api.ts`
   validates it and exports `type Api` for the extension's `hc<Api>()`.
 - `saveReport` in `state.ts` is the one place a report is ingested (add
-  processing steps there); the `Report` read model is derived from the
-  schema. Adding a report field = contract + `schema.ts` column of the same
-  name + the view in `web/reports.tsx`.
+  processing steps there; triage is one); the `Report` read model is
+  derived from the schema (only `triageProbabilities` is parsed from its
+  JSON column). Adding a report field = contract + `schema.ts` column of
+  the same name + the view in `web/reports.tsx`.
 - The events are one gzipped JSON blob, served as is to the player
   (`GET /reports/:id/events`, `Content-Encoding: gzip`).
-- After the insert, `saveReport` creates the ALVAO ticket in the background
-  (`alvao.tsx`) and stores its id (`ticketId`); when ALVAO fails the error
-  is logged and the report stays without one until a retry pass: at server
-  start and every 5 minutes, oldest first, ending at the first failure.
+- The server never waits on an external system: the model and ALVAO are
+  background, retried updates of the stored report. After the insert,
+  `saveReport` starts the triage and, once it is stored or after
+  the grace time (`triageSettings()`, 3 s), creates the ALVAO ticket (`alvao.tsx`) and
+  stores its id (`ticketId`). A suggestion there by then is the ticket's
+  priority (`priorityPush` "pushed"); otherwise ALVAO's default, and when
+  the report later has both a suggestion and a ticket (after either one,
+  and in the retry pass), `pushSuggestion` sets the ticket's priority to
+  the suggestion (`PATCH /tickets/{id}`), unless the ticket's priority is
+  neither the default nor ours: someone changed it in ALVAO, which wins
+  (`priorityPush` "leftToOnis", logged, not retried). When ALVAO fails the
+  error is logged and the report waits for a retry pass: at server start
+  and every 5 minutes, tickets then pushes, oldest first, ending at the
+  first failure (temporary; BACKLOG.md has the proper version).
   Locally the `ALVAO_*`
   defaults point at the fake ALVAO (`pnpm --filter @hack/alvao dev`).
 
@@ -95,10 +151,18 @@ src/shared/std.ts        Result and jsonParse
 src/server/main.ts       process start: .env, devices, serve, shutdown
 src/server/env.ts        the only process.env reader; generates .env
 src/server/api.ts        the extension's API (CORS for chrome-extension://)
-src/server/state.ts      shared state's only writer and its reads: reports,
-                         metrics, the severity model's settings, users
+src/server/identity.ts   who sent a report (a mock user; AD/NIS session later)
+src/server/triage/       priority suggestion: context.ts (from the rrweb
+                         events), prompt.ts (ONIS's prompt), classify.ts
+                         (Chat Completions + logprobs), examples.ts,
+                         calibration.ts (ensemble + temperature),
+                         decision.ts (cost matrix), eval.ts
+                         (`pnpm eval:triage`), devset.csv, triage.test.ts
+src/server/state.ts      shared state's only writer and its reads: reports
+                         (and their triage, started there), metrics, the
+                         severity model's settings, users
 src/server/alvao.tsx     ALVAO REST client: requester lookup, the ticket
-                         (description, link to the replay)
+                         (description, link to the replay), the priority update
 src/server/transcribe.ts dictation: audio to whisper-server, text back
 src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
                          search; src/shared/manuals.ts is their contract
@@ -127,7 +191,8 @@ good page. The password gate denies by default (`PUBLIC_ROUTES` in
 `web/auth.tsx`) and answers 403 on `ADMIN_ROUTES` to anyone but an admin
 (roles viewer/admin, users in `state.ts`; a device belongs to a user); the API is mounted before it, since the extension has no
 portal login. Pages are built only from the shared components in `web/components/`
-(`<Icon>`; buttons and fields in `form.tsx`, tags in `badge.tsx`, page
+(`<Icon>`; buttons and fields in `form.tsx`, tags in `badge.tsx`, shares as bars (a model's
+probabilities) in `shares.tsx`, page
 headers, sections, panels, lists and empty states in `panel.tsx`,
 confirmations, menus and dialogs in `popover.tsx`); a repeated piece of
 markup becomes one. In development `/components` shows them all. No

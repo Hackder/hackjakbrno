@@ -1,3 +1,4 @@
+import type { Result } from "../../shared/std.ts";
 import { type Device, deviceLabel } from "../auth/devices.ts";
 import { MIN_PASSWORD_LENGTH } from "../auth/password.ts";
 import {
@@ -6,6 +7,7 @@ import {
   type ModelSettings,
   type User,
 } from "../state.ts";
+import type { Classification } from "../triage/classify.ts";
 import { cn, exhaustiveCheck } from "../utils.ts";
 import { Avatar, Badge } from "./components/badge.tsx";
 import { Button, Select, TextArea, TextField } from "./components/form.tsx";
@@ -22,6 +24,7 @@ import {
 import { Confirm, Dialog } from "./components/popover.tsx";
 import { LivePage, ROLE_LABELS, RoleBadge } from "./layout.tsx";
 import { busy } from "./post.ts";
+import { ProbabilityPanel } from "./reports.tsx";
 import type { FormState } from "./session.ts";
 
 // The settings page (/settings): for admins the severity model's settings
@@ -49,6 +52,7 @@ export function SettingsView({
   account,
   forms,
   model,
+  modelTest,
   gate,
 }: {
   sessionId: string;
@@ -56,6 +60,7 @@ export function SettingsView({
   forms: Partial<Record<string, FormState>>;
   /** Null for a non-admin, who does not see it. */
   model: ModelSettings | null;
+  modelTest: Result<Classification, string> | undefined;
   gate: GateView | null;
 }) {
   const sections = [
@@ -98,6 +103,7 @@ export function SettingsView({
               sessionId={sessionId}
               model={model}
               modelForm={forms.model}
+              modelTest={modelTest}
             />
           )}
           {gate?.users != null && (
@@ -135,19 +141,22 @@ function ModelSettingsForm({
   sessionId,
   model,
   modelForm,
+  modelTest,
 }: {
   sessionId: string;
   model: ModelSettings;
   modelForm: FormState | undefined;
+  modelTest: Result<Classification, string> | undefined;
 }) {
   const saving = busy("save-model");
+  const testing = busy("test-model");
   const removingKey = busy("remove-model-key");
   const errors = modelForm?.kind === "invalid" ? modelForm.errors : {};
   return (
     <Section
       id="model"
       title="Model závažnosti"
-      description="Jazykový model, který posuzuje závažnost příchozích hlášení, přes rozhraní kompatibilní s OpenAI."
+      description="Jazykový model, který posuzuje závažnost příchozích hlášení, přes rozhraní kompatibilní s OpenAI. Otestovat pošle uloženému modelu vzorové hlášení a ukáže jeho návrh."
     >
       <Panel>
         <form data-on:submit={saving.submit("/actions/model-settings")}>
@@ -210,19 +219,41 @@ function ModelSettingsForm({
               name="severityPrompt"
               rows={12}
               value={model.severityPrompt}
-              hint="Systémový prompt modelu. Když pole vymažete a uložíte, vrátí se výchozí."
+              hint="Systémový prompt modelu. Musí model vést k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká). Když pole vymažete a uložíte, vrátí se výchozí."
               error={errors.severityPrompt}
             />
+            {modelTest !== undefined && (
+              <output class="block border-t pt-4">
+                <p class="mb-3 text-xs font-medium">Výsledek testu</p>
+                {modelTest.ok ? (
+                  <ProbabilityPanel {...modelTest.value} />
+                ) : (
+                  <p
+                    class="text-danger flex items-center gap-1 text-xs"
+                    role="alert"
+                  >
+                    <Icon
+                      icon="warning-circle"
+                      class="text-sm"
+                      aria-hidden="true"
+                    />
+                    {modelTest.error}
+                  </p>
+                )}
+              </output>
+            )}
           </div>
           <PanelFooter>
             <FormOutcome state={modelForm} />
             <Button
-              submit
-              label="Uložit"
-              variant="primary"
-              busy={saving}
+              label="Otestovat"
+              icon="play"
+              variant="secondary"
+              busy={testing}
+              click={testing.post("/actions/model-settings/test")}
               class="ml-auto"
             />
+            <Button submit label="Uložit" variant="primary" busy={saving} />
           </PanelFooter>
         </form>
       </Panel>

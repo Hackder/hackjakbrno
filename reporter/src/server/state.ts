@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { z } from "zod/v4";
@@ -9,6 +10,7 @@ import {
   eq,
   getTableColumns,
   gte,
+  isNotNull,
   isNull,
   sql,
 } from "drizzle-orm";
@@ -20,30 +22,69 @@ import {
   RrwebEventSchema,
 } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
-import { createTicket } from "./alvao.tsx";
+import { createTicket, pushPriority } from "./alvao.tsx";
 import { revokeUserDevices } from "./auth/devices.ts";
 import { hashPassword } from "./auth/password.ts";
 import { db } from "./db.ts";
+import { env } from "./env.ts";
+import type { Identity } from "./identity.ts";
 import {
   metricEvents,
   modelSettings as modelSettingsTable,
   reports,
   users,
 } from "./schema.ts";
+import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
+import { extractContext } from "./triage/context.ts";
+import {
+  type Priority,
+  type Probabilities,
+  ProbabilitiesSchema,
+} from "./triage/decision.ts";
+import { SYSTEM_PROMPT } from "./triage/prompt.ts";
 
 // The app's shared state (the reports, the severity model's settings, the
-// portal's users) and
-// its only writer. Everything else
-// reads it through the functions below or asks for a change through
-// `saveReport`; every change notifies the listeners, which are the tabs'
-// /updates streams, so each open portal tab re-renders. The database is
-// the truth: pages read it on every render.
+// portal's users) and its only writer. Everything else reads it through the
+// functions below or asks for a change through the writers (`saveReport`,
+// `setFinalPriority`, ...); every change notifies the listeners, which are
+// the tabs' /updates streams, so each open portal tab re-renders. The
+// database is the truth: pages read it on every render.
 
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
 
 /** Pause between passes that create the tickets ALVAO did not take earlier. */
 const TICKET_RETRY_MS = 5 * 60_000;
+
+// How long a new report's ticket waits for the model's suggestion: a warm
+// local model answers in about 2.5 s, so the ticket is usually created with
+// its priority and ONIS never sees it change. A later suggestion follows as
+// an update (`pushSuggestion`). The report is stored before the wait.
+const TRIAGE_GRACE_MS = 3000;
+
+/** The tunables of triage and ticketing; see `triageSettings`. */
+export interface TriageSettings {
+  /** How long a new report's ticket waits for the suggestion. */
+  graceMs: number;
+  /** One deadline for the model's whole answer to a report. */
+  timeoutMs: number;
+  /** Pause between retry passes (tickets, priority updates). */
+  retryIntervalMs: number;
+}
+
+/**
+ * The tunables of triage and ticketing, read at use time so that a change
+ * applies at once. Today the constants above and an env default; Juraj
+ * will back them with settings in Nastavení (like `modelSettings`), hence
+ * async and the one place they are read.
+ */
+export function triageSettings(): Promise<TriageSettings> {
+  return Promise.resolve({
+    graceMs: TRIAGE_GRACE_MS,
+    timeoutMs: env.TRIAGE_TIMEOUT_MS,
+    retryIntervalMs: TICKET_RETRY_MS,
+  });
+}
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -62,13 +103,17 @@ function notify(): void {
 
 /**
  * Ingests a report from the extension: the one place a report enters the
- * app. Every contract field is stored in its column of the same name, and
- * what the list shows of the events (the recording's length, its console
- * errors and failed requests) is counted once, here. Returns its id once
- * stored; its ALVAO ticket is created after that.
+ * app. Every contract field is stored in its column of the same name, with
+ * who sent it, and what the list shows of the events (the recording's
+ * length, its console errors and failed requests) is counted once, here.
+ * Returns its id; then, not awaited, its triage runs and its ALVAO ticket
+ * is created (`triageAndFile`).
  */
-export async function saveReport(report: ReportInput): Promise<number> {
-  const { events, ...fields } = report;
+export async function saveReport(
+  input: ReportInput,
+  identity: Identity,
+): Promise<number> {
+  const { events, ...fields } = input;
   const first = events.at(0)?.timestamp ?? 0;
   const last = events.at(-1)?.timestamp ?? 0;
   const [row] = await db
@@ -84,20 +129,38 @@ export async function saveReport(report: ReportInput): Promise<number> {
       failedRequests: events.filter(
         (event) => FailedRequestSchema.safeParse(event).success,
       ).length,
+      reporterName: identity.name,
+      reporterLogin: identity.login,
+      reporterRole: identity.role,
+      reporterDepartment: identity.department,
+      reporterWorkstation: identity.workstation,
+      nisVersion: identity.nisVersion,
+      triageStatus: "pending",
     })
     .returning({ id: reports.id });
   assert(row !== undefined, "an insert of one row returns that row");
   notify();
-  void fileTicketLogged(row.id);
+  void triageAndFile(row.id, input);
   return row.id;
+}
+
+// Starts the triage and files the ticket once the suggestion is stored or
+// the grace time (`triageSettings`) has passed, whichever comes first.
+// Never throws.
+async function triageAndFile(id: number, input: ReportInput): Promise<void> {
+  const { graceMs } = await triageSettings();
+  await Promise.race([triage(id, input), sleep(graceMs)]);
+  await fileTicketLogged(id);
 }
 
 // Reports whose ticket is being created; a report is never sent twice at once.
 const filing = new Set<number>();
 
 // Creates the ALVAO ticket of report `id` unless it has one or is being
-// filed, and stores the ticket's id. Throws when ALVAO fails; the report
-// then stays without a ticket until a retry pass.
+// filed, with the suggestion as its priority if there is one already, and
+// stores the ticket's id. A suggestion stored meanwhile is pushed after.
+// Throws when ALVAO fails; the report then stays without a ticket until a
+// retry pass.
 async function fileTicket(id: number): Promise<void> {
   if (filing.has(id)) {
     return;
@@ -113,8 +176,15 @@ async function fileTicket(id: number): Promise<void> {
     assert(json.ok, "stored events are the JSON we wrote");
     const events = z.array(RrwebEventSchema).parse(json.value);
     const ticketId = await createTicket(id, { ...fields, events });
-    await db.update(reports).set({ ticketId }).where(eq(reports.id, id));
+    await db
+      .update(reports)
+      .set({
+        ticketId,
+        priorityPush: row.suggestedPriority === null ? null : "pushed",
+      })
+      .where(eq(reports.id, id));
     notify();
+    await pushSuggestionLogged(id);
   } finally {
     filing.delete(id);
   }
@@ -128,8 +198,60 @@ async function fileTicketLogged(id: number): Promise<void> {
   }
 }
 
-// Files the reports without a ticket, oldest first, one at a time. The pass
-// ends at the first failure: ALVAO is probably still down.
+// Puts the model's suggestion onto the report's ALVAO ticket once the
+// report has both and it is not there yet; a no-op otherwise. Called after
+// either one is stored and by the retry pass. Throws when ALVAO fails; the
+// report then stays unpushed until a retry pass. Two calls at once only
+// send the same priority twice.
+async function pushSuggestion(id: number): Promise<void> {
+  const [row] = await db
+    .select({
+      ticketId: reports.ticketId,
+      suggestedPriority: reports.suggestedPriority,
+      priorityPush: reports.priorityPush,
+    })
+    .from(reports)
+    .where(eq(reports.id, id));
+  if (row === undefined) {
+    return;
+  }
+  const { ticketId, suggestedPriority, priorityPush } = row;
+  if (
+    ticketId === null ||
+    suggestedPriority === null ||
+    priorityPush !== null
+  ) {
+    return;
+  }
+  const pushed = await pushPriority(ticketId, suggestedPriority);
+  if (!pushed) {
+    console.log(
+      `Report ${String(id)}: ticket priority changed in ALVAO, left to ONIS`,
+    );
+  }
+  await db
+    .update(reports)
+    .set({ priorityPush: pushed ? "pushed" : "leftToOnis" })
+    .where(eq(reports.id, id));
+  notify();
+}
+
+async function pushSuggestionLogged(id: number): Promise<void> {
+  try {
+    await pushSuggestion(id);
+  } catch (error) {
+    console.error(
+      `Report ${String(id)}: priority not on its ALVAO ticket`,
+      error,
+    );
+  }
+}
+
+// Files the reports without a ticket, then pushes the suggestions not on
+// their tickets yet; oldest first, one at a time. The pass ends at the
+// first failure: ALVAO is probably still down.
+// TEMPORARY: a fixed "everything at start and every 5 minutes"; see
+// BACKLOG.md ("Retries of external calls") for the proper version.
 async function retryTickets(): Promise<void> {
   const pending = await db
     .select({ id: reports.id })
@@ -147,6 +269,28 @@ async function retryTickets(): Promise<void> {
       return;
     }
   }
+  const unpushed = await db
+    .select({ id: reports.id })
+    .from(reports)
+    .where(
+      and(
+        isNotNull(reports.ticketId),
+        isNotNull(reports.suggestedPriority),
+        isNull(reports.priorityPush),
+      ),
+    )
+    .orderBy(asc(reports.id));
+  for (const { id } of unpushed) {
+    try {
+      await pushSuggestion(id);
+    } catch (error) {
+      console.error(
+        `Report ${String(id)}: priority not on its ALVAO ticket, retrying later`,
+        error,
+      );
+      return;
+    }
+  }
 }
 
 async function retryTicketsLogged(): Promise<void> {
@@ -157,23 +301,111 @@ async function retryTicketsLogged(): Promise<void> {
   }
 }
 
-/** Retries the missing tickets now and every `TICKET_RETRY_MS`. */
+// One retry pass, then the next one after the interval, read each time.
+async function retryTicketsForever(): Promise<void> {
+  await retryTicketsLogged();
+  // A failed settings read must not end the retries: fall back to the default.
+  let retryIntervalMs = TICKET_RETRY_MS;
+  try {
+    ({ retryIntervalMs } = await triageSettings());
+  } catch (error) {
+    console.error("Reading the retry interval failed", error);
+  }
+  setTimeout(() => void retryTicketsForever(), retryIntervalMs).unref();
+}
+
+/** Retries the missing tickets now and then every `retryIntervalMs`. */
 export function startTicketRetries(): void {
-  void retryTicketsLogged();
-  setInterval(() => void retryTicketsLogged(), TICKET_RETRY_MS).unref();
+  void retryTicketsForever();
+}
+
+/**
+ * The report's triage, started by `saveReport` once the report is stored
+ * and not awaited: the extension has its answer before the model runs, and
+ * a failure only leaves the priority to ONIS (D9). Never throws. The model
+ * sees the text and the technical context, never who sent the report
+ * (D11). Logs the probabilities (D7): they are the eval's raw material.
+ */
+async function triage(id: number, input: ReportInput): Promise<void> {
+  try {
+    const endpoint = await savedEndpoint();
+    const result = await classifyWith(
+      endpoint,
+      input.message,
+      extractContext(input),
+    );
+    if (result.ok) {
+      const { probabilities, outsideMass, priority, model, latencyMs } =
+        result.value;
+      const shares = Object.entries(probabilities)
+        .map(([level, p]) => `${level} ${p.toFixed(3)}`)
+        .join(", ");
+      console.log(
+        `Triage #${id}: ${shares}; outside ${outsideMass.toFixed(3)} -> ${priority} (${model}, ${latencyMs} ms)`,
+      );
+    } else {
+      console.error(`Triage #${id}: ${endpoint.model}: ${result.error}`);
+    }
+    await db
+      .update(reports)
+      .set(
+        result.ok
+          ? {
+              triageStatus: "done",
+              suggestedPriority: result.value.priority,
+              triageProbabilities: JSON.stringify(result.value.probabilities),
+              triageOutsideMass: result.value.outsideMass,
+              triageModel: result.value.model,
+              triageLatencyMs: result.value.latencyMs,
+            }
+          : { triageStatus: "unavailable" },
+      )
+      .where(eq(reports.id, id));
+    notify();
+    await pushSuggestionLogged(id);
+  } catch (error) {
+    console.error(`Triage #${id} failed`, error);
+  }
+}
+
+/** ONIS's priority for a report; null takes it back. */
+export async function setFinalPriority(
+  id: number,
+  priority: Priority | null,
+): Promise<void> {
+  await db
+    .update(reports)
+    .set({ finalPriority: priority })
+    .where(eq(reports.id, id));
+  notify();
 }
 
 type ReportRow = Omit<typeof reports.$inferSelect, "eventsGzip">;
 
-/** A stored report without its events: the row, `createdAtMs` as an instant. */
-export interface Report extends Omit<ReportRow, "createdAtMs"> {
+/**
+ * A stored report without its events: the row, `createdAtMs` as an instant
+ * and the triage probabilities parsed from their JSON column.
+ */
+export interface Report extends Omit<
+  ReportRow,
+  "createdAtMs" | "triageProbabilities"
+> {
   createdAt: Temporal.Instant;
+  triageProbabilities: Probabilities | null;
 }
 
-function toReport({ createdAtMs, ...rest }: ReportRow): Report {
+function toReport({
+  createdAtMs,
+  triageProbabilities,
+  ...rest
+}: ReportRow): Report {
+  const json = jsonParse(triageProbabilities ?? "null");
   return {
     ...rest,
     createdAt: Temporal.Instant.fromEpochMilliseconds(createdAtMs),
+    triageProbabilities: json.ok
+      ? (ProbabilitiesSchema.nullable().safeParse(json.value).data ?? null)
+      : null,
   };
 }
 
@@ -308,15 +540,13 @@ export async function metricsByMinute(
   }));
 }
 
-const DEFAULT_SEVERITY_PROMPT = `Jsi asistent oddělení NIS Masarykova onkologického ústavu. Posuzuješ závažnost hlášení problému v nemocničním informačním systému (NIS). Dostaneš zprávu uživatele (lékaře nebo sestry), stránku či obrazovku, na které problém nastal, chyby z konzole prohlížeče a neúspěšné síťové požadavky.
-
-Závažnost urči podle dopadu na péči o pacienty a na práci oddělení:
-- kritická: znemožňuje práci s pacientem nebo ohrožuje správnost jeho dat (nelze uložit či podat léčbu, chybná data pacienta, nefunguje celý modul),
-- vysoká: důležitá funkce nefunguje a rozumné náhradní řešení není,
-- střední: funkce nefunguje nebo dává chybný výsledek, ale náhradní řešení existuje,
-- nízká: kosmetická vada, drobná nepohodlnost nebo požadavek na změnu.
-
-Odpověz jediným slovem: kritická, vysoká, střední, nebo nízká.`;
+// The defaults point at a local model: the reports stay on the hospital's
+// network (error-categorization.md, D2). The prompt is ONIS's digit prompt:
+// approach A reads the probabilities of one answer token, and a single
+// digit is one token where a word like "kritická" splits into several.
+const DEFAULT_MODEL_BASE_URL = "http://127.0.0.1:11434/v1";
+const DEFAULT_MODEL = "qwen3:8b";
+const DEFAULT_SEVERITY_PROMPT = SYSTEM_PROMPT;
 
 /** How the severity model is reached (an OpenAI-compatible API) and asked. */
 export interface ModelSettings {
@@ -340,9 +570,9 @@ export async function modelSettings(): Promise<ModelSettings> {
   const [row] = await db.select().from(modelSettingsTable);
   if (row === undefined) {
     return {
-      baseUrl: "https://api.openai.com/v1",
+      baseUrl: DEFAULT_MODEL_BASE_URL,
       apiKey: "",
-      model: "gpt-4o-mini",
+      model: DEFAULT_MODEL,
       severityPrompt: DEFAULT_SEVERITY_PROMPT,
       updatedAt: null,
     };
@@ -355,6 +585,18 @@ export async function modelSettings(): Promise<ModelSettings> {
       severityPrompt === "" ? DEFAULT_SEVERITY_PROMPT : severityPrompt,
     updatedAt: Temporal.Instant.fromEpochMilliseconds(updatedAtMs),
   };
+}
+
+/**
+ * The saved model as triage/classify.ts calls it (read now, so a save
+ * applies at once). It lives here, not there, so that classify.ts never
+ * imports this module: this module runs the triage (`saveReport`), and
+ * classify.ts stays a plain function of its endpoint, with no import cycle.
+ */
+export async function savedEndpoint(): Promise<ModelEndpoint> {
+  const { baseUrl, apiKey, model, severityPrompt } = await modelSettings();
+  const { timeoutMs } = await triageSettings();
+  return { baseUrl, apiKey, model, prompt: severityPrompt, timeoutMs };
 }
 
 /** Changes the given settings, keeps the rest, and notifies. */

@@ -10,6 +10,12 @@ plan changes. Move items to "Done" (or delete them) once they land.
 - **Requester from the NIS user.** Tickets are filed for `ALVAO_REQUESTER`;
   with context capture, look up the logged-in NIS user instead (that
   setting as the fallback).
+- **Retries of external calls.** Failed ALVAO calls (ticket, priority
+  update) are retried by a TEMPORARY fixed pass: everything at start and
+  every 5 minutes (`retryTickets` in `reporter/src/server/state.ts`). The
+  proper version: exponential backoff per item with jitter; a health check
+  / circuit breaker (probe ALVAO with one request, drain only when it
+  answers); drain in small batches with limited concurrency; oldest first.
 - **Severity by a model.** An LLM or decision model judges severity (and
   maybe assigns) between ingest (`saveReport`) and ticket creation.
   Its settings (OpenAI-compatible base URL, key, model, prompt) are edited

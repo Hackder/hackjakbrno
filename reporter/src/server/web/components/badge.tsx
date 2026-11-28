@@ -3,10 +3,12 @@ import { Icon, type IconKind } from "./icon.tsx";
 
 // The one tag of the portal: a role, "Toto zařízení", a count. Every
 // variant has the same shape and a 1px border in a tint of its own text
-// colour (`ring-current/20`); only the colours differ.
+// colour (`ring-current/20`); only the colours differ. `outline` has no
+// fill: something tentative, like the model's suggested priority.
 
 const BADGE = {
   neutral: "bg-subtle text-fg-2",
+  outline: "text-fg-2",
   accent: "bg-accent-soft text-accent",
   ok: "bg-ok-soft text-ok",
   warn: "bg-warn-soft text-warn",

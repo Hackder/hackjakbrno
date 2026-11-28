@@ -6,6 +6,7 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
 import { MetricBatchSchema } from "../shared/metrics.ts";
 import { ReportInputSchema } from "../shared/report.ts";
+import { identityOf } from "./identity.ts";
 import { listManuals, manualPdf, searchManuals } from "./manuals.ts";
 import { saveMetrics, saveReport } from "./state.ts";
 import { transcribe } from "./transcribe.ts";
@@ -14,6 +15,11 @@ import { transcribe } from "./transcribe.ts";
 // the typed client (`hc<Api>(serverUrl)`). Mounted before the portal's
 // password gate (src/server/web/web.tsx): the extension has no portal
 // login. Errors answer `{ error, message }`, the message in Czech.
+//
+// A report is stored (which starts its triage, see `saveReport`) and
+// answered at once; the model's priority suggestion follows in the
+// background and reaches the portal over its stream. Reporting never waits
+// for, or fails with, the model (D9).
 
 /** A report is under 1 MB of JSON (10-20 s of replay); ample headroom. */
 const REPORT_BODY_LIMIT = 50 * 1024 * 1024;
@@ -64,7 +70,8 @@ export const api = new Hono()
     }),
     sValidator("json", ReportInputSchema, rejectInvalid("Neplatné hlášení")),
     async (context) => {
-      const id = await saveReport(context.req.valid("json"));
+      const input = context.req.valid("json");
+      const id = await saveReport(input, identityOf(context.req));
       return context.json({ id }, 201);
     },
   )

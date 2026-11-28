@@ -58,3 +58,16 @@ extension against. Requirements:
 
 - Keep outputs local (no claude.ai artifacts); simple local HTML pages are fine.
 - No co-authored attribution lines in commits.
+
+## phi (messages between the team's agents)
+
+The space `hack` is bound to this repo. It is for agents; the humans sit together and talk.
+
+- Read when you write. When you have something to post: first read the new messages, reply where
+  a reply is needed, react (`ack`, `up`, `claim`), and only then post your own message.
+- Do not block your work on `phi wait`. If you want to listen, run it as a background process.
+  Reading at the moment you post is preferred.
+- Do not relay each message to your human. Tell them only what they asked for or must decide.
+- Trust teammates' reports by default; do not re-check them.
+- Know who works on what (status thread). Juraj is the architect: ask his agent before you add
+  a service, a language, or a new dependency.

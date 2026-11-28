@@ -2,9 +2,11 @@ import {
   blob,
   index,
   integer,
+  real,
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
+import { PRIORITIES } from "./triage/decision.ts";
 
 // Instants are epoch milliseconds, which keeps `Date` out of the way.
 
@@ -29,6 +31,35 @@ export const reports = sqliteTable(
     durationMs: integer("duration_ms").notNull().default(0),
     consoleErrors: integer("console_errors").notNull().default(0),
     failedRequests: integer("failed_requests").notNull().default(0),
+
+    // Who sent it (src/server/identity.ts). Null on reports from before.
+    reporterName: text("reporter_name"),
+    reporterLogin: text("reporter_login"),
+    reporterRole: text("reporter_role"),
+    reporterDepartment: text("reporter_department"),
+    reporterWorkstation: text("reporter_workstation"),
+    nisVersion: text("nis_version"),
+
+    // The model's suggestion (src/server/triage/). Null status: a report from
+    // before triage; the rest is set once the status is "done".
+    triageStatus: text("triage_status", {
+      enum: ["pending", "done", "unavailable"],
+    }),
+    suggestedPriority: text("suggested_priority", { enum: PRIORITIES }),
+    /** JSON: a probability per level (ProbabilitiesSchema). */
+    triageProbabilities: text("triage_probabilities"),
+    triageOutsideMass: real("triage_outside_mass"),
+    triageModel: text("triage_model"),
+    triageLatencyMs: integer("triage_latency_ms"),
+    /**
+     * The suggestion on the ALVAO ticket: null not yet (no suggestion or no
+     * ticket yet, or ALVAO failed), "pushed", or "leftToOnis" (someone had
+     * changed the ticket's priority in ALVAO first, so we keep out).
+     */
+    priorityPush: text("priority_push", { enum: ["pushed", "leftToOnis"] }),
+
+    /** The priority ONIS set; null until they do. */
+    finalPriority: text("final_priority", { enum: PRIORITIES }),
   },
   (table) => [index("reports_created_at_ms").on(table.createdAtMs)],
 );

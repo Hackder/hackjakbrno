@@ -1,0 +1,6 @@
+text,priority,module,reporter_priority
+"Na celé onkologické klinice od rána nejdou odeslat žádanky na OLM, sestry je píšou ručně.",Vysoká,Žádanky,Kritická
+"Nikomu na chemostacionáři nejde otevřít preskripce chemoterapie, pacienti čekají.",Kritická,Chemoterapie,Kritická
+"Prosím přesunout sloupec Datum na začátek v přehledu hospitalizací.",Nízká,Hospitalizace,Střední
+"MUDr. X nemůže podepsat propouštěcí zprávu, píše normálně, jen nejde odeslat. URGENTNÍ!",Střední,Dokumentace,Kritická
+"Překlep v nadpisu formuláře ""Nová událost"": ""Ambulace"" místo ""Ambulance"".",Nízká,Ambulance,

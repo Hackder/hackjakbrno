@@ -107,6 +107,7 @@ export function isPublic(method: string, path: string): boolean {
 export const ADMIN_ROUTES = new Set([
   "POST /actions/model-settings",
   "POST /actions/remove-model-api-key",
+  "POST /actions/model-settings/test",
   "POST /actions/create-user",
   "POST /actions/update-user",
   "POST /actions/delete-user",

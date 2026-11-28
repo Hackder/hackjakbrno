@@ -1,5 +1,4 @@
 import {
-  blob,
   index,
   integer,
   real,
@@ -14,7 +13,8 @@ import { PRIORITIES } from "./triage/decision.ts";
 /**
  * Problem reports sent by the extension (src/shared/report.ts). The rrweb
  * events are large and only read by the replay, so they are one gzipped
- * JSON blob, written and read only by src/server/state.ts.
+ * JSON object in the object store (src/server/storage.ts), stored before
+ * the row; the row holds its key.
  */
 export const reports = sqliteTable(
   "reports",
@@ -32,7 +32,8 @@ export const reports = sqliteTable(
     userAgent: text("user_agent").notNull(),
     /** The report's ticket in ALVAO; null until it is created, or when that failed. */
     ticketId: integer("ticket_id"),
-    eventsGzip: blob("events_gzip", { mode: "buffer" }).notNull(),
+    /** The replay's object (gzipped JSON of the rrweb events). */
+    replayKey: text("replay_key").notNull(),
     // Read off the events once, at ingest (`saveReport`), for the list.
     durationMs: integer("duration_ms").notNull().default(0),
     consoleErrors: integer("console_errors").notNull().default(0),
@@ -85,7 +86,8 @@ export const reports = sqliteTable(
 
 /**
  * The images a report came with (src/shared/report.ts), stored with it in
- * one transaction; read by the report detail and sent to ALVAO.
+ * one transaction, each image's bytes in the object store under its key;
+ * read by the report detail and sent to ALVAO.
  */
 export const reportAttachments = sqliteTable(
   "report_attachments",
@@ -96,7 +98,7 @@ export const reportAttachments = sqliteTable(
       .references(() => reports.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     type: text("type", { enum: ATTACHMENT_TYPES }).notNull(),
-    data: blob("data", { mode: "buffer" }).notNull(),
+    objectKey: text("object_key").notNull(),
   },
   (table) => [index("report_attachments_report_id").on(table.reportId)],
 );

@@ -84,8 +84,39 @@ extension, so each is a real report with a real replay. Then:
   the IRIS indexing, which need those up (what fails is retried by the
   server's retry pass, except the triage). Stop the server first, so
   tickets are not filed twice. To start over:
-  `rm data/reporter.db && pnpm db:push && pnpm seed` (this also drops the
+  `rm -r data/reporter.db data/objects && pnpm db:push && pnpm seed` (this also drops the
   settings and portal users; similar reports stay off until turned on).
+
+## Object storage
+
+The replays and images are objects (`src/server/storage.ts`), not
+database blobs: `put`/`get`/`delete` by key, in a local folder (default
+`objects/` next to the database file, `data/objects`) or an S3-compatible
+bucket (Nastavení → Úložiště: path-style requests signed with SigV4, so
+AWS, MinIO and Ceph; no SDK). The database holds only the keys
+(`reports.replay_key`, `report_attachments.object_key`):
+`reports/<uuid>/replay.json.gz` and `reports/<uuid>/attachments/<n>-<name>`
+(the name in ASCII). A fresh uuid, not the report's id: `saveReport` puts
+the objects first and then inserts the rows in one transaction, so a row
+never points at nothing; a failed put fails the report like a database
+error, and a failed insert deletes the objects it put (best effort; one
+left behind is an unused orphan). The keys are the same paths in the folder
+and the bucket (after the prefix), so switching is a copy first (`aws s3
+sync data/objects s3://<bucket>/<prefix>`), then the setting; switching
+moves nothing by itself. The portal still serves both through its own
+routes (behind the gate); a missing object shows "Záznam není k
+dispozici" in the player and a "Příloha není k dispozici" tile, and ALVAO
+and IRIS then get no events or skip the image (logged).
+
+Upgrading a database from the blob columns (`events_gzip`, `data`):
+`pnpm db:push` (so `dev` and `start`) runs `pnpm storage:migrate` first,
+which moves every blob into the configured store, fills the key columns and
+makes them NOT NULL, so the push only drops the blob columns. It is a no-op
+on a database without them, and safe to re-run. To move into S3 rather than
+the folder, set the storage in Nastavení first (the old server still runs),
+or migrate to the folder and copy as above. Never run `drizzle-kit push`
+by hand on an old database: it drops the blobs. (Left to the push, adding
+NOT NULL to the key columns would make drizzle-kit empty the tables.)
 
 ## Stack
 
@@ -166,7 +197,7 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 
 - Settings: every operational setting (the severity model and its
   prompt, the triage timings, the ALVAO connection, the tickets' fields,
-  the dictation engines and Whisper's URL) is declared once in `src/server/settings.ts` (`SYSTEMS`:
+  the dictation engines and Whisper's URL, the object storage) is declared once in `src/server/settings.ts` (`SYSTEMS`:
   system → group → field: kind, Czech label and hint, default; kinds toggle,
   text, url, secret, prose, number, duration). Nastavení renders one card
   and form per system (model, ALVAO, dictation), its groups under small
@@ -193,11 +224,11 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   derived from the schema (only `triageProbabilities` is parsed from its
   JSON column). Adding a report field = contract + `schema.ts` column of
   the same name + the view in `web/reports.tsx`.
-- The events are one gzipped JSON blob, served as is to the player
-  (`GET /reports/:id/events`, `Content-Encoding: gzip`).
+- The events are one gzipped JSON object (Object storage above), served
+  as is to the player (`GET /reports/:id/events`, `Content-Encoding: gzip`).
 - Attachments: optional images (limits and types in `shared/report.ts`),
-  base64 in the report's JSON, stored by `saveReport` in the same
-  transaction as the report (`report_attachments`, a blob each), served at
+  base64 in the report's JSON, stored by `saveReport` with the report
+  (`report_attachments`, an object each), served at
   `GET /reports/:id/attachments/:attachmentId` (behind the gate) and shown
   on the detail (`<Thumbnails>`). After the ticket exists they go to ALVAO
   as one log item (`pushAttachments`, `POST /tickets/{id}/log` with
@@ -257,6 +288,8 @@ src/server/seed.ts       demo data: `seed:export` and `seed` (Demo data)
 src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
                          search; src/shared/manuals.ts is their contract
 src/server/db.ts, schema.ts   libSQL + Drizzle; the tables
+src/server/storage.ts    the object store (folder or S3) and the keys;
+                         storage-migrate.ts moves old blobs into it
 src/server/datastar.tsx  signal parsing and SSE helpers
 src/server/compress.ts   brotli/gzip middleware; per-stream SSE compression
 src/server/assets.ts     content-hashed static URLs and Cache-Control

@@ -291,6 +291,89 @@ export const SYSTEMS = {
       },
     },
   },
+  // A local folder by default; S3 where the hospital runs one.
+  storage: {
+    title: "Úložiště záznamů a příloh",
+    description:
+      "Kam se ukládají záznamy hlášení a přiložené obrázky; databáze drží jen jejich klíče. Přepnutí úložiště existující soubory nepřesune: nejdřív zkopírujte složku do bucketu (klíče jsou v obou stejné, např. aws s3 sync data/objects s3://bucket/prefix), pak přepněte.",
+    groups: {
+      folder: {
+        title: "Místní složka",
+        fields: {
+          folder: {
+            kind: "text",
+            label: "Složka",
+            hint: "Cesta ke složce na serveru. Prázdné: složka objects vedle databáze (data/objects).",
+            default: "",
+            optional: true,
+          },
+        },
+      },
+      s3: {
+        title: "S3",
+        fields: {
+          s3: {
+            kind: "toggle",
+            label: "Ukládat do S3",
+            hint: "Místo místní složky do bucketu kompatibilního s S3 (AWS, MinIO, Ceph).",
+            default: false,
+          },
+          endpoint: {
+            kind: "url",
+            label: "Adresa S3",
+            hint: "Např. https://s3.eu-central-1.amazonaws.com nebo http://minio:9000; bucket se připojí do cesty.",
+            default: "http://127.0.0.1:9000",
+            toggle: "s3",
+          },
+          region: {
+            kind: "text",
+            label: "Region",
+            hint: "MinIO a Ceph berou us-east-1.",
+            default: "us-east-1",
+            toggle: "s3",
+          },
+          bucket: {
+            kind: "text",
+            label: "Bucket",
+            hint: "Musí už existovat.",
+            default: "reporter",
+            toggle: "s3",
+          },
+          prefix: {
+            kind: "text",
+            label: "Prefix klíčů",
+            hint: "Volitelná složka v bucketu, např. reporter. Prázdné: kořen bucketu.",
+            default: "",
+            optional: true,
+            toggle: "s3",
+          },
+          accessKeyId: {
+            kind: "text",
+            label: "Access key ID",
+            hint: "Účet s právy číst, zapisovat a mazat v bucketu.",
+            default: "",
+            optional: true,
+            toggle: "s3",
+          },
+          secretAccessKey: {
+            kind: "secret",
+            label: "Secret access key",
+            hint: "Tajný klíč toho účtu.",
+            default: "",
+          },
+          timeoutMs: {
+            kind: "duration",
+            unit: "s",
+            label: "Časový limit volání",
+            hint: "Jak dlouho čekat na jednu odpověď S3; déle se hlášení neuloží a rozšíření ho nabídne odeslat znovu.",
+            default: 30_000,
+            min: 1,
+            max: 300,
+          },
+        },
+      },
+    },
+  },
   // Off by default: IRIS runs only where someone started it (reporter/iris/).
   iris: {
     title: "Podobná hlášení (InterSystems IRIS)",

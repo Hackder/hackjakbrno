@@ -192,6 +192,13 @@ rocket("report-replay", {
      * sends (the body itself is gzipped; the browser counts decoded bytes). */
     async function load() {
       const response = await fetch(props.src, { signal });
+      // Its object is missing from the store: loading again will not help.
+      if (response.status === 404) {
+        label.textContent = "Záznam není k dispozici.";
+        progress.remove();
+        detail.textContent = "V úložišti chybí jeho soubor.";
+        return;
+      }
       if (!response.ok || response.body === null) {
         showError("Záznam se nepodařilo načíst.");
         return;

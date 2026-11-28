@@ -8,7 +8,6 @@ import {
   asc,
   desc,
   eq,
-  getTableColumns,
   gte,
   inArray,
   isNotNull,
@@ -46,6 +45,7 @@ import {
   settingsFrom,
 } from "./settings.ts";
 import { type Hit, index, reportKeys, search } from "./similarity.ts";
+import { type ObjectStore, newReportKeys, objectStore } from "./storage.ts";
 import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
 import { titleWith } from "./triage/title.ts";
@@ -79,15 +79,22 @@ function notify(): void {
   }
 }
 
+/** The object store the settings choose (src/server/storage.ts). */
+async function objects(): Promise<ObjectStore> {
+  return objectStore((await settings()).storage);
+}
+
 /**
  * Ingests a report from the extension: the one place a report enters the
  * app. Every contract field is stored in its column of the same name, with
  * who sent it, and what the list shows of the events (the recording's
  * length, its console errors and failed requests) is counted once, here.
- * Returns its id; then, not awaited, its triage runs and its ALVAO ticket
- * is created (`triageAndFile`). `createdAtMs` is when it was sent: now,
- * except for the seed (src/server/seed.ts), which spreads demo reports
- * over the past weeks.
+ * The replay and the images go to the object store first, then the rows
+ * with their keys: a failure of either fails the whole report, and a row
+ * never points at a missing object. Returns its id; then, not awaited, its
+ * triage runs and its ALVAO ticket is created (`triageAndFile`).
+ * `createdAtMs` is when it was sent: now, except for the seed
+ * (src/server/seed.ts), which spreads demo reports over the past weeks.
  */
 export async function saveReport(
   input: ReportInput,
@@ -97,45 +104,63 @@ export async function saveReport(
   const { events, attachments, ...fields } = input;
   const first = events.at(0)?.timestamp ?? 0;
   const last = events.at(-1)?.timestamp ?? 0;
-  const eventsGzip = await gzipAsync(JSON.stringify(events));
-  // The report and its images in one transaction: none is stored without the other.
-  const id = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(reports)
-      .values({
-        ...fields,
-        createdAtMs,
-        eventsGzip,
-        durationMs: Math.max(0, last - first),
-        consoleErrors: events.filter(
-          (event) => ConsoleErrorSchema.safeParse(event).success,
-        ).length,
-        failedRequests: events.filter(
-          (event) => FailedRequestSchema.safeParse(event).success,
-        ).length,
-        reporterName: identity.name,
-        reporterLogin: identity.login,
-        reporterRole: identity.role,
-        reporterDepartment: identity.department,
-        reporterWorkstation: identity.workstation,
-        nisVersion: identity.nisVersion,
-        triageStatus: "pending",
-        attachmentsPushed: attachments.length === 0,
-      })
-      .returning({ id: reports.id });
-    assert(row !== undefined, "an insert of one row returns that row");
-    if (attachments.length > 0) {
-      await tx.insert(reportAttachments).values(
-        attachments.map(({ name, type, dataBase64 }) => ({
-          reportId: row.id,
-          name,
-          type,
-          data: Buffer.from(dataBase64, "base64"),
-        })),
-      );
-    }
-    return row.id;
-  });
+  const keys = newReportKeys();
+  const images = attachments.map(({ name, type, dataBase64 }, at) => ({
+    name,
+    type,
+    objectKey: keys.attachment(at, name),
+    data: Buffer.from(dataBase64, "base64"),
+  }));
+  const files = [
+    { key: keys.replay, data: await gzipAsync(JSON.stringify(events)) },
+    ...images.map(({ objectKey, data }) => ({ key: objectKey, data })),
+  ];
+  const store = await objects();
+  let id: number;
+  try {
+    await Promise.all(files.map(({ key, data }) => store.put(key, data)));
+    // The report and its images in one transaction: none is stored without the other.
+    id = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(reports)
+        .values({
+          ...fields,
+          createdAtMs,
+          replayKey: keys.replay,
+          durationMs: Math.max(0, last - first),
+          consoleErrors: events.filter(
+            (event) => ConsoleErrorSchema.safeParse(event).success,
+          ).length,
+          failedRequests: events.filter(
+            (event) => FailedRequestSchema.safeParse(event).success,
+          ).length,
+          reporterName: identity.name,
+          reporterLogin: identity.login,
+          reporterRole: identity.role,
+          reporterDepartment: identity.department,
+          reporterWorkstation: identity.workstation,
+          nisVersion: identity.nisVersion,
+          triageStatus: "pending",
+          attachmentsPushed: attachments.length === 0,
+        })
+        .returning({ id: reports.id });
+      assert(row !== undefined, "an insert of one row returns that row");
+      if (images.length > 0) {
+        await tx.insert(reportAttachments).values(
+          images.map(({ data: _data, ...image }) => ({
+            ...image,
+            reportId: row.id,
+          })),
+        );
+      }
+      return row.id;
+    });
+  } catch (error) {
+    // Nothing points at the objects stored so far: remove them, best effort
+    // (one left behind is only unused space).
+    await Promise.allSettled(files.map(({ key }) => store.delete(key)));
+    throw error;
+  }
   notify();
   const work = Promise.all([triageAndFile(id, input), indexReportLogged(id)]);
   background.add(work);
@@ -154,9 +179,15 @@ export async function whenIdle(): Promise<void> {
   }
 }
 
-// The stored events (gzipped JSON) as the contract's events.
-async function readEvents(eventsGzip: Buffer): Promise<RrwebEvent[]> {
-  const json = jsonParse((await gunzipAsync(eventsGzip)).toString());
+// The stored events as the contract's events; none when the object is
+// missing (logged), so a lost recording never holds up the ticket or IRIS.
+async function readEvents(replayKey: string): Promise<RrwebEvent[]> {
+  const gzipped = await (await objects()).get(replayKey);
+  if (gzipped === null) {
+    console.warn(`Replay ${replayKey} is missing from the object store`);
+    return [];
+  }
+  const json = jsonParse((await gunzipAsync(gzipped)).toString());
   assert(json.ok, "stored events are the JSON we wrote");
   return z.array(RrwebEventSchema).parse(json.value);
 }
@@ -195,10 +226,9 @@ async function fileTicket(id: number): Promise<void> {
     if (row === undefined || row.ticketId !== null) {
       return;
     }
-    const { eventsGzip, ...fields } = row;
     const ticketId = await createTicket(await settings(), id, {
-      ...fields,
-      events: await readEvents(eventsGzip),
+      ...row,
+      events: await readEvents(row.replayKey),
     });
     await db
       .update(reports)
@@ -244,11 +274,24 @@ async function pushReportAttachments(id: number): Promise<void> {
     if (ticketId === null) {
       return;
     }
-    const attachments = await db
+    const rows = await db
       .select()
       .from(reportAttachments)
       .where(eq(reportAttachments.reportId, id))
       .orderBy(asc(reportAttachments.id));
+    // An image missing from the object store is left out (logged).
+    const store = await objects();
+    const attachments = [];
+    for (const { name, type, objectKey } of rows) {
+      const data = await store.get(objectKey);
+      if (data === null) {
+        console.warn(
+          `Attachment ${objectKey} is missing from the object store`,
+        );
+      } else {
+        attachments.push({ name, type, data });
+      }
+    }
     await pushAttachments(await settings(), ticketId, attachments);
     await db
       .update(reports)
@@ -411,7 +454,7 @@ async function indexReport(id: number): Promise<void> {
   await index(
     iris,
     id,
-    reportKeys({ ...row, events: await readEvents(row.eventsGzip) }),
+    reportKeys({ ...row, events: await readEvents(row.replayKey) }),
   );
   await db
     .update(reports)
@@ -579,10 +622,10 @@ export async function setFinalPriority(
   notify();
 }
 
-type ReportRow = Omit<typeof reports.$inferSelect, "eventsGzip">;
+type ReportRow = typeof reports.$inferSelect;
 
 /**
- * A stored report without its events: the row, `createdAtMs` as an instant
+ * A stored report: the row, `createdAtMs` as an instant
  * and the triage probabilities parsed from their JSON column.
  */
 export interface Report extends Omit<
@@ -607,9 +650,6 @@ function toReport({
       : null,
   };
 }
-
-// Every column but the events, which only the replay reads.
-const { eventsGzip: _events, ...reportColumns } = getTableColumns(reports);
 
 /** Which reports the list shows: a page of them, newest first. */
 export interface ReportQuery {
@@ -638,7 +678,7 @@ export async function listReports({
   );
   const [rows, total] = await Promise.all([
     db
-      .select(reportColumns)
+      .select()
       .from(reports)
       .where(where)
       .orderBy(desc(reports.id))
@@ -651,10 +691,7 @@ export async function listReports({
 
 /** One report, or null when there is none with that id. */
 export async function findReport(id: number): Promise<Report | null> {
-  const [row] = await db
-    .select(reportColumns)
-    .from(reports)
-    .where(eq(reports.id, id));
+  const [row] = await db.select().from(reports).where(eq(reports.id, id));
   return row === undefined ? null : toReport(row);
 }
 
@@ -683,7 +720,7 @@ export async function similarReports(
     return null;
   }
   const rows = await db
-    .select(reportColumns)
+    .select()
     .from(reports)
     .where(
       inArray(
@@ -699,14 +736,15 @@ export async function similarReports(
 
 /**
  * The report's rrweb events as stored: a gzipped JSON array, served as is
- * (`Content-Encoding: gzip`) to the replay player. Null: no such report.
+ * (`Content-Encoding: gzip`) to the replay player. Null: no such report,
+ * or its object is missing from the store.
  */
 export async function readReportEventsGzip(id: number): Promise<Buffer | null> {
   const [row] = await db
-    .select({ eventsGzip: reports.eventsGzip })
+    .select({ replayKey: reports.replayKey })
     .from(reports)
     .where(eq(reports.id, id));
-  return row?.eventsGzip ?? null;
+  return row === undefined ? null : (await objects()).get(row.replayKey);
 }
 
 /** A report's attachment without its data, for the report detail. */
@@ -731,13 +769,19 @@ export async function listAttachments(
     .orderBy(asc(reportAttachments.id));
 }
 
-/** One attachment of a report with its data; null when there is none. */
+/**
+ * One attachment of a report with its data; null when there is none, or
+ * its object is missing from the store.
+ */
 export async function readAttachment(
   reportId: number,
   id: number,
 ): Promise<{ type: AttachmentType; data: Buffer } | null> {
   const [row] = await db
-    .select({ type: reportAttachments.type, data: reportAttachments.data })
+    .select({
+      type: reportAttachments.type,
+      objectKey: reportAttachments.objectKey,
+    })
     .from(reportAttachments)
     .where(
       and(
@@ -745,7 +789,11 @@ export async function readAttachment(
         eq(reportAttachments.id, id),
       ),
     );
-  return row ?? null;
+  if (row === undefined) {
+    return null;
+  }
+  const data = await (await objects()).get(row.objectKey);
+  return data === null ? null : { type: row.type, data };
 }
 
 /**

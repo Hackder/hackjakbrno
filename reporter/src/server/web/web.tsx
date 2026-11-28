@@ -102,6 +102,9 @@ const CONTENT_SECURITY_POLICY = [
  */
 const FIXED_URL_CACHE = "public, max-age=86400";
 
+/** An attachment's tile when its image is not there (colors: input.css). */
+const MISSING_ATTACHMENT = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><rect width="160" height="160" fill="#eff1f4"/><text x="80" y="76" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#6f7a87">Příloha není</text><text x="80" y="96" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#6f7a87">k dispozici</text></svg>`;
+
 // ---------------------------------------------------------------------------
 // Pages and the stream
 // ---------------------------------------------------------------------------
@@ -377,14 +380,15 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
    * gzipped and sent as it is: every browser accepts gzip. The browser
    * counts decoded bytes, so for its progress bar it gets the decoded size
    * too: gzip's trailer holds it (ISIZE, the last 4 bytes, little-endian,
-   * modulo 4 GiB), so the blob is never inflated here.
+   * modulo 4 GiB), so the blob is never inflated here. 404: no such
+   * report, or its object is missing (the player says so).
    */
   app.get("/reports/:id/events", async (context) => {
     const events = await readReportEventsGzip(
       reportId(context.req.param("id")),
     );
     if (events === null) {
-      return context.text("Hlášení neexistuje.", 404);
+      return context.text("Záznam není k dispozici.", 404);
     }
     return context.body(new Uint8Array(events), 200, {
       "Content-Type": "application/json",
@@ -392,14 +396,21 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
       "X-Uncompressed-Length": String(events.readUInt32LE(events.length - 4)),
     });
   });
-  /** An image the report came with, for its thumbnail and full view. */
+  /**
+   * An image the report came with, for its thumbnail and full view. When
+   * there is none, or its object is missing, a 404 that is still an image
+   * (the browser shows it): a tile saying so instead of a broken image.
+   */
   app.get("/reports/:id/attachments/:attachmentId", async (context) => {
     const attachment = await readAttachment(
       reportId(context.req.param("id")),
       reportId(context.req.param("attachmentId")),
     );
     if (attachment === null) {
-      return context.text("Příloha neexistuje.", 404);
+      return context.body(MISSING_ATTACHMENT, 404, {
+        "Content-Type": "image/svg+xml",
+        "Cache-Control": "no-store",
+      });
     }
     return context.body(new Uint8Array(attachment.data), 200, {
       "Content-Type": attachment.type,

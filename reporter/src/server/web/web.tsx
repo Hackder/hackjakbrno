@@ -18,6 +18,7 @@ import {
   BUILT_IN_ADMIN,
   findAccount,
   findReport,
+  similarReports,
   listReports,
   listUsers,
   metricsByMinute,
@@ -145,6 +146,7 @@ async function View({
           sessionId={sessionId}
           account={shown}
           report={await findReport(view.page.id)}
+          similar={await similarReports(view.page.id)}
           alvaoWebUrl={(await settings()).alvao.webUrl}
         />
       );

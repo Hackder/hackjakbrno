@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from "hono/jsx";
 import { deviceLabel } from "../auth/devices.ts";
-import type { Account, Report } from "../state.ts";
+import type { Account, Report, SimilarReport } from "../state.ts";
 import type { Classification } from "../triage/classify.ts";
 import { PRIORITIES } from "../triage/decision.ts";
 import { exhaustiveCheck } from "../utils.ts";
@@ -14,6 +14,7 @@ import {
   ListRow,
   PageHeader,
   Panel,
+  Section,
 } from "./components/panel.tsx";
 import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { percent, Shares } from "./components/shares.tsx";
@@ -513,6 +514,77 @@ function PriorityPanel({
   );
 }
 
+/**
+ * Reports like this one by meaning (IRIS, src/server/similarity.ts): what
+ * someone may have reported already, with how alike, when, from which
+ * screen, and its ALVAO ticket.
+ */
+function SimilarPanel({
+  similar,
+  alvaoWebUrl,
+}: {
+  similar: SimilarReport[];
+  alvaoWebUrl: string;
+}) {
+  return (
+    <Section
+      title="Podobná hlášení"
+      description="Hlášení s podobným popisem a chybami, nejpodobnější nahoře."
+    >
+      {similar.length === 0 ? (
+        <Panel class="text-fg-2 px-4 py-3 text-xs sm:px-5">
+          Žádné podobné hlášení.
+        </Panel>
+      ) : (
+        <List>
+          {similar.map(({ report, score }) => (
+            <ListRow
+              key={report.id}
+              title={
+                <a
+                  href={`/reports/${report.id}`}
+                  class="hover:text-accent block truncate hover:underline"
+                >
+                  {report.message.trim() === ""
+                    ? "Bez popisu, jen záznam"
+                    : report.message}
+                </a>
+              }
+              meta={
+                <>
+                  <span class="flex min-w-0 items-center gap-1">
+                    <Icon icon="browser" aria-hidden="true" />
+                    <span class="truncate">{screenOf(report)}</span>
+                  </span>
+                  <span class="tabular-nums">{fullTime(report.createdAt)}</span>
+                </>
+              }
+              trailing={
+                <span class="flex shrink-0 items-center gap-2">
+                  <Badge variant="accent" title="Podobnost">
+                    {percent(score)}
+                  </Badge>
+                  {report.ticketId !== null && alvaoWebUrl !== "" ? (
+                    <Button
+                      label={`T${String(report.ticketId)}SD`}
+                      icon="arrow-square-out"
+                      variant="secondary"
+                      size="sm"
+                      href={`${alvaoWebUrl.replace(/\/$/, "")}/Ticket/${String(report.ticketId)}`}
+                    />
+                  ) : (
+                    <TicketBadge ticketId={report.ticketId} />
+                  )}
+                </span>
+              }
+            />
+          ))}
+        </List>
+      )}
+    </Section>
+  );
+}
+
 function Fact({ label, children }: PropsWithChildren<{ label: string }>) {
   return (
     <>
@@ -526,11 +598,14 @@ export function ReportPage({
   sessionId,
   account,
   report,
+  similar,
   alvaoWebUrl,
 }: {
   sessionId: string;
   account: Account | null;
   report: Report | null;
+  /** Null: the similar-report search is off or IRIS did not answer. */
+  similar: SimilarReport[] | null;
   /** ALVAO's web app (a setting), for the ticket's link; "": no link. */
   alvaoWebUrl: string;
 }) {
@@ -621,6 +696,11 @@ export function ReportPage({
             </Panel>
             <PriorityPanel sessionId={sessionId} report={report} />
           </div>
+          {similar !== null && (
+            <div class="mt-8">
+              <SimilarPanel similar={similar} alvaoWebUrl={alvaoWebUrl} />
+            </div>
+          )}
         </>
       )}
     </LivePage>

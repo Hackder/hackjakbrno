@@ -124,7 +124,7 @@ await test("the S3 store sends signed path-style requests", async () => {
     const { port } = z.object({ port: z.number() }).parse(server.address());
     const store = objectStore({
       ...DEFAULTS,
-      s3: true,
+      backend: "s3",
       endpoint: `http://127.0.0.1:${String(port)}`,
       bucket: "nemocnice",
       prefix: "/reporter/",

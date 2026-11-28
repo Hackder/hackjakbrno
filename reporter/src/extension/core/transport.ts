@@ -172,12 +172,16 @@ export async function loadManualHtml(id: number): Promise<string | undefined> {
   return (await ask({ kind: "manual", id }, ManualHtmlSchema))?.html;
 }
 
-/** `screen`: the NIS screen's title, whose manuals rank higher. */
+/** `screen`: the NIS screen's title, `audiences` the user's role's: their manuals rank higher. */
 export async function searchManuals(
   query: string,
   screen: string,
+  audiences: string[],
 ): Promise<SearchResult[] | undefined> {
-  return ask({ kind: "search", query, screen }, z.array(SearchResultSchema));
+  return ask(
+    { kind: "search", query, screen, audiences },
+    z.array(SearchResultSchema),
+  );
 }
 
 // Forwards the recorder's metric events to the background worker, which

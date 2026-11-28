@@ -44,16 +44,20 @@ const AFTER = 70;
 const CHUNK_HITS = 50;
 /** Added to the score of the manuals for the user's screen. */
 const SCREEN_BOOST = 0.1;
+/** Added to the score of the manuals for the user's role's audiences. */
+const AUDIENCE_BOOST = 0.05;
 
 // The manuals for typed text: the search (src/server/search/, words and,
 // with embeddings, meaning) finds the chunks; a title containing the text
 // (diacritics and case aside) comes first, then by the best chunk's score
 // plus SCREEN_BOOST for the manuals for `screen` (the user's NIS screen, if
-// known), then the list's order (the sort is stable). Hits, one per
+// known) and AUDIENCE_BOOST for those for `audiences` (the user's role's,
+// shared/config.ts), then the list's order (the sort is stable). Hits, one per
 // matching chunk, are in reading order.
 export async function searchManuals(
   query: string,
   screen = "",
+  audiences: string[] = [],
 ): Promise<SearchResult[]> {
   const needle = fold(query.trim());
   if (needle === "") {
@@ -90,7 +94,8 @@ export async function searchManuals(
         })),
       score:
         Math.max(0, ...mine.map((hit) => hit.score)) +
-        (here.has(manual.id) ? SCREEN_BOOST : 0),
+        (here.has(manual.id) ? SCREEN_BOOST : 0) +
+        (audiences.includes(manual.audience) ? AUDIENCE_BOOST : 0),
     };
   });
   return results

@@ -1,4 +1,5 @@
 import type { ClientConfig } from "../../shared/config.ts";
+import { fold } from "../../shared/manuals.ts";
 import type { ReportInput } from "../../shared/report.ts";
 
 // Origins of the NIS the extension runs on. Add the real NIS here.
@@ -84,41 +85,52 @@ function pageMatch(
   }
 }
 
+/** A fact read off the page: the match's first group, else the whole match; "" for none. */
+export function pageValue(
+  where: { selector: string; pattern: string } | undefined,
+): string {
+  const match = pageMatch(where);
+  return (match?.[1] ?? match?.[0] ?? "").trim();
+}
+
 /**
- * The logged-in NIS user and their department, read off the page where the
- * server's settings say (shared/config.ts): the element's text, cut by the
- * pattern when there is one. The user is its group `user`, else its first
- * group, else the whole match; the department its group `department`. ""
- * for what the settings, the element or a match miss, or when the selector
- * or pattern is invalid: the report then goes without them.
+ * The logged-in NIS user, their role and department, read off the page
+ * where the server's settings say (shared/config.ts): the element's text,
+ * cut by the pattern when there is one. The user is its group `user`, else
+ * its first group, else the whole match; the role its group `role`, the
+ * department its group `department`. "" for what the settings, the element
+ * or a match miss, or when the selector or pattern is invalid: the report
+ * then goes without them.
  */
 export function nisSession(
   where: ClientConfig["nisUser"],
-): Required<Pick<ReportInput, "nisUser" | "nisDepartment">> {
+): Required<Pick<ReportInput, "nisUser" | "nisRole" | "nisDepartment">> {
   const match = pageMatch(where);
   return {
     nisUser: (match?.groups?.user ?? match?.[1] ?? match?.[0] ?? "").trim(),
+    nisRole: (match?.groups?.role ?? "").trim(),
     nisDepartment: (match?.groups?.department ?? "").trim(),
   };
 }
 
+/** The manuals' audiences the logged-in user's role prefers, best first; none for an unknown role. */
+export function userAudiences(config: ClientConfig | undefined): string[] {
+  const role = fold(nisSession(config?.nisUser).nisRole);
+  return config?.roleAudiences[role] ?? [];
+}
+
 /**
- * The patient open in the NIS, each fact read like the user (the first
- * group, else the whole match); "" for each the page does not show, e.g.
- * when no patient is open.
+ * The patient open in the NIS, each fact a `pageValue`; "" for each the
+ * page does not show, e.g. when no patient is open.
  */
 export function nisPatient(
   where: ClientConfig["patient"],
 ): Required<
   Pick<ReportInput, "patientName" | "patientBirthNumber" | "patientId">
 > {
-  function read(fact: "name" | "birthNumber" | "id"): string {
-    const match = pageMatch(where?.[fact]);
-    return (match?.[1] ?? match?.[0] ?? "").trim();
-  }
   return {
-    patientName: read("name"),
-    patientBirthNumber: read("birthNumber"),
-    patientId: read("id"),
+    patientName: pageValue(where?.name),
+    patientBirthNumber: pageValue(where?.birthNumber),
+    patientId: pageValue(where?.id),
   };
 }

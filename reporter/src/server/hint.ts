@@ -65,6 +65,8 @@ const HITS = 10;
 const MIN_SCORE = 0.6;
 /** Added to a chunk's score for the manuals for the user's screen. */
 const SCREEN_BOOST = 0.1;
+/** Added to a chunk's score for the manuals for the user's role's audiences. */
+const AUDIENCE_BOOST = 0.05;
 const MAX_PASSAGES = 3;
 const MAX_STEPS = 3;
 
@@ -93,8 +95,8 @@ export async function suggestHint(
 
   // The passages: the chunks closest to the user's text and to the first
   // message on screen (a query of one word fits any chunk that has it, so
-  // none), from MIN_SCORE, best first with a boost for the manuals for the
-  // user's screen; one per section. Two searches, not one per word: IRIS
+  // none), from MIN_SCORE, best first with boosts for the manuals for the
+  // user's screen and for their role's audiences; one per section. Two searches, not one per word: IRIS
   // answers them one at a time.
   const message = request.message.trim();
   const shown = [
@@ -121,7 +123,10 @@ export async function suggestHint(
       continue;
     }
     const key = `${String(chunk.documentId)} ${chunk.anchor}`;
-    const ranked = score + (here.has(chunk.documentId) ? SCREEN_BOOST : 0);
+    const ranked =
+      score +
+      (here.has(chunk.documentId) ? SCREEN_BOOST : 0) +
+      (request.audiences.includes(chunk.audience) ? AUDIENCE_BOOST : 0);
     if ((sections.get(key)?.score ?? 0) < ranked) {
       sections.set(key, { ...chunk, score: ranked });
     }

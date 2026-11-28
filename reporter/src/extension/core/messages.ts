@@ -88,6 +88,7 @@ export const RuntimeMessageSchema = z.discriminatedUnion("kind", [
     kind: z.literal("search"),
     query: z.string(),
     screen: z.string(),
+    audiences: z.array(z.string()),
   }),
   z.object({ kind: z.literal("manual"), id: z.number() }),
   z.object({ kind: z.literal("metrics"), events: z.array(MetricEventSchema) }),

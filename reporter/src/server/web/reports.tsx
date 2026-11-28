@@ -800,6 +800,9 @@ export function ReportPage({
                 {patientLabel(report) !== "" && (
                   <Fact label="Pacient">{patientLabel(report)}</Fact>
                 )}
+                {report.nisVersion !== "" && (
+                  <Fact label="Verze NIS">{report.nisVersion}</Fact>
+                )}
                 <Fact label="Prohlížeč">
                   <span title={report.userAgent}>
                     {deviceLabel(report.userAgent)}

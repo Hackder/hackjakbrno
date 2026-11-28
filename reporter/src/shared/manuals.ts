@@ -108,6 +108,23 @@ export function manualsForScreen(manuals: Manual[], screen: string): Manual[] {
 }
 
 /**
+ * The manuals with those for the user's `audiences` first, in their order
+ * (e.g. Lékař, then Obecné), the rest after; otherwise as given (stable).
+ * The extension's Návody list; the search and the hint boost the same
+ * audiences' manuals.
+ */
+export function byAudience<T extends Pick<Manual, "audience">>(
+  manuals: T[],
+  audiences: string[],
+): T[] {
+  function rank({ audience }: T): number {
+    const at = audiences.indexOf(audience);
+    return at === -1 ? audiences.length : at;
+  }
+  return manuals.toSorted((a, b) => rank(a) - rank(b));
+}
+
+/**
  * Lowercase without diacritics, one UTF-16 unit per unit, so an index in
  * the folded text is an index in the original: "Objednání" -> "objednani".
  */

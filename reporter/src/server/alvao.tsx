@@ -214,6 +214,7 @@ function Description({
     ["Nahlásil(a)", reporterLabel(report, requesterName)],
     ["Pacient", patientLabel(report)],
     ["Obrazovka", report.pageTitle],
+    ["Verze NIS", report.nisVersion],
     ["Adresa", report.pageUrl],
     ["Prohlížeč", report.userAgent],
     ["Odhad závažnosti", report.suggestedPriority],

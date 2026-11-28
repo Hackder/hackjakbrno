@@ -443,9 +443,36 @@ export const SYSTEMS = {
           nisUserPattern: {
             kind: "text",
             label: "Výběr z textu",
-            hint: "Regulární výraz (JavaScript), který z textu prvku vybere přihlašovací kód uživatele: skupina (?<user>…), jinak první skupina v závorkách, bez skupin celá shoda; volitelná skupina (?<department>…) vybere oddělení. Prázdné: celý text. Neplatný nebo bez shody: bez uživatele.",
+            hint: "Regulární výraz (JavaScript), který z textu prvku vybere přihlašovací kód uživatele: skupina (?<user>…), jinak první skupina v závorkách, bez skupin celá shoda; volitelné skupiny (?<role>…) a (?<department>…) vyberou roli uživatele a oddělení. Prázdné: celý text. Neplatný nebo bez shody: bez uživatele.",
             default:
-              "^\\s*(?<user>[^\\s(|]+)(?:\\([^)]*\\))?(?:\\s*\\|\\s*(?<department>[^\\s|]+))?",
+              "^\\s*(?<user>[^\\s(|]+)(?:\\((?<role>[^)]*)\\))?(?:\\s*\\|\\s*(?<department>[^\\s|]+))?",
+            optional: true,
+          },
+          roleAudiences: {
+            kind: "prose",
+            label: "Návody podle role",
+            hint: "Na každém řádku role, jak ji ukazuje NIS (skupina role výše; na velikosti písmen a diakritice nezáleží), rovnítko a čárkami oddělené hodnoty sloupce Určeno pro u návodů, které má role vidět první, v tomto pořadí; ostatní návody následují. Platí pro seznam návodů v rozšíření, jejich hledání a nápovědu. Role, která tu není: bez přednosti. Když pole vymažete a uložíte, vrátí se výchozí.",
+            default: "Lékař = Lékař, Obecné\nSestra = Sestra, Obecné",
+          },
+        },
+      },
+      // Where the extension reads the NIS's version; the default fits
+      // Chameleon's header ("verze programu 25-11-26 2026112500000376").
+      nisVersion: {
+        title: "Verze NIS",
+        fields: {
+          nisVersionSelector: {
+            kind: "text",
+            label: "Prvek s verzí",
+            hint: "CSS selektor prvku stránky NIS, jehož text obsahuje verzi programu; přijde do tiketu a do detailu hlášení. Prázdné, nenalezené nebo bez shody: hlášení odejde bez verze.",
+            default: ".header__version > span",
+            optional: true,
+          },
+          nisVersionPattern: {
+            kind: "text",
+            label: "Výběr verze z textu",
+            hint: "Regulární výraz (JavaScript): první skupina v závorkách, bez skupin celá shoda; prázdné: celý text.",
+            default: "^verze programu\\s+(.+)$",
             optional: true,
           },
         },

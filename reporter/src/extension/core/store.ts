@@ -9,7 +9,13 @@ import {
   MAX_ATTACHMENTS,
   type ReportInput,
 } from "../../shared/report.ts";
-import { nisPatient, nisSession, screenTitle } from "./config.ts";
+import {
+  nisPatient,
+  nisSession,
+  pageValue,
+  screenTitle,
+  userAudiences,
+} from "./config.ts";
 import {
   ENGINES,
   type EngineName,
@@ -92,6 +98,8 @@ export interface State {
   tab: Tab;
   /** The NIS screen the window was last opened over (config's screenTitle). */
   screen: string;
+  /** The manuals' audiences the user's role prefers, best first (config's userAudiences). */
+  audiences: string[];
   report: ReportState;
   /** The dictation engine of the form's switch, from extension storage. */
   engine: EngineName;
@@ -109,6 +117,7 @@ let state: State = {
   shown: false,
   tab: "report",
   screen: "",
+  audiences: [],
   report: { status: "idle" },
   engine: "whisper",
   // The server's default, until it tells otherwise.
@@ -139,6 +148,9 @@ export function subscribe(listener: () => void): () => void {
 /** Shows the window on `tab`; the report tab starts a report if there is none. */
 export function show(tab: Tab) {
   setState({ shown: true, tab, screen: screenTitle() });
+  void loadConfig().then((config) =>
+    setState({ audiences: userAudiences(config) }),
+  );
   if (tab === "report" && state.report.status === "idle") {
     void startReport();
   } else {
@@ -216,6 +228,7 @@ async function startReport() {
           : EngineNameSchema.options.filter((name) => allowed[name]),
       attachments: config?.attachments ?? state.attachments,
       hintMode: config?.hint ?? state.hintMode,
+      audiences: userAudiences(config),
       report: {
         status: "editing",
         draft: {
@@ -223,6 +236,7 @@ async function startReport() {
           ...page,
           ...nisSession(config?.nisUser),
           ...nisPatient(config?.patient),
+          nisVersion: pageValue(config?.nisVersion),
           recording,
           opened,
         },
@@ -404,9 +418,10 @@ function scheduleHint() {
   }, HINT_PAUSE_MS);
 }
 
-// Asks for a suggestion with the recording as it is now; the previous
-// request is aborted, and only the latest one's answer is shown.
-async function askHint(request: Omit<HintRequest, "events">) {
+// Asks for a suggestion with the recording as it is now and the user's
+// role's audiences; the previous request is aborted, and only the latest
+// one's answer is shown.
+async function askHint(request: Omit<HintRequest, "events" | "audiences">) {
   stopHint();
   const controller = new AbortController();
   hintController = controller;
@@ -423,7 +438,10 @@ async function askHint(request: Omit<HintRequest, "events">) {
   if (hintController !== controller) {
     return;
   }
-  const response = await requestHint({ ...request, events }, controller.signal);
+  const response = await requestHint(
+    { ...request, events, audiences: state.audiences },
+    controller.signal,
+  );
   if (hintController === controller) {
     hintController = undefined;
     setState({

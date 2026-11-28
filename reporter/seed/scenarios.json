@@ -1,67 +1,84 @@
 {
+  "nisVersion": "25-11-26 2026112500000376",
   "personas": {
     "kovarik": {
       "nisUser": "U5092",
+      "nisRole": "Superadmin",
       "nisDepartment": "A-ONK2"
     },
     "novotny": {
       "nisUser": "U5092",
+      "nisRole": "Superadmin",
       "nisDepartment": "A-ONK2"
     },
     "mikulova": {
       "nisUser": "U5092",
+      "nisRole": "Superadmin",
       "nisDepartment": "A-ONK2"
     },
     "sedlackova": {
       "nisUser": "U5093",
+      "nisRole": "Lékař",
       "nisDepartment": "A-CHT"
     },
     "pazdera": {
       "nisUser": "U5093",
+      "nisRole": "Lékař",
       "nisDepartment": "A-CHT"
     },
     "hruby": {
       "nisUser": "U5092",
+      "nisRole": "Superadmin",
       "nisDepartment": "A-ONK2"
     },
     "varga": {
       "nisUser": "U5092",
+      "nisRole": "Superadmin",
       "nisDepartment": "A-ONK2"
     },
     "bartosova": {
       "nisUser": "U5097",
+      "nisRole": "Sestra",
       "nisDepartment": "A-ONK2"
     },
     "urbanova": {
       "nisUser": "U5097",
+      "nisRole": "Sestra",
       "nisDepartment": "A-ONK2"
     },
     "lukesova": {
       "nisUser": "U5097",
+      "nisRole": "Sestra",
       "nisDepartment": "A-ONK2"
     },
     "kralova": {
       "nisUser": "U5093",
+      "nisRole": "Lékař",
       "nisDepartment": "A-CHT"
     },
     "kubikova": {
       "nisUser": "U5097",
+      "nisRole": "Sestra",
       "nisDepartment": "A-ONK2"
     },
     "sykorova": {
       "nisUser": "U5097",
+      "nisRole": "Sestra",
       "nisDepartment": "A-ONK2"
     },
     "machacek": {
       "nisUser": "U5097",
+      "nisRole": "Sestra",
       "nisDepartment": "A-ONK2"
     },
     "kolar": {
       "nisUser": "U5093",
+      "nisRole": "Lékař",
       "nisDepartment": "A-CHT"
     },
     "zeman": {
       "nisUser": "U5097",
+      "nisRole": "Sestra",
       "nisDepartment": "A-ONK2"
     }
   },

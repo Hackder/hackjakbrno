@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { settingsFrom } from "../../server/settings.ts";
-import { nisPatient, nisSession } from "./config.ts";
+import { roleAudiencesFrom } from "../../shared/config.ts";
+import { nisPatient, nisSession, pageValue, userAudiences } from "./config.ts";
 
 await test("nisSession: Chameleon's header with the default settings, and what fails", () => {
   // The page as far as nisUser reads it: Chameleon's header status.
@@ -26,6 +27,7 @@ await test("nisSession: Chameleon's header with the default settings, and what f
   }
   assert.deepEqual(nisSession({ selector, pattern }), {
     nisUser: "U5092",
+    nisRole: "Superadmin",
     nisDepartment: "A-ONK2",
   });
   assert.equal(user({ selector, pattern: "" }), header, "the whole text");
@@ -91,4 +93,63 @@ await test("nisPatient: Chameleon with and without an open patient, default sett
   );
   assert.deepEqual(page({}), none, "nothing on the page");
   assert.deepEqual(nisPatient(undefined), none, "an older server");
+});
+
+await test("version, role and the role's manuals: Chameleon's header with the default settings", () => {
+  const { reports } = settingsFrom(new Map());
+  function page(user: string, version: string) {
+    Object.assign(globalThis, {
+      document: {
+        querySelector: (selector: string) => {
+          const text = new Map([
+            [reports.nisUserSelector, user],
+            [reports.nisVersionSelector, version],
+          ]).get(selector);
+          return text === undefined ? null : { textContent: text };
+        },
+      },
+    });
+  }
+  const config = {
+    dictation: { whisper: false, google: true },
+    attachments: true,
+    hint: "off" as const,
+    nisUser: {
+      selector: reports.nisUserSelector,
+      pattern: reports.nisUserPattern,
+    },
+    nisVersion: {
+      selector: reports.nisVersionSelector,
+      pattern: reports.nisVersionPattern,
+    },
+    roleAudiences: roleAudiencesFrom(reports.roleAudiences),
+  };
+
+  page(
+    "U5093(Lékař) | A-CHT | Exit",
+    " verze programu 25-11-26 2026112500000376 ",
+  );
+  assert.equal(pageValue(config.nisVersion), "25-11-26 2026112500000376");
+  assert.equal(nisSession(config.nisUser).nisRole, "Lékař");
+  assert.deepEqual(userAudiences(config), ["Lékař", "Obecné"]);
+
+  page("U5097(sestra) | A-ONK2 | Exit", "");
+  assert.equal(pageValue(config.nisVersion), "", "no version shown");
+  assert.deepEqual(
+    userAudiences(config),
+    ["Sestra", "Obecné"],
+    "case and diacritics aside",
+  );
+
+  page("U5092 | A-ONK2 | Exit", "Chameleon");
+  assert.equal(nisSession(config.nisUser).nisRole, "", "no role shown");
+  assert.equal(pageValue(config.nisVersion), "", "no match");
+  assert.deepEqual(userAudiences(config), [], "no role, no preference");
+  assert.deepEqual(userAudiences(undefined), [], "no config");
+  assert.deepEqual(
+    roleAudiencesFrom(
+      " Nutriční terapeut =Nutriční terapeut,, Obecné\nbez rovnítka\n",
+    ),
+    { "nutricni terapeut": ["Nutriční terapeut", "Obecné"] },
+  );
 });

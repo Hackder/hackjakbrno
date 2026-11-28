@@ -63,6 +63,7 @@ await test("suggestHint: with no manual passage, the model still answers from th
         pageUrl: "http://nis.local/dokumentace",
         pageTitle: "Kompletní dokumentace",
         message,
+        audiences: [],
       },
       new AbortController().signal,
     );

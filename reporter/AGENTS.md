@@ -174,10 +174,15 @@ ids), and the text is cut into chunks of at most 600 characters
 dropped), Markdown by heading, then by paragraph. A chunk's anchor
 (`page=N`, the heading's id, or "") is stable while the file is not
 replaced: document id + anchor is the reference to store. Search
-(`searchManuals(query, screen?)` in `manuals.ts`: the chunks from the
-search module, kind `document_chunk`; titles containing the query first,
-then by the best chunk's score, +0.1 for the screen's manuals) and
-`documentsForScreen(screen)` are the boundary. The indexer
+(`searchManuals(query, screen?, audiences?)` in `manuals.ts`: the chunks
+from the search module, kind `document_chunk`; titles containing the
+query first, then by the best chunk's score, +0.1 for the screen's
+manuals, +0.05 for the user's role's audiences) and
+`documentsForScreen(screen)` are the boundary. The role is read off the
+NIS page with the user (group `role` of Nastavení → Hlášení → Uživatel
+NIS); "Návody podle role" there maps it to audiences ("Určeno pro"), which
+the extension's list puts first (`byAudience`) and the search and the hint
+boost. The indexer
 (`indexDocumentsLogged` in `state.ts`, after every change and in the retry
 pass) reads `documentChunks(id?)` (each chunk with its manual's facts) and
 the change feed: `documentsToIndex()` / `markDocumentIndexed`

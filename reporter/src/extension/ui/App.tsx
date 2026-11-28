@@ -392,6 +392,7 @@ export function App() {
           <Docs
             active={shown && tab === "docs"}
             screen={state.screen}
+            audiences={state.audiences}
             search={search}
           />
         </div>

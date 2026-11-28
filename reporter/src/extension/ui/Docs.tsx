@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import {
   fold,
   type Manual,
+  byAudience,
   manualsForScreen,
   type SearchResult,
 } from "../../shared/manuals.ts";
@@ -17,7 +18,8 @@ import {
 import { Icon } from "./icons.tsx";
 
 // The Návody tab: search over the manuals' titles and text, the manuals
-// for the current screen, all manuals by section, and a reader (the
+// for the current screen, all manuals by section (in both, those for the
+// user's role's audiences first), and a reader (the
 // browser's PDF viewer, or a Markdown manual's HTML). It stays mounted while hidden, so it keeps the
 // search, the open manual and its scroll position.
 //
@@ -52,10 +54,12 @@ interface DocsProps {
   active: boolean;
   /** Title of the NIS screen, for "Pro tuto obrazovku". */
   screen: string;
+  /** The user's role's audiences, best first: their manuals come first. */
+  audiences: string[];
   search: RefObject<HTMLInputElement | null>;
 }
 
-export function Docs({ active, screen, search }: DocsProps) {
+export function Docs({ active, screen, audiences, search }: DocsProps) {
   const [manuals, setManuals] = useState<Manual[] | "failed">();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Results>();
@@ -104,7 +108,7 @@ export function Docs({ active, screen, search }: DocsProps) {
       setResults(undefined);
       return;
     }
-    void searchManuals(value, screen).then((list) => {
+    void searchManuals(value, screen, audiences).then((list) => {
       if (latest.current === value) {
         setResults({ query: value, list });
         setActiveItem(undefined);
@@ -118,7 +122,7 @@ export function Docs({ active, screen, search }: DocsProps) {
     setInReader(true);
   }
 
-  const list = Array.isArray(manuals) ? manuals : [];
+  const list = byAudience(Array.isArray(manuals) ? manuals : [], audiences);
   const searching = query.trim() !== "";
   const first = results?.list?.[0];
   const current =

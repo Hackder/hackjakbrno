@@ -84,6 +84,10 @@ export const ReportInputSchema = z.object({
   nisUser: z.string().max(200).optional(),
   /** The NIS department the page showed with the user, e.g. "A-ONK2"; "" or left out: unknown. */
   nisDepartment: z.string().max(200).optional(),
+  /** The user's role the page showed with the user, e.g. "Lékař"; "" or left out: unknown. */
+  nisRole: z.string().max(200).optional(),
+  /** The NIS's version as the page shows it, e.g. "25-11-26 2026112500000376"; "" or left out: unknown. */
+  nisVersion: z.string().max(200).optional(),
   // The patient open in the NIS when the report window opened (where:
   // ./config.ts); "" or left out: none open, or not found.
   /** The patient's name as the page shows it, e.g. "Hukill Jesus". */
@@ -106,6 +110,9 @@ export const HintRequestSchema = ReportInputSchema.pick({
   pageUrl: true,
   pageTitle: true,
   message: true,
+}).extend({
+  /** The manuals' audiences the user's role prefers (./config.ts); their passages rank higher. */
+  audiences: z.array(z.string().max(200)).max(20).default([]),
 });
 export type HintRequest = z.infer<typeof HintRequestSchema>;
 
@@ -128,21 +135,23 @@ export function patientLabel({
 }
 
 /**
- * Who reported it, "uživatel NIS U5093, oddělení A-CHT": the NIS user the
- * page showed. `name` is the person's name where known (ALVAO's requester):
+ * Who reported it, "uživatel NIS U5093, role Lékař, oddělení A-CHT": the
+ * NIS user the page showed. `name` is the person's name where known (ALVAO's requester):
  * "Petr Křápek (uživatel NIS U5093), …".
  */
 export function reporterLabel(
   {
     nisUser = "",
     nisDepartment = "",
-  }: Pick<ReportInput, "nisUser" | "nisDepartment">,
+    nisRole = "",
+  }: Pick<ReportInput, "nisUser" | "nisDepartment" | "nisRole">,
   name = "",
 ): string {
   const user =
     nisUser === "" ? "neznámý uživatel NIS" : `uživatel NIS ${nisUser}`;
   return [
     name === "" ? user : `${name} (${user})`,
+    nisRole === "" ? "" : `role ${nisRole}`,
     nisDepartment === "" ? "" : `oddělení ${nisDepartment}`,
   ]
     .filter((part) => part !== "")

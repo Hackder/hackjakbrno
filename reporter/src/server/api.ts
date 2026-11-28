@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
-import type { ClientConfig } from "../shared/config.ts";
+import { type ClientConfig, roleAudiencesFrom } from "../shared/config.ts";
 import { MetricBatchSchema } from "../shared/metrics.ts";
 import { HintRequestSchema, ReportInputSchema } from "../shared/report.ts";
 import type { ManualHtmlSchema } from "../shared/manuals.ts";
@@ -151,6 +151,11 @@ export const api = new Hono()
         selector: reports.nisUserSelector,
         pattern: reports.nisUserPattern,
       },
+      roleAudiences: roleAudiencesFrom(reports.roleAudiences),
+      nisVersion: {
+        selector: reports.nisVersionSelector,
+        pattern: reports.nisVersionPattern,
+      },
       patient: {
         name: {
           selector: reports.patientNameSelector,
@@ -203,16 +208,24 @@ export const api = new Hono()
     "/api/manuals/search",
     sValidator(
       "query",
-      // `screen`: the user's NIS screen, whose manuals rank higher.
+      // `screen`: the user's NIS screen, `audiences` (comma-separated)
+      // those of the user's role (ClientConfig), whose manuals rank higher.
       z.object({
         q: z.string().max(200),
         screen: z.string().max(200).optional(),
+        audiences: z.string().max(1000).optional(),
       }),
       rejectInvalid("Neplatné hledání"),
     ),
     async (context) => {
-      const { q, screen } = context.req.valid("query");
-      return context.json(await searchManuals(q, screen));
+      const { q, screen, audiences = "" } = context.req.valid("query");
+      return context.json(
+        await searchManuals(
+          q,
+          screen,
+          audiences.split(",").filter((audience) => audience !== ""),
+        ),
+      );
     },
   )
   .get(

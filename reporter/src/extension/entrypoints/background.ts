@@ -174,7 +174,11 @@ export default defineBackground(() => {
       case "search":
         void client.api.manuals.search
           .$get({
-            query: { q: message.data.query, screen: message.data.screen },
+            query: {
+              q: message.data.query,
+              screen: message.data.screen,
+              audiences: message.data.audiences.join(","),
+            },
           })
           .then((response) => response.json())
           .then(sendResponse, () => sendResponse(null));

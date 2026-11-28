@@ -50,6 +50,14 @@ export const reports = sqliteTable(
     nisDepartment: text("nis_department")
       .notNull()
       .default(sql`''`),
+    /** The user's role shown with that user (ReportInput); "": unknown. */
+    nisRole: text("nis_role")
+      .notNull()
+      .default(sql`''`),
+    /** The NIS's version the page showed (ReportInput); "": unknown. */
+    nisVersion: text("nis_page_version")
+      .notNull()
+      .default(sql`''`),
     // The patient open in the NIS (ReportInput); "": none, unknown, or from before.
     patientName: text("patient_name")
       .notNull()
@@ -79,14 +87,15 @@ export const reports = sqliteTable(
     consoleErrors: integer("console_errors").notNull().default(zero),
     failedRequests: integer("failed_requests").notNull().default(zero),
 
-    // Unused: a fixed test identity once stood here. The reporter is the NIS
-    // user (nisUser, nisDepartment).
+    // Unused: a fixed test identity and version once stood here. The
+    // reporter is the NIS user (nisUser, nisRole, nisDepartment), the
+    // version nisVersion.
     reporterName: text("reporter_name"),
     reporterLogin: text("reporter_login"),
     reporterRole: text("reporter_role"),
     reporterDepartment: text("reporter_department"),
     reporterWorkstation: text("reporter_workstation"),
-    nisVersion: text("nis_version"),
+    fixedNisVersion: text("nis_version"),
 
     // The model's suggestion (src/server/triage/). Null status: a report from
     // before triage; the rest is set once the status is "done".

@@ -35,11 +35,14 @@ const BASELINE = new URL("../../seed/baseline/", import.meta.url);
 const TIME_ZONE = "Europe/Prague";
 
 const ScenariosSchema = z.object({
+  /** The NIS's version the reports carry (the baseline's predate it). */
+  nisVersion: z.string(),
   personas: z.record(
     z.string(),
     z.object({
       /** The persona's account in the NIS: the reporter, the ALVAO requester. */
       nisUser: z.string(),
+      nisRole: z.string(),
       nisDepartment: z.string(),
     }),
   ),
@@ -150,7 +153,7 @@ async function seed(): Promise<void> {
       `The database has ${String(existing.total)} reports; seed an empty one.`,
     );
   }
-  const { personas, scenarios } = readJson(
+  const { nisVersion, personas, scenarios } = readJson(
     await readFile(SCENARIOS),
     ScenariosSchema,
     "scenarios.json",
@@ -182,7 +185,11 @@ async function seed(): Promise<void> {
         timeZone: TIME_ZONE,
         plainTime: Temporal.PlainTime.from(scenario.time),
       }).epochMilliseconds;
-    return { baseline, report: { ...baseline.report, ...persona }, sentAtMs };
+    return {
+      baseline,
+      report: { ...baseline.report, nisVersion, ...persona },
+      sentAtMs,
+    };
   });
 
   // Oldest first, so ids grow with time as in real use; the replay moves

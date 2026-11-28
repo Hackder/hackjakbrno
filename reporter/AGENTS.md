@@ -180,7 +180,9 @@ the change feed: `documentsToIndex()` / `markDocumentIndexed`
 (the `indexed` flag, reset by every change; the built-in backend's, since
 IRIS holds no chunks yet) and `documentDeletionsToIndex()`
 / `clearDocumentDeletions` (tombstones). A new database gets the CSV list
-and the bundled PDF once, at server start, when the table is empty.
+once, at server start, when the table is empty; the bundled PDF and the demo
+manuals (`manuals/demo/index.json`: file, section, audience, screens, by CSV
+number) fill their CSV entries, not new ones.
 
 ## Stack
 

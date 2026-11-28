@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
 import { micromark } from "micromark";
 import { gfm, gfmHtml } from "micromark-extension-gfm";
 import { extractText, getDocumentProxy } from "unpdf";
@@ -8,7 +9,7 @@ import {
   type DocumentFormat,
   fold,
 } from "../shared/manuals.ts";
-import { type Result, err, ok } from "../shared/std.ts";
+import { type Result, err, jsonParse, ok } from "../shared/std.ts";
 
 // A manual's file as uploaded: its format, by extension and content; its
 // text in chunks for search and indexing; a Markdown file rendered to HTML
@@ -266,6 +267,7 @@ export interface StartingManual {
   title: string;
   section: string;
   audience: string;
+  screens: string;
   file: { name: string; bytes: Uint8Array } | null;
 }
 
@@ -278,15 +280,43 @@ const RowSchema = z.tuple([
   z.string(),
 ]);
 
+const DemoSchema = z.array(
+  z.object({
+    file: z.string(),
+    section: z.string(),
+    audience: z.string(),
+    screens: z.array(z.string()),
+    csvId: z.number().int(),
+  }),
+);
+
 /**
  * The list of materials/navody_SONIS.csv (BOM, CRLF, `;`-separated, a
- * header row) with the PDF we had of manual 53 (manuals/).
+ * header row) with the PDF we had of manual 53 (manuals/) and the demo
+ * manuals (manuals/demo/index.json), each filling its CSV entry.
  */
 export async function startingManuals(): Promise<StartingManual[]> {
   const csv = await readFile(new URL("materials/navody_SONIS.csv", ROOT), {
     encoding: "utf8",
   });
-  const pdfs = new Map([[53, "sonis-radioterapie-lekar.pdf"]]);
+  const index = jsonParse(
+    await readFile(new URL("manuals/demo/index.json", ROOT), {
+      encoding: "utf8",
+    }),
+  );
+  const demos = DemoSchema.parse(index.ok ? index.value : undefined);
+  // CSV number -> its file (in manuals/) and the facts it brings.
+  const filled = new Map<
+    number,
+    { file: string } & Partial<Omit<StartingManual, "file">>
+  >([[53, { file: "sonis-radioterapie-lekar.pdf" }]]);
+  for (const { csvId, file, screens, ...meta } of demos) {
+    filled.set(csvId, {
+      file: `demo/${file}`,
+      screens: screens.join(", "),
+      ...meta,
+    });
+  }
   return Promise.all(
     csv
       .replace(/^﻿/, "")
@@ -297,18 +327,20 @@ export async function startingManuals(): Promise<StartingManual[]> {
         const [number, title, section, audience] = RowSchema.parse(
           line.split(";"),
         );
-        const name = pdfs.get(number);
+        const { file, ...meta } = filled.get(number) ?? {};
         return {
           title,
           section,
           audience,
+          screens: "",
+          ...meta,
           file:
-            name === undefined
+            file === undefined
               ? null
               : {
-                  name,
+                  name: basename(file),
                   bytes: new Uint8Array(
-                    await readFile(new URL(`manuals/${name}`, ROOT)),
+                    await readFile(new URL(`manuals/${file}`, ROOT)),
                   ),
                 },
         };

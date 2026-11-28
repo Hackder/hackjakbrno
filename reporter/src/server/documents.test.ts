@@ -92,12 +92,19 @@ await test("readDocument: type, title, chunks by heading", async () => {
   );
 });
 
-await test("the starting manuals: the CSV list with the PDF we had", async () => {
+await test("the starting manuals: the CSV list with the files we had", async () => {
   const manuals = await startingManuals();
   assert.equal(manuals.length, 85);
   const withFile = manuals.filter((manual) => manual.file !== null);
-  assert.equal(withFile.length, 1);
-  const [rt] = withFile;
+  assert.equal(withFile.length, 10);
+  const approval = manuals.find(
+    (manual) => manual.title === "Chemoterapie – schválení",
+  );
+  assert.equal(approval?.file?.name, "chemoterapie-schvaleni.md");
+  assert.equal(approval.screens, "Chemoterapie, Oprava instrukce Chemo plán");
+  const rt = withFile.find(
+    (manual) => manual.file?.name.endsWith(".pdf") === true,
+  );
   assert.ok(rt?.file);
   const pdf = await readDocument(rt.file.name, rt.file.bytes);
   assert.ok(pdf.ok);

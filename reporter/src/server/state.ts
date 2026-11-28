@@ -222,18 +222,18 @@ async function readEvents(replayKey: string): Promise<RrwebEvent[]> {
 
 // Starts the triage and the title and files the ticket once both are
 // stored or the grace time (settings: model) has passed, whichever comes
-// first. Never throws.
+// first. Resolves when both are done too, so `whenIdle` waits for them.
+// Never throws.
 async function triageAndFile(id: number, input: ReportInput): Promise<void> {
+  const judged = Promise.all([triage(id, input), generateTitle(id, input)]);
   try {
     const { graceMs } = (await settings()).model;
-    await Promise.race([
-      Promise.all([triage(id, input), generateTitle(id, input)]),
-      sleep(graceMs),
-    ]);
+    await Promise.race([judged, sleep(graceMs)]);
   } catch (error) {
     console.error(`Report ${String(id)}: reading the settings failed`, error);
   }
   await fileTicketLogged(id);
+  await judged;
 }
 
 // Reports whose ticket is being created; a report is never sent twice at once.

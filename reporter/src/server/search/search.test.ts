@@ -106,7 +106,7 @@ await test("reportKeys: words and errors apart, the screen", () => {
 await test("reportKeys: a 4xx is the same error only with the same refusal", () => {
   // Real recordings: the same 422 on verify, "plan not approved" (S10) and
   // the 14:30 ordering cutoff (S44, S45: other users and times).
-  function signature(scenario: string): string {
+  function keys(scenario: string): ReportKeys {
     const file = new URL(
       `../../../seed/baseline/${scenario}.json.gz`,
       import.meta.url,
@@ -116,7 +116,10 @@ await test("reportKeys: a 4xx is the same error only with the same refusal", () 
     const { report } = z
       .object({ report: ReportInputSchema })
       .parse(json.value);
-    return reportKeys(report).signature;
+    return reportKeys(report);
+  }
+  function signature(scenario: string): string {
+    return keys(scenario).signature;
   }
   assert.equal(
     signature("S10"),
@@ -124,6 +127,8 @@ await test("reportKeys: a 4xx is the same error only with the same refusal", () 
   );
   assert.notEqual(signature("S10"), signature("S44"));
   assert.equal(signature("S44"), signature("S45"));
+  // The error texts differ too: no 100 % "podobná chyba" between refusals.
+  assert.notEqual(keys("S10").errors, keys("S44").errors);
 });
 
 // Answers as IRIS 2026.3 answered the same calls (status, body).

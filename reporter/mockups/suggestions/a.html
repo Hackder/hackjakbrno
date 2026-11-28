@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A – Řešení pod formulářem</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,400;0,500;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .window {
+        left: 8px;
+        top: 60px;
+        width: 460px;
+        height: 731px;
+      }
+      /* The hint sits under the form, separated by a rule, not boxed: it
+         reads as part of the same page, below what the user writes. */
+      .hint {
+        display: grid;
+        gap: 12px;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+      }
+      .hint__head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--header);
+      }
+      .hint__head small {
+        margin-left: auto;
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--muted);
+      }
+      .hint .helped {
+        padding-top: 4px;
+      }
+      .window textarea {
+        min-height: 88px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="note">
+      <h1>
+        A · Řešení pod formulářem <a href="index.html">všechny varianty</a>
+      </h1>
+      <p>
+        Nápověda se hledá už během psaní (2 s po poslední úpravě textu) a objeví
+        se pod formulářem ve stejné záložce, takže uživatel může problém vyřešit
+        dřív, než hlášení vůbec odešle. Nic se neotvírá navíc a reference vedou
+        do čtečky v téže záložce (Zpět k hlášení, rozepsaný text zůstává).
+        Nevýhody: plánovaný backend počítá nápovědu až po odeslání, takže tahle
+        varianta je jen průzkum a potřebovala by druhé volání během psaní; okno
+        roste do výšky a odpověď může být pod okrajem; a když uživatel odešle
+        dřív, než nápověda dorazí, nikdy ji neuvidí.
+      </p>
+    </div>
+    <nav class="states" aria-label="Stavy"></nav>
+
+    <div class="stage">
+      <section class="window" aria-label="Podpora Chameleon">
+        <div class="titlebar">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab" role="tab" aria-selected="true">
+              <i data-icon="report" data-size="14"></i> Nahlásit problém
+            </button>
+            <button type="button" class="tab" role="tab" aria-selected="false">
+              <i data-icon="docs" data-size="14"></i> Návody
+            </button>
+          </div>
+          <button
+            type="button"
+            class="titlebar__button"
+            aria-label="Minimalizovat"
+          >
+            <i data-icon="minimize"></i>
+          </button>
+          <button type="button" class="titlebar__button" aria-label="Zvětšit">
+            <i data-icon="maximize"></i>
+          </button>
+          <button
+            type="button"
+            class="titlebar__button titlebar__close"
+            aria-label="Zavřít"
+          >
+            <i data-icon="close"></i>
+          </button>
+        </div>
+
+        <div class="pane" data-when="s1 s2 s3 s5">
+          <div class="body">
+            <label class="field">
+              <span class="field__label"
+                >Co se stalo? <span>Stačí jedna věta.</span></span
+              >
+              <textarea data-when="s1">
+Nejde mi schválit podání Abraxane, vyskočí chyba verifikace</textarea>
+              <textarea data-when="s2 s3 s5">
+Nejde mi schválit podání Abraxane, vyskočí chyba verifikace, že se dalo objednat jen do 14:30. Pacient je tu dnes.</textarea>
+            </label>
+            <div class="dictation">
+              <button type="button" class="btn btn--ghost btn--small">
+                <i data-icon="mic"></i> Diktovat
+              </button>
+            </div>
+            <section class="attach">
+              <h3>Automaticky se přiloží</h3>
+              <ul>
+                <li>
+                  <i data-icon="check"></i> Záznam obrazovky
+                  <span class="meta">1 min 12 s, nahrává se dál</span>
+                </li>
+                <li>
+                  <i data-icon="check"></i> Chyby systému
+                  <span class="meta">žádné nezachyceny</span>
+                </li>
+                <li>
+                  <i data-icon="check"></i> Stránka
+                  <span class="meta">Oprava instrukce Chemo plán</span>
+                </li>
+              </ul>
+            </section>
+
+            <section class="hint" data-when="s2" aria-live="polite">
+              <div data-render="seek"></div>
+            </section>
+            <section class="hint" data-when="s3" aria-live="polite">
+              <p class="hint__head">
+                <i data-icon="bulb"></i> Možné řešení
+                <small>z návodů, ověřte si ho</small>
+              </p>
+              <div data-render="answer"></div>
+              <div
+                data-render="helped"
+                data-question="Pomohlo to? Hlášení odešlete tak jako tak."
+              ></div>
+            </section>
+            <section class="hint" data-when="s5">
+              <p class="quiet">
+                <i data-icon="docs"></i> V návodech se k tomu nic nenašlo.
+                Odešlete hlášení, IT se na to podívá.
+              </p>
+            </section>
+          </div>
+          <div class="actions">
+            <button
+              type="button"
+              class="btn btn--ghost actions__start"
+              aria-label="Přiložit obrázek"
+            >
+              <i data-icon="image"></i>
+            </button>
+            <button type="button" class="btn">Zrušit</button>
+            <button type="button" class="btn btn--green">
+              <i data-icon="send"></i> Odeslat <kbd>Ctrl↵</kbd>
+            </button>
+          </div>
+        </div>
+
+        <div class="pane" data-when="doc*">
+          <div
+            class="pane"
+            data-render="reader"
+            data-back="s3"
+            data-back-label="Zpět k hlášení"
+            data-tabs
+          ></div>
+        </div>
+        <span class="grip"></span>
+      </section>
+
+      <nav class="dock" aria-label="Podpora">
+        <button type="button" class="dock-help">
+          <i data-icon="docs" data-size="18"></i><span>Návody k obrazovce</span
+          ><kbd>F1</kbd>
+        </button>
+        <button type="button" class="dock-button" aria-expanded="true">
+          <span class="dock-button__icon"
+            ><i data-icon="report" data-size="30"></i
+            ><span class="dock-button__dot"></span
+          ></span>
+          <span
+            ><b>Nahlásit problém</b
+            ><small>IT dostane záznam posl. 60 s</small></span
+          >
+        </button>
+      </nav>
+    </div>
+
+    <script src="shared.js"></script>
+    <script>
+      initMockup([
+        ["s1", "1 Psaní"],
+        ["s2", "2 Hledá se (během psaní)"],
+        ["s3", "3 Řešení"],
+        ["doc1", "4a Návod (Markdown)"],
+        ["doc2", "4b Návod (PDF)"],
+        ["s5", "5 Nic nenalezeno"],
+      ]);
+    </script>
+  </body>
+</html>

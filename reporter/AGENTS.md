@@ -60,10 +60,28 @@ the replay). Follow the root
 
 ## Database
 
-`src/server/schema.ts` is pushed to `data/reporter.db` (`drizzle-kit push
---force`) on every `dev`/`start`; there are no migrations and no backwards
-compatibility: wiping the database is fine. `tsx watch` does not re-push,
-so restart `dev` after editing `schema.ts`.
+`src/server/schema.ts` is pushed to `data/reporter.db` (`pnpm db:push`) on
+every `dev`/`start`; there are no migrations and no backwards
+compatibility. `tsx watch` does not re-push, so restart `dev` after
+editing `schema.ts`.
+
+The push must never lose teammates' data, so:
+
+- `db:push` (src/server/db-push.ts) runs `drizzle-kit push` without
+  `--force` and without a terminal: safe changes apply, and anything that
+  would drop or empty a table, drop a column or needs an answer (a rename)
+  makes it fail with nothing changed. `--force` is gone because drizzle-kit
+  0.31 empties a table (`DELETE FROM`) to add a NOT NULL column it thinks
+  has no default, and `--force` did that silently on server start (it hit
+  `reports.search_indexed`).
+- Schema changes are add-only: new tables, and new columns that are
+  nullable or NOT NULL with a default. To rename or drop, write it in
+  `storage-migrate.ts` (runs before the push) or agree on a wipe.
+- Never a falsy literal default (`.default(0)`, `.default(false)`,
+  `.default("")`): drizzle-kit's `!column.default` takes it for no default.
+  Use `zero` from schema.ts for numbers and booleans, `` sql`''` `` for text.
+- If the push fails on your own database and the data does not matter:
+  `rm -r data/reporter.db data/objects && pnpm db:push && pnpm seed`.
 
 ## Demo data
 

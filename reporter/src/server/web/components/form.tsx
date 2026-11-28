@@ -1,7 +1,8 @@
 import type { PropsWithChildren } from "hono/jsx";
 import type { JSX } from "hono/jsx/jsx-runtime";
-import { cn } from "../../utils.ts";
+import { cn, exhaustiveCheck } from "../../utils.ts";
 import type { Busy } from "../post.ts";
+import type { FormState } from "../session.ts";
 import { BusyIcon, BusyLabel } from "./busy.tsx";
 import { Icon, type IconKind } from "./icon.tsx";
 import { SEGMENT, Segmented } from "./segmented.tsx";
@@ -377,13 +378,51 @@ export function ChoiceField({
   );
 }
 
+/** "Uloženo" or "Neuloženo", in a form's footer. */
+export function FormOutcome({ state }: { state: FormState | undefined }) {
+  switch (state?.kind) {
+    case undefined:
+      return null;
+    case "saved":
+      return (
+        <output class="text-ok flex items-center gap-1 text-xs">
+          <Icon icon="check-circle" class="text-sm" aria-hidden="true" />
+          Uloženo
+        </output>
+      );
+    case "invalid":
+      return (
+        <p class="text-danger flex items-center gap-1 text-xs" role="alert">
+          <Icon icon="warning-circle" class="text-sm" aria-hidden="true" />
+          Neuloženo: opravte označená pole.
+        </p>
+      );
+    default:
+      return exhaustiveCheck(state);
+  }
+}
+
+const PICKER = {
+  zone: "border-line-strong hover:border-fg-3 data-over:border-accent data-over:bg-accent-soft flex flex-col items-center gap-1 rounded-lg border border-dashed px-6 py-7 text-center transition-colors duration-150",
+  button: cn(
+    BUTTON_SIZE.md,
+    BUTTON.secondary,
+    "inline-flex items-center gap-1.5 rounded-md font-medium whitespace-nowrap",
+  ),
+  icon: cn(
+    BUTTON.ghost,
+    "inline-flex size-7 items-center justify-center rounded-md text-sm transition-colors duration-150",
+  ),
+};
+
 /**
  * Files for its form (a multipart one, posted with `busy(...).submit`): a
  * transparent file input over the whole control, so a click opens the
  * file dialog and files dropped on it fill it; a choice submits the form
- * at once. `zone` is a dashed drop area with a hint, else it looks like a
- * secondary button. A new `id` makes it a new, empty input (after a
- * successful upload), so the same file can be chosen again.
+ * at once. `look`: a dashed drop area with a hint, a secondary button, or
+ * a small icon button (its label the tooltip). A new `id` makes it a new,
+ * empty input (after a successful upload), so the same file can be chosen
+ * again.
  */
 export function FilePicker({
   id,
@@ -392,7 +431,7 @@ export function FilePicker({
   hint,
   accept,
   multiple = false,
-  zone = false,
+  look = "button",
   busy,
 }: {
   id: string;
@@ -401,24 +440,20 @@ export function FilePicker({
   hint?: string;
   accept: string;
   multiple?: boolean;
-  zone?: boolean;
+  look?: keyof typeof PICKER;
   busy: Busy;
 }) {
+  const zone = look === "zone";
   return (
     <label
       data-attr:aria-busy={busy.aria}
       data-on:dragenter="el.toggleAttribute('data-over', true)"
       data-on:dragleave="el.toggleAttribute('data-over', false)"
       data-on:drop="el.toggleAttribute('data-over', false)"
+      title={look === "icon" ? label : undefined}
       class={cn(
         "has-[:focus-visible]:outline-accent relative cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2",
-        zone
-          ? "border-line-strong hover:border-fg-3 data-over:border-accent data-over:bg-accent-soft flex flex-col items-center gap-1 rounded-lg border border-dashed px-6 py-7 text-center transition-colors duration-150"
-          : cn(
-              BUTTON_SIZE.md,
-              BUTTON.secondary,
-              "inline-flex items-center gap-1.5 rounded-md font-medium whitespace-nowrap",
-            ),
+        PICKER[look],
       )}
     >
       <input
@@ -434,7 +469,11 @@ export function FilePicker({
         icon="upload-simple"
         class={zone ? "text-fg-3 mb-1 text-2xl" : "text-[1.15em]"}
       />
-      <span class={zone ? "text-sm font-medium" : ""}>{label}</span>
+      <span
+        class={cn(zone && "text-sm font-medium", look === "icon" && "sr-only")}
+      >
+        {label}
+      </span>
       {hint !== undefined && <span class="text-fg-3 text-2xs">{hint}</span>}
     </label>
   );

@@ -19,6 +19,7 @@ import { Avatar, Badge } from "./components/badge.tsx";
 import {
   Button,
   ChoiceField,
+  FormOutcome,
   Select,
   SwitchField,
   TextArea,
@@ -459,30 +460,6 @@ function SettingField({
     }
     default:
       return exhaustiveCheck(field);
-  }
-}
-
-/** "Uloženo" or "Neuloženo", in a form's footer. */
-function FormOutcome({ state }: { state: FormState | undefined }) {
-  switch (state?.kind) {
-    case undefined:
-      return null;
-    case "saved":
-      return (
-        <output class="text-ok flex items-center gap-1 text-xs">
-          <Icon icon="check-circle" class="text-sm" aria-hidden="true" />
-          Uloženo
-        </output>
-      );
-    case "invalid":
-      return (
-        <p class="text-danger flex items-center gap-1 text-xs" role="alert">
-          <Icon icon="warning-circle" class="text-sm" aria-hidden="true" />
-          Neuloženo: opravte označená pole.
-        </p>
-      );
-    default:
-      return exhaustiveCheck(state);
   }
 }
 

@@ -212,20 +212,21 @@ async function startReport() {
   const opening: ReportState = { status: "opening" };
   setState({ report: opening, suggestion: { status: "off" } });
   holdRecording(true);
-  // Everything attached automatically, captured with the recording; the NIS
-  // user and the open patient once the server's config says where the page
-  // shows them.
-  const page = {
-    pageUrl: location.href,
-    pageTitle: screenTitle(),
-    userAgent: navigator.userAgent,
-  };
   const opened = performance.now();
   const [recording, config] = await Promise.all([
     collectRecording(),
     loadConfig(),
   ]);
+  pageConfig = config;
   if (state.report === opening) {
+    // Everything attached automatically, captured with the recording; the
+    // NIS user and the open patient where the server's config says the page
+    // shows them.
+    const page = {
+      pageUrl: location.href,
+      userAgent: navigator.userAgent,
+      ...pageFacts(config),
+    };
     const allowed = config?.dictation;
     setState({
       engines:
@@ -240,18 +241,67 @@ async function startReport() {
         draft: {
           ...EMPTY_FIELDS,
           ...page,
-          ...nisSession(config?.nisUser),
-          ...nisPatient(config?.patient),
-          nisVersion: pageValue(config?.nisVersion),
           recording,
           opened,
         },
       },
     });
     if (state.hintMode === "open") {
-      void askHint({ ...page, message: "" });
+      const { pageUrl, pageTitle } = page;
+      void askHint({ pageUrl, pageTitle, message: "" });
     }
   }
+}
+
+type PageFacts = Required<
+  Pick<
+    ReportInput,
+    | "pageTitle"
+    | "nisUser"
+    | "nisRole"
+    | "nisDepartment"
+    | "nisVersion"
+    | "patientName"
+    | "patientBirthNumber"
+    | "patientId"
+  >
+>;
+
+/** The server's settings as last loaded: where the page shows its facts. */
+let pageConfig: ClientConfig | undefined;
+/** The last read that found the NIS session (its user or version). */
+let lastFacts: PageFacts | undefined;
+
+// What the report reads off the page. A page without the NIS session (no
+// user, no version) is not working, e.g. Chameleon crashed to a blank page
+// before the report opened: the last read that had it stands in. With the
+// session the page is read as it is, so no patient open is no patient.
+function pageFacts(config: ClientConfig | undefined): PageFacts {
+  const facts = {
+    pageTitle: screenTitle(),
+    ...nisSession(config?.nisUser),
+    ...nisPatient(config?.patient),
+    nisVersion: pageValue(config?.nisVersion),
+  };
+  if (facts.nisUser === "" && facts.nisVersion === "") {
+    return lastFacts ?? facts;
+  }
+  lastFacts = facts;
+  return facts;
+}
+
+const PAGE_READ_MS = 2000;
+
+/**
+ * Keeps the page's facts remembered while the NIS works, for a report
+ * opened after it broke. A read every 2 s is a few querySelector calls; a
+ * MutationObserver would run on every change of a busy page.
+ */
+export function rememberPage() {
+  void loadConfig().then((config) => {
+    pageConfig = config;
+  });
+  setInterval(() => pageFacts(pageConfig), PAGE_READ_MS);
 }
 
 // While the form is shown, what it says about the recording follows the

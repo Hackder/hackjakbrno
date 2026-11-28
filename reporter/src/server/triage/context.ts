@@ -2,13 +2,11 @@ import { z } from "zod/v4";
 import { jsonParse } from "../../shared/std.ts";
 import type { ReportInput, RrwebEvent } from "../../shared/report.ts";
 
-// The technical context the model sees next to the report text (D3): which
-// screen, and what the recording shows went wrong: console errors and
-// failed or slow requests. ONIS's prompt reads them under
-// `# TECHNICKÝ KONTEXT` (./prompt.ts). Counts and lengths are capped so the
-// prompt stays short; the most recent entries are kept, being the closest
-// to the problem. Recent user actions are left out: naming them would mean
-// resolving rrweb node ids against the snapshots, not worth it yet.
+// What the recording shows went wrong, next to the screen: console errors
+// and failed or slow requests. The digest (./digest.ts) takes its console
+// errors from here, the search its keys (../search/keys.ts). Counts and
+// lengths are capped; the most recent entries are kept, being the closest
+// to the problem.
 
 /** A request this slow counts as time pressure even when it succeeded. */
 export const SLOW_REQUEST_MS = 3000;

@@ -2,8 +2,9 @@ import { userMessage } from "./prompt.ts";
 
 // The few-shot examples: two per level, ONIS's four from its prompt plus
 // four more (among them a patient mix-up and a silently lost entry, with
-// nothing in the recording: the model rated such reports Střední), and two
-// gibberish reports (no errors: 4; with errors: the recording decides, 3),
+// nothing in the recording: the model rated such reports Střední), a
+// refusal that is the user's own mistake (4) and a gibberish report with
+// errors (3; without errors the prompt's step 2 says 4),
 // sent as chat turns (the report as the user, the digit as the assistant)
 // in the form of a real report, its recording as a digest (./digest.ts), so
 // the admin-editable system prompt holds only the rules. Each ensemble
@@ -104,8 +105,16 @@ Konzole: Uncaught TypeError: Cannot read properties of undefined (reading 'user'
     digit: "1",
   },
   {
-    text: "sdfsdf",
-    recording: quiet("Objednávání"),
+    text: "Nejde mi odeslat žádanku na ORDG, vyskočí nějaké varování. Co s tím?",
+    recording: `OBRAZOVKA: Žádanka ORDG
+KROKY (čas před otevřením hlášení):
+-3 s  klik „Odeslat“ [Žádanka] → POST /api/zadanky HTTP 422 → dialog „Varování“
+STAV PŘI HLÁŠENÍ:
+Dialog „Varování“: Žádanku nelze odeslat: vyplňte klinickou indikaci. [OK]
+Aktivní okno: „Žádanka ORDG“
+CHYBY:
+Požadavky: POST /api/zadanky HTTP 422 (1×)
+Konzole: žádné`,
     digit: "4",
   },
   {

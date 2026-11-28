@@ -53,9 +53,11 @@ export function metricsMessage(events: MetricEvent[]): MetricsMessage {
 // Content script -> background worker, over browser.runtime.sendMessage.
 // One variant per kind; the background answers each with its own result
 // (the manuals' kinds with the server's JSON, or null when it failed;
-// "metrics" with nothing: it is fire-and-forget).
+// "config" with the server's, else the last one it gave; "metrics" with
+// nothing: it is fire-and-forget).
 export const RuntimeMessageSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("report"), report: ReportInputSchema }),
+  z.object({ kind: z.literal("config") }),
   z.object({ kind: z.literal("manuals") }),
   z.object({ kind: z.literal("search"), query: z.string() }),
   z.object({ kind: z.literal("metrics"), events: z.array(MetricEventSchema) }),

@@ -1,6 +1,7 @@
 import { browser } from "wxt/browser";
 import { z } from "zod/v4";
 
+import { type ClientConfig, ClientConfigSchema } from "../../shared/config.ts";
 import {
   type Manual,
   ManualSchema,
@@ -108,6 +109,11 @@ export async function transcribe(audio: Blob): Promise<TranscribeResult> {
       message: "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.",
     }
   );
+}
+
+/** The server's config, or the last one it gave; undefined: never had one. */
+export async function loadConfig(): Promise<ClientConfig | undefined> {
+  return ask({ kind: "config" }, ClientConfigSchema);
 }
 
 export async function loadManuals(): Promise<Manual[] | undefined> {

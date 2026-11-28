@@ -4,6 +4,7 @@ import { defineBackground } from "wxt/utils/define-background";
 import { z } from "zod/v4";
 
 import type { Api } from "../../server/api.ts";
+import { type ClientConfig, ClientConfigSchema } from "../../shared/config.ts";
 import type { MetricEvent } from "../../shared/metrics.ts";
 import { jsonParse } from "../../shared/std.ts";
 import { SERVER_URL } from "../core/config.ts";
@@ -77,6 +78,22 @@ async function sendMetrics(events: MetricEvent[]): Promise<void> {
   }
 }
 
+// The server's config, kept in extension storage: when the server does not
+// answer (within 2 s, not to hold up the report form), the last one it gave.
+async function loadConfig(): Promise<ClientConfig | null> {
+  try {
+    const response = await client.api.config.$get(undefined, {
+      init: { signal: AbortSignal.timeout(2000) },
+    });
+    const config = ClientConfigSchema.parse(await response.json());
+    await browser.storage.local.set({ config });
+    return config;
+  } catch {
+    const stored = (await browser.storage.local.get("config")).config;
+    return ClientConfigSchema.safeParse(stored).data ?? null;
+  }
+}
+
 export default defineBackground(() => {
   browser.runtime.onMessage.addListener((raw, _sender, sendResponse) => {
     const message = RuntimeMessageSchema.safeParse(raw);
@@ -110,6 +127,9 @@ export default defineBackground(() => {
         ).then(sendResponse);
         return true;
       }
+      case "config":
+        void loadConfig().then(sendResponse);
+        return true;
       case "manuals":
         void client.api.manuals
           .$get()

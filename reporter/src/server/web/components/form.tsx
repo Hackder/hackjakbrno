@@ -236,3 +236,42 @@ export function Select({
     </Field>
   );
 }
+
+/**
+ * An on/off setting as one row: its label and hint on the left, a checkbox
+ * drawn as a switch on the right, which a form sends ("on") only when it is
+ * on. A morph changes it only when the rendered `checked` does, so a
+ * re-render keeps the user's flip like <TextField>.
+ */
+export function SwitchField({
+  label,
+  hint,
+  name,
+  checked,
+}: {
+  label: string;
+  hint?: string | undefined;
+  name: string;
+  checked: boolean;
+}) {
+  return (
+    <label class="flex min-w-0 cursor-pointer items-center justify-between gap-4">
+      <span class="flex min-w-0 flex-col gap-1">
+        <span class="text-xs font-medium">{label}</span>
+        {hint !== undefined && <span class="text-fg-3 text-2xs">{hint}</span>}
+      </span>
+      <span class="relative flex shrink-0">
+        <input
+          type="checkbox"
+          name={name}
+          checked={checked}
+          class="peer absolute inset-0 m-0 cursor-pointer opacity-0"
+        />
+        <span
+          aria-hidden="true"
+          class="bg-line-strong peer-checked:bg-accent peer-hover:brightness-95 peer-focus-visible:ring-accent/25 pointer-events-none h-5 w-9 rounded-full transition-colors duration-150 peer-focus-visible:ring-3 after:mt-0.5 after:ml-0.5 after:block after:size-4 after:rounded-full after:bg-white after:shadow-[0_1px_2px_rgb(26_34_43/0.2)] after:transition-transform after:duration-150 peer-checked:after:translate-x-4 motion-reduce:after:transition-none"
+        />
+      </span>
+    </label>
+  );
+}

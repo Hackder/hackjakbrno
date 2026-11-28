@@ -15,7 +15,13 @@ import { type Account, BUILT_IN_ADMIN, type User } from "../state.ts";
 import type { Classification } from "../triage/classify.ts";
 import { cn, exhaustiveCheck } from "../utils.ts";
 import { Avatar, Badge } from "./components/badge.tsx";
-import { Button, Select, TextArea, TextField } from "./components/form.tsx";
+import {
+  Button,
+  Select,
+  SwitchField,
+  TextArea,
+  TextField,
+} from "./components/form.tsx";
 import { Icon, type IconKind } from "./components/icon.tsx";
 import {
   List,
@@ -144,7 +150,7 @@ export function SettingsView({
 
 /**
  * One section of settings: its fields by kind, two to a row (long text
- * across), and its own Uložit. A secret is never rendered, only its last
+ * and toggles across, a toggle's own fields under it), and its own Uložit. A secret is never rendered, only its last
  * four characters; its field starts empty, and empties again after a save.
  * The model's section also has "Otestovat" and the test's result.
  */
@@ -174,7 +180,13 @@ function SettingsSection({
             {fieldsOf(id).map(([name, field]) => (
               <div
                 key={name}
-                class={cn(field.kind === "prose" && "sm:col-span-2")}
+                class={cn(
+                  (field.kind === "prose" || field.kind === "toggle") &&
+                    "sm:col-span-2",
+                  // Tied to its toggle's row above it.
+                  "toggle" in field &&
+                    "border-line -mt-1 border-l-2 pl-4 sm:col-span-2 sm:max-w-lg",
+                )}
               >
                 <SettingField
                   section={id}
@@ -252,6 +264,15 @@ function SettingField({
 }) {
   const { label, hint } = field;
   switch (field.kind) {
+    case "toggle":
+      return (
+        <SwitchField
+          label={label}
+          name={name}
+          checked={value === true}
+          hint={hint}
+        />
+      );
     case "text":
     case "url":
       return (

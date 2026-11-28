@@ -8,7 +8,12 @@ import {
   EngineNameSchema,
   type Take,
 } from "./dictation.ts";
-import { collectRecording, type Recording, sendReport } from "./transport.ts";
+import {
+  collectRecording,
+  loadConfig,
+  type Recording,
+  sendReport,
+} from "./transport.ts";
 
 // The fields the user edits in the form, with their initial values. A new
 // form field: add it to ReportInput, here, and to the form.
@@ -56,6 +61,8 @@ export interface State {
   report: ReportState;
   /** The dictation engine of the form's switch, from extension storage. */
   engine: EngineName;
+  /** The engines the server's settings allow, in the switch's order. */
+  engines: EngineName[];
   dictation: DictationState;
 }
 
@@ -65,6 +72,8 @@ let state: State = {
   screen: "",
   report: { status: "idle" },
   engine: "whisper",
+  // The server's default, until it tells otherwise.
+  engines: ["google"],
   dictation: { status: "off" },
 };
 const listeners = new Set<() => void>();
@@ -109,8 +118,9 @@ export function hide() {
 }
 
 // The recording and the page are taken right away: the problem happened just
-// before the click, and typing must not push it out of the buffer. Hiding
-// while the recording is collected cancels the report.
+// before the click, and typing must not push it out of the buffer. The
+// server's config comes meanwhile, so the form shows the allowed dictation
+// at once. Hiding while the recording is collected cancels the report.
 async function startReport() {
   const opening: ReportState = { status: "opening" };
   setState({ report: opening });
@@ -120,9 +130,17 @@ async function startReport() {
     pageTitle: document.title,
     userAgent: navigator.userAgent,
   };
-  const recording = await collectRecording();
+  const [recording, config] = await Promise.all([
+    collectRecording(),
+    loadConfig(),
+  ]);
   if (state.report === opening) {
+    const allowed = config?.dictation;
     setState({
+      engines:
+        allowed === undefined
+          ? state.engines
+          : EngineNameSchema.options.filter((name) => allowed[name]),
       report: {
         status: "editing",
         draft: { ...EMPTY_FIELDS, ...page, recording },
@@ -190,6 +208,17 @@ export async function setEngine(engine: EngineName) {
   await browser.storage.local.set({ [ENGINE_KEY]: engine });
 }
 
+/**
+ * The engine dictation uses: the user's if the settings allow it, else the
+ * allowed one; undefined when they allow none.
+ */
+export function dictationEngine({
+  engine,
+  engines,
+}: State): EngineName | undefined {
+  return engines.includes(engine) ? engine : engines[0];
+}
+
 /** The dictation's state while `take` runs, else undefined. */
 function running(take: Take | undefined) {
   const { dictation } = state;
@@ -223,10 +252,14 @@ export async function toggleDictation() {
     case "off":
     case "failed": {
       // Open the microphone; only the take still running changes anything.
+      const engine = dictationEngine(state);
+      if (engine === undefined) {
+        return;
+      }
       const starting: DictationState = { status: "starting" };
       setState({ dictation: starting });
       let take: Take | undefined;
-      const started = await ENGINES[state.engine].start({
+      const started = await ENGINES[engine].start({
         text(text) {
           const current = running(take);
           if (current !== undefined) {

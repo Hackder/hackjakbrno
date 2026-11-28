@@ -4,6 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
+import type { ClientConfig } from "../shared/config.ts";
 import { MetricBatchSchema } from "../shared/metrics.ts";
 import { ReportInputSchema } from "../shared/report.ts";
 import { identityOf } from "./identity.ts";
@@ -83,6 +84,13 @@ export const api = new Hono()
       return context.body(null, 204);
     },
   )
+  // What the extension follows of the settings; public, read-only.
+  .get("/api/config", async (context) => {
+    const { google, whisper } = (await settings()).dictation;
+    return context.json({
+      dictation: { google, whisper },
+    } satisfies ClientConfig);
+  })
   // Dictation's Whisper engine: one part of a recording in, its text out.
   .post(
     "/api/transcribe",
@@ -99,13 +107,17 @@ export const api = new Hono()
       z.object({ audio: z.file() }),
       rejectInvalid("Neplatná nahrávka"),
     ),
-    async (context) =>
-      context.json({
-        text: await transcribe(
-          context.req.valid("form").audio,
-          (await settings()).dictation.whisperUrl,
-        ),
-      }),
+    async (context) => {
+      const { whisper, whisperUrl } = (await settings()).dictation;
+      if (!whisper) {
+        throw new HTTPException(403, {
+          message: "Diktování přes Whisper je vypnuté. Napište text ručně.",
+        });
+      }
+      return context.json({
+        text: await transcribe(context.req.valid("form").audio, whisperUrl),
+      });
+    },
   )
   // The Návody tab: the list, full-text search, and a manual's PDF (shown
   // in an iframe on the NIS page, so it may be framed).

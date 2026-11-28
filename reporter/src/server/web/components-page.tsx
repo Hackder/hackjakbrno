@@ -1,7 +1,13 @@
 import type { PropsWithChildren } from "hono/jsx";
 import type { Account } from "../state.ts";
 import { Avatar, Badge } from "./components/badge.tsx";
-import { Button, Select, TextArea, TextField } from "./components/form.tsx";
+import {
+  Button,
+  Select,
+  SwitchField,
+  TextArea,
+  TextField,
+} from "./components/form.tsx";
 import { Icon } from "./components/icon.tsx";
 import {
   EmptyState,
@@ -218,6 +224,15 @@ export function ComponentsPage({ account }: { account: Account | null }) {
               options={[["viewer", "Prohlížející"]]}
               error="Svou vlastní roli změnit nemůžete."
             />
+            <div class="flex flex-col gap-4 sm:col-span-2">
+              <SwitchField
+                label="Google (Chrome)"
+                name="demo-on"
+                checked
+                hint="Přepínač na řádku: popis vlevo, přepínač vpravo."
+              />
+              <SwitchField label="Vypnuto" name="demo-off" checked={false} />
+            </div>
             <div class="sm:col-span-2">
               <TextArea
                 label="Prompt"

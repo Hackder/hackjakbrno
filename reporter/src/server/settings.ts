@@ -20,6 +20,8 @@ interface StringField extends FieldBase {
   kind: "text" | "url";
   default: string;
   optional?: boolean;
+  /** The section's toggle it belongs to: shown under it. */
+  toggle?: string;
 }
 
 /** Write-only: never shown, only its end; "" in the form keeps it. */
@@ -50,7 +52,14 @@ interface DurationField extends FieldBase {
   max: number;
 }
 
+/** On or off; a checkbox, which the form sends only when it is on. */
+interface ToggleField extends FieldBase {
+  kind: "toggle";
+  default: boolean;
+}
+
 export type FieldDefinition =
+  | ToggleField
   | StringField
   | SecretField
   | ProseField
@@ -206,13 +215,28 @@ export const SECTIONS = {
   dictation: {
     title: "Diktování",
     description:
-      "Přepis řeči na text v rozšíření (engine Whisper). Engine Google tento server nepotřebuje.",
+      "Přepis řeči na text v hlášení (tlačítko Diktovat). Zapnuté oba: uživatel si engine vybere. Vypnuté oba: rozšíření diktování nenabízí.",
     fields: {
+      // Google needs nothing of the hospital; Whisper needs whisper-server
+      // running, so it is off until the hospital runs one.
+      google: {
+        kind: "toggle",
+        label: "Google (Chrome)",
+        hint: "Rozpoznávání řeči v Chromu; zvuk zpracují servery Googlu.",
+        default: true,
+      },
+      whisper: {
+        kind: "toggle",
+        label: "Whisper",
+        hint: "Přepis na vlastním whisper-server (adresa níže); zvuk neopustí nemocnici.",
+        default: false,
+      },
       whisperUrl: {
         kind: "url",
         label: "Adresa whisper-server",
         hint: "Inference URL whisper.cpp serveru.",
-        default: "http://127.0.0.1:5191/inference",
+        default: "http://127.0.0.1:8178/inference",
+        toggle: "whisper",
       },
     },
   },
@@ -221,14 +245,18 @@ export const SECTIONS = {
 export type SectionId = keyof typeof SECTIONS;
 
 type Fields<S extends SectionId> = (typeof SECTIONS)[S]["fields"];
-type ValueOf<F> = F extends { kind: "number" | "duration" } ? number : string;
+type ValueOf<F> = F extends { kind: "toggle" }
+  ? boolean
+  : F extends { kind: "number" | "duration" }
+    ? number
+    : string;
 
 /** Every setting, by section and field, typed by its kind. */
 export type Settings = {
   [S in SectionId]: { [K in keyof Fields<S>]: ValueOf<Fields<S>[K]> };
 };
 
-export type SettingValue = string | number;
+export type SettingValue = string | number | boolean;
 
 // SAFETY: the keys of SECTIONS.
 export const SECTION_IDS = Object.keys(SECTIONS) as SectionId[];
@@ -250,7 +278,8 @@ export function settingsFrom(stored: Map<string, string>): Settings {
       fieldsOf(section).map(([name, field]) => {
         const json = jsonParse(stored.get(`${section}.${name}`) ?? "null");
         const numeric = field.kind === "number" || field.kind === "duration";
-        const kind = numeric ? z.number() : z.string();
+        const scalar = numeric ? z.number() : z.string();
+        const kind = field.kind === "toggle" ? z.boolean() : scalar;
         const value = kind.safeParse(json.ok ? json.value : null);
         return [name, value.success ? value.data : field.default];
       }),
@@ -265,10 +294,15 @@ const HTTP_URL = z.url({
   error: "Zadejte adresu začínající http:// nebo https://.",
 });
 
-// A form field's value as stored: trimmed text, or a whole number (a
-// duration in its unit, stored in milliseconds).
+// A form field's value as stored: trimmed text, a whole number (a duration
+// in its unit, stored in milliseconds), or whether a checkbox was sent.
 function fieldSchema(field: FieldDefinition): z.ZodType<SettingValue> {
   switch (field.kind) {
+    case "toggle":
+      return z
+        .literal("on")
+        .optional()
+        .transform((value) => value !== undefined);
     case "secret":
       return z.string().trim();
     case "text":

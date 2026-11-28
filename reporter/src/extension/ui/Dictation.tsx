@@ -1,9 +1,10 @@
 import type { RefObject } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
-import { ENGINES, EngineNameSchema } from "../core/dictation.ts";
+import { ENGINES } from "../core/dictation.ts";
 import {
   type DictationState,
+  dictationEngine,
   setEngine,
   toggleDictation,
 } from "../core/store.ts";
@@ -12,13 +13,17 @@ import { useStoreState } from "./useStoreState.ts";
 
 // Dictation under the report's text box: the button, the engine switch, the
 // live text (Google only) and errors. The text box stays usable throughout.
+// The switch is there only when the settings allow both engines, the whole
+// dictation only when they allow one.
 
 interface DictationProps {
   field: RefObject<HTMLTextAreaElement | null>;
 }
 
 export function Dictation({ field }: DictationProps) {
-  const { engine, dictation } = useStoreState();
+  const state = useStoreState();
+  const { engines, dictation } = state;
+  const engine = dictationEngine(state);
   const idle = dictation.status === "off" || dictation.status === "failed";
 
   // A finished dictation hands the text box the focus, caret at the end.
@@ -31,6 +36,9 @@ export function Dictation({ field }: DictationProps) {
     }
   }, [dictation, field]);
 
+  if (engine === undefined) {
+    return null;
+  }
   return (
     <div class="dictation">
       <button
@@ -44,24 +52,26 @@ export function Dictation({ field }: DictationProps) {
       >
         <ButtonContent dictation={dictation} />
       </button>
-      <div
-        class="dictation__engines"
-        role="radiogroup"
-        aria-label="Rozpoznávání řeči"
-      >
-        {EngineNameSchema.options.map((name) => (
-          <label key={name}>
-            <input
-              type="radio"
-              name="dictation-engine"
-              checked={engine === name}
-              disabled={!idle}
-              onChange={() => void setEngine(name)}
-            />
-            {ENGINES[name].label}
-          </label>
-        ))}
-      </div>
+      {engines.length > 1 ? (
+        <div
+          class="dictation__engines"
+          role="radiogroup"
+          aria-label="Rozpoznávání řeči"
+        >
+          {engines.map((name) => (
+            <label key={name}>
+              <input
+                type="radio"
+                name="dictation-engine"
+                checked={engine === name}
+                disabled={!idle}
+                onChange={() => void setEngine(name)}
+              />
+              {ENGINES[name].label}
+            </label>
+          ))}
+        </div>
+      ) : null}
       {dictation.status === "listening" && dictation.partial !== "" ? (
         <p class="dictation__partial">{dictation.partial}</p>
       ) : null}

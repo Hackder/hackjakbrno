@@ -20,9 +20,9 @@ the replay). Follow the root
   acts as admin); `pnpm auth:hash` prints the line that sets the password
   of the built-in account `admin`, which then adds users in Nastavení.
 - `pnpm start`: production (schema push, minified CSS, no watch).
-- Dictation's Whisper engine needs whisper.cpp's `whisper-server` at the
-  URL in Nastavení → Diktování (default `http://127.0.0.1:5191/inference`,
-  the fake ALVAO's port: run one of them elsewhere); everything else,
+- Dictation's Whisper engine (off by default; Nastavení → Diktování turns
+  each engine on or off) needs whisper.cpp's `whisper-server` at the URL
+  set there (default `http://127.0.0.1:8178/inference`); everything else,
   the Google engine included, works without it. Once (`data/` is gitignored):
   ```
   brew install whisper.cpp ffmpeg
@@ -30,7 +30,7 @@ the replay). Follow the root
   curl -L -o data/ggml-silero-v6.2.0.bin https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin
   ```
   Then, next to `dev`:
-  `whisper-server -m data/ggml-large-v3-turbo-q5_0.bin --vad -vm data/ggml-silero-v6.2.0.bin --convert --port 5191`.
+  `whisper-server -m data/ggml-large-v3-turbo-q5_0.bin --vad -vm data/ggml-silero-v6.2.0.bin --convert --port 8178`.
   `--vad` skips silence (otherwise Whisper makes up text for it);
   `--convert` turns the browser's webm/opus into WAV with ffmpeg.
 
@@ -66,6 +66,8 @@ portal: POST /actions/set-final-priority --> setFinalPriority --> state.ts
 
 extension --POST /api/transcribe (one part)--> api.ts --transcribe.ts--> whisper-server
           <--{ text }-- (the audio is forwarded, never stored)
+extension --GET /api/config (report opens)--> api.ts: the allowed dictation
+          engines (settings), kept in extension storage as the fallback
 
 extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 ```
@@ -106,9 +108,9 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 
 - Settings: every operational setting (the severity model and its
   prompt, the triage timings, the ALVAO connection, the tickets' fields,
-  Whisper's URL) is declared once in `src/server/settings.ts` (`SECTIONS`:
-  section → field: kind, Czech label and hint, default; kinds text, url,
-  secret, prose, number, duration). Nastavení renders one form per section
+  the dictation engines and Whisper's URL) is declared once in `src/server/settings.ts` (`SECTIONS`:
+  section → field: kind, Czech label and hint, default; kinds toggle,
+  text, url, secret, prose, number, duration). Nastavení renders one form per section
   from it (admin-only, `/actions/settings?section=`), validates with the
   schema derived from it, and stores only values that differ from the
   default (table `settings`, key `section.field`, JSON value). Read them
@@ -233,7 +235,11 @@ core/messages.ts    zod schemas of both channels: window.postMessage
                     (UI script -> background)
 core/fonts.ts       registers the bundled Fira Sans on the page
 core/dictation.ts   the dictation engines behind the form's switch (Listener,
-                    Take, Engine, ENGINES); text goes into the report as it
+                    Take, Engine, ENGINES); the settings allow each (GET
+                    /api/config when the report opens; the switch shows
+                    with both, the button with at least one, a stored
+                    choice of a disallowed engine falls back to the
+                    allowed one); text goes into the report as it
                     is recognised, until "Hotovo". dictation-whisper.ts
                     records parts cut at pauses (20 s at most) and has the
                     server transcribe each in order; dictation-google.ts is

@@ -1,15 +1,19 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { classify } from "./classify.ts";
+import { classifyWith, savedEndpoint } from "./classify.ts";
 import { PRIORITIES, type Priority, type Probabilities } from "./decision.ts";
 
 // The eval runner (error-categorization.md, section 9):
 //
 //   pnpm eval:triage <tickets.csv> [--split dev|test|all]
+//     [--base-url <url>] [--model <id>] [--api-key-env <VAR>]
 //
 // Runs every ticket through the same classify + decision code as the
-// server and compares the suggestion with the priority ONIS gave. CSV
+// server, with the model saved in the portal (data/reporter.db) unless
+// overridden; the prompt is always the saved one. The key comes from an
+// environment variable, so it stays out of the shell history. It compares
+// the suggestion with the priority ONIS gave. CSV
 // columns: `text`, `priority` (ONIS's final priority, a Czech level name),
 // optional `module`, optional `reporter_priority`. Evaluate on real
 // historical tickets (D8); eval-format-example.csv only shows the format.
@@ -218,20 +222,36 @@ function printProbabilityMetrics(
 async function main(): Promise<void> {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { split: { type: "string", default: "dev" } },
+    options: {
+      split: { type: "string", default: "dev" },
+      "base-url": { type: "string" },
+      model: { type: "string" },
+      "api-key-env": { type: "string" },
+    },
   });
   const [path] = positionals;
   const split = values.split;
   if (path === undefined || !["dev", "test", "all"].includes(split)) {
     console.error(
-      "Usage: pnpm eval:triage <tickets.csv> [--split dev|test|all]",
+      "Usage: pnpm eval:triage <tickets.csv> [--split dev|test|all] [--base-url <url>] [--model <id>] [--api-key-env <VAR>]",
     );
     process.exit(2);
   }
   const tickets = readTickets(path).filter(
     (ticket) => split === "all" || isTest(ticket.text) === (split === "test"),
   );
-  console.log(`${tickets.length} tickets (${split} split) from ${path}`);
+  const saved = await savedEndpoint();
+  const keyVar = values["api-key-env"];
+  const endpoint = {
+    ...saved,
+    baseUrl: values["base-url"] ?? saved.baseUrl,
+    model: values.model ?? saved.model,
+    // oxlint-disable-next-line no-restricted-properties -- a CLI flag names the variable; the server never reads it
+    apiKey: keyVar === undefined ? saved.apiKey : (process.env[keyVar] ?? ""),
+  };
+  console.log(
+    `${tickets.length} tickets (${split} split) from ${path}; model ${endpoint.model} @ ${endpoint.baseUrl}`,
+  );
 
   const results: {
     truth: Priority;
@@ -239,30 +259,34 @@ async function main(): Promise<void> {
     probabilities: Probabilities;
     outsideMass: number;
   }[] = [];
-  let unavailable = 0;
+  // Failure reasons with their counts: one broken setting fails them all.
+  const failures = new Map<string, number>();
   for (const [index, ticket] of tickets.entries()) {
     // Historical tickets carry no recording, only the module at most.
-    const result = await classify(ticket.text, {
+    const result = await classifyWith(endpoint, ticket.text, {
       screen: ticket.module,
       url: "",
       recording: null,
     });
     process.stderr.write(`\r${index + 1}/${tickets.length}`);
-    if (result === null) {
-      unavailable++;
+    if (!result.ok) {
+      failures.set(result.error, (failures.get(result.error) ?? 0) + 1);
       continue;
     }
     results.push({
       truth: ticket.priority,
-      suggested: result.priority,
-      probabilities: result.probabilities,
-      outsideMass: result.outsideMass,
+      suggested: result.value.priority,
+      probabilities: result.value.probabilities,
+      outsideMass: result.value.outsideMass,
     });
   }
   process.stderr.write("\n");
+  for (const [reason, count] of failures) {
+    console.log(`${count} × no answer: ${reason}`);
+  }
 
   console.log(
-    `\nModel vs. ONIS (${results.length} rated, ${unavailable} without an answer)`,
+    `\nModel vs. ONIS (${results.length} rated, ${tickets.length - results.length} without an answer)`,
   );
   printLabelMetrics(results);
   printProbabilityMetrics(results);

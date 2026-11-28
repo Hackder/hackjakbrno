@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import type { HonoRequest } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
+import type { Result } from "../../shared/std.ts";
 import { readSignalsRequired } from "../datastar.tsx";
+import type { Classification } from "../triage/classify.ts";
 
 // Per-session UI state. A view session is one browser tab: the page load
 // mints an id, and every action and the /updates stream carry it as a
@@ -16,7 +18,12 @@ export type Page =
   | { kind: "report"; id: number }
   | { kind: "metrics" }
   /** By form: "model", "new-user", `user-${id}`; missing ones are untouched. */
-  | { kind: "settings"; forms: Partial<Record<string, FormState>> };
+  | {
+      kind: "settings";
+      forms: Partial<Record<string, FormState>>;
+      /** The last "Otestovat" on this tab; a save clears it (stale then). */
+      modelTest?: Result<Classification, string>;
+    };
 
 /** A settings form's outcome on this tab: shown until the next. */
 export type FormState =

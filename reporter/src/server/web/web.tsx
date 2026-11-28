@@ -26,6 +26,7 @@ import {
   saveModelSettings,
   setFinalPriority,
 } from "../state.ts";
+import { classifySample } from "../triage/classify.ts";
 import { PRIORITIES } from "../triage/decision.ts";
 import { exhaustiveCheck } from "../utils.ts";
 import { type AppEnv, authGate, canManageDevice, mountAuth } from "./auth.tsx";
@@ -42,6 +43,7 @@ import {
   openView,
   savedForm,
   sessionOf,
+  mutateView,
   setForm,
   viewSessionOf,
 } from "./session.ts";
@@ -135,6 +137,7 @@ async function View({
           account={account}
           forms={view.page.forms}
           model={admin ? await modelSettings() : null}
+          modelTest={view.page.modelTest}
           gate={
             deviceId === null
               ? null
@@ -399,6 +402,18 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
 
   app.post("/actions/remove-model-api-key", async (context) => {
     await saveModelSettings({ apiKey: "" });
+    return context.body(null, 204);
+  });
+
+  // Runs the saved model on a sample report; the result shows on this tab.
+  app.post("/actions/model-settings/test", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const result = await classifySample();
+    mutateView(session, (view) => {
+      if (view.page.kind === "settings") {
+        view.page.modelTest = result;
+      }
+    });
     return context.body(null, 204);
   });
 

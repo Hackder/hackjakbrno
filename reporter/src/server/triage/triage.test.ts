@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { test } from "node:test";
+import { z } from "zod/v4";
 import type { ReportInput } from "../../shared/report.ts";
-import { probabilitiesFromLogprobs } from "./classify.ts";
+import { jsonParse } from "../../shared/std.ts";
+import {
+  type FirstToken,
+  classifyWith,
+  probabilitiesFromLogprobs,
+} from "./classify.ts";
 import { extractContext } from "./context.ts";
 import { decide } from "./decision.ts";
 import { userMessage } from "./prompt.ts";
@@ -23,19 +30,14 @@ await test("decide: a 25 % chance of Kritická is enough to escalate (section 7)
 
 await test("probabilitiesFromLogprobs: sums digit variants, renormalizes, keeps the outside mass", () => {
   const result = probabilitiesFromLogprobs({
-    logprobs: [
-      {
-        token: "2",
-        logprob: Math.log(0.5),
-        top_logprobs: [
-          { token: "2", logprob: Math.log(0.5) },
-          { token: " 2", logprob: Math.log(0.1) },
-          { token: "1", logprob: Math.log(0.2) },
-          { token: "Vys", logprob: Math.log(0.1) },
-          { token: "4\n", logprob: Math.log(0.0) },
-        ],
-      },
-      { token: "\n", logprob: 0, top_logprobs: [{ token: "3", logprob: 0 }] },
+    token: "2",
+    logprob: Math.log(0.5),
+    top_logprobs: [
+      { token: "2", logprob: Math.log(0.5) },
+      { token: " 2", logprob: Math.log(0.1) },
+      { token: "1", logprob: Math.log(0.2) },
+      { token: "Vys", logprob: Math.log(0.1) },
+      { token: "4\n", logprob: Math.log(0.0) },
     ],
   });
   assert.ok(result !== null);
@@ -45,27 +47,137 @@ await test("probabilitiesFromLogprobs: sums digit variants, renormalizes, keeps 
   assert.equal(probabilities.Střední, 0);
   assert.equal(probabilities.Nízká, 0);
   assert.ok(Math.abs(outsideMass - 0.2) < 1e-9);
-});
-
-await test("probabilitiesFromLogprobs: no digit or no logprobs is no answer", () => {
+  // Without alternatives, the chosen token alone counts.
+  const alone = probabilitiesFromLogprobs({
+    token: "3",
+    logprob: Math.log(0.9),
+  });
+  assert.equal(alone?.probabilities.Střední, 1);
   assert.equal(
     probabilitiesFromLogprobs({
-      logprobs: [
-        {
-          token: "Vys",
-          logprob: -0.1,
-          top_logprobs: [{ token: "Vys", logprob: -0.1 }],
-        },
-      ],
+      token: "Vys",
+      logprob: -0.1,
+      top_logprobs: [],
     }),
     null,
   );
-  assert.equal(probabilitiesFromLogprobs({}), null);
-  // Without alternatives, the chosen token alone counts.
-  const alone = probabilitiesFromLogprobs({
-    logprobs: [{ token: "3", logprob: Math.log(0.9) }],
+});
+
+/** The fake's fixed Chat Completions answer. */
+interface ChatAnswer {
+  choices: {
+    message: { content: string };
+    logprobs: { content: FirstToken[] } | null;
+  }[];
+}
+
+/** What the fake received. */
+interface SeenRequest {
+  path: string | undefined;
+  auth: string | undefined;
+  body: unknown;
+}
+
+/** A fake OpenAI-compatible server always answering `answer`. */
+async function fakeModel(answer: ChatAnswer): Promise<{
+  baseUrl: string;
+  requests: SeenRequest[];
+  close: () => void;
+}> {
+  const requests: SeenRequest[] = [];
+  const server = createServer((req, res) => {
+    let body = "";
+    req.on("data", (chunk: Buffer) => (body += chunk.toString()));
+    req.on("end", () => {
+      const json = jsonParse(body);
+      requests.push({
+        path: req.url,
+        auth: req.headers.authorization,
+        body: json.ok ? json.value : null,
+      });
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify(answer));
+    });
   });
-  assert.equal(alone?.probabilities.Střední, 1);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = z.object({ port: z.number() }).parse(server.address());
+  return {
+    // A trailing slash, which the join must not double.
+    baseUrl: `http://127.0.0.1:${port}/v1/`,
+    requests,
+    close: () => {
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
+const NO_CONTEXT = { screen: "", url: "", recording: null };
+
+await test("classifyWith: reads the first token's top_logprobs of a Chat Completions answer", async () => {
+  const model = await fakeModel({
+    choices: [
+      {
+        message: { content: "1" },
+        logprobs: {
+          content: [
+            {
+              token: "1",
+              logprob: Math.log(0.6),
+              top_logprobs: [
+                { token: "1", logprob: Math.log(0.6) },
+                { token: "2", logprob: Math.log(0.4) },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  });
+  const endpoint = {
+    baseUrl: model.baseUrl,
+    apiKey: "secret",
+    model: "m",
+    prompt: "P",
+  };
+  const result = await classifyWith(endpoint, "Nejde nic", NO_CONTEXT);
+  model.close();
+  assert.ok(result.ok);
+  assert.ok(Math.abs(result.value.probabilities.Kritická - 0.6) < 1e-9);
+  assert.equal(result.value.priority, "Kritická");
+  assert.match(result.value.model, /^m @ 127\.0\.0\.1:\d+$/u);
+  assert.partialDeepStrictEqual(model.requests, [
+    {
+      path: "/v1/chat/completions",
+      auth: "Bearer secret",
+      body: {
+        model: "m",
+        max_tokens: 1,
+        logprobs: true,
+        messages: [{ role: "system", content: "P" }],
+      },
+    },
+  ]);
+});
+
+await test("classifyWith: an answer without logprobs is its own failure", async () => {
+  const model = await fakeModel({
+    choices: [{ message: { content: "2" }, logprobs: null }],
+  });
+  const endpoint = {
+    baseUrl: model.baseUrl,
+    apiKey: "",
+    model: "m",
+    prompt: "P",
+  };
+  const result = await classifyWith(endpoint, "Nejde nic", NO_CONTEXT);
+  model.close();
+  assert.ok(!result.ok);
+  assert.match(result.error, /nemá logprobs/u);
+  assert.deepEqual(
+    model.requests.map(({ auth }) => auth),
+    [undefined],
+  );
 });
 
 await test("extractContext: failed or slow requests and console errors from the recording", () => {

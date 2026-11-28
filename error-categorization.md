@@ -178,6 +178,14 @@ If needed, we fit one temperature-scaling parameter on the dev set.
 The decision step (section 7) and the evaluation (section 9) are the same for all three. Only
 the source of the probabilities changes.
 
+**How approach A calls the model (implemented).** The call is a provider-neutral OpenAI Chat
+Completions request (`POST {baseUrl}/chat/completions`, `max_tokens: 1`, `logprobs: true`,
+`top_logprobs: 20`), built from the portal's model settings (Nastavení → Model závažnosti: base
+URL, optional API key, model, prompt). The defaults are local Ollama (`http://127.0.0.1:11434/v1`,
+`qwen3:8b`) with ONIS's digit prompt, so data stays on-prem (D2). Providers that return no
+logprobs cannot be used for approach A: Anthropic's OpenAI-compatible endpoint and OpenAI's
+reasoning models. The "Otestovat" button shows this (and every other failure) on a sample report.
+
 ## 7. Decision step
 
 Notation: `p(i)` is the probability that the true level is `i`, and `C[i][j]` is the cost of

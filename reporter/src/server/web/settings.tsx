@@ -1,3 +1,4 @@
+import type { Result } from "../../shared/std.ts";
 import { type Device, deviceLabel } from "../auth/devices.ts";
 import { MIN_PASSWORD_LENGTH } from "../auth/password.ts";
 import {
@@ -6,11 +7,13 @@ import {
   type ModelSettings,
   type User,
 } from "../state.ts";
+import type { Classification } from "../triage/classify.ts";
 import { Button, Select, TextArea, TextField } from "./components/form.tsx";
 import { Icon, type IconKind } from "./components/icon.tsx";
 import { LivePage, ROLE_LABELS } from "./layout.tsx";
 import { exhaustiveCheck } from "../utils.ts";
 import { busy } from "./post.ts";
+import { ProbabilityPanel } from "./reports.tsx";
 import type { FormState } from "./session.ts";
 
 // The settings page (/settings): for admins the severity model's settings
@@ -36,6 +39,7 @@ export function SettingsView({
   account,
   forms,
   model,
+  modelTest,
   gate,
 }: {
   sessionId: string;
@@ -43,6 +47,7 @@ export function SettingsView({
   forms: Partial<Record<string, FormState>>;
   /** Null for a non-admin, who does not see it. */
   model: ModelSettings | null;
+  modelTest: Result<Classification, string> | undefined;
   gate: GateView | null;
 }) {
   return (
@@ -65,6 +70,7 @@ export function SettingsView({
           sessionId={sessionId}
           model={model}
           modelForm={forms.model}
+          modelTest={modelTest}
         />
       )}
       {gate?.users != null && (
@@ -105,12 +111,15 @@ function ModelSettingsForm({
   sessionId,
   model,
   modelForm,
+  modelTest,
 }: {
   sessionId: string;
   model: ModelSettings;
   modelForm: FormState | undefined;
+  modelTest: Result<Classification, string> | undefined;
 }) {
   const saving = busy("save-model");
+  const testing = busy("test-model");
   const removingKey = busy("remove-model-key");
   const errors = modelForm?.kind === "invalid" ? modelForm.errors : {};
   return (
@@ -174,12 +183,34 @@ function ModelSettingsForm({
           name="severityPrompt"
           rows={14}
           value={model.severityPrompt}
-          hint="Systémový prompt modelu. Smažte ho a uložte, a vrátí se výchozí."
+          hint="Systémový prompt modelu. Musí model vést k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká). Smažte ho a uložte, a vrátí se výchozí."
           error={errors.severityPrompt}
         />
         <div class="flex flex-wrap items-center gap-3">
           <Button submit label="Uložit" variant="primary" busy={saving} />
           <FormOutcome state={modelForm} />
+        </div>
+        <div>
+          <Button
+            label="Otestovat"
+            variant="outline"
+            busy={testing}
+            click={testing.post("/actions/model-settings/test")}
+          />
+          <p class="text-muted-foreground mt-1.5 text-sm">
+            Pošle uloženému modelu vzorové hlášení a ukáže jeho návrh.
+          </p>
+          {modelTest?.ok === true && (
+            <output class="block">
+              <p class="mt-3 text-sm">{`Navržená priorita: ${modelTest.value.priority}`}</p>
+              <ProbabilityPanel result={modelTest.value} />
+            </output>
+          )}
+          {modelTest?.ok === false && (
+            <p class="text-destructive mt-3 text-sm" role="alert">
+              {modelTest.error}
+            </p>
+          )}
         </div>
       </form>
     </section>

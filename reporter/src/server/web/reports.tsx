@@ -1,6 +1,7 @@
 import type { JSX } from "hono/jsx/jsx-runtime";
 import { deviceLabel } from "../auth/devices.ts";
 import type { Account, Report, Triage } from "../state.ts";
+import type { Classification } from "../triage/classify.ts";
 import { PRIORITIES, type Priority } from "../triage/decision.ts";
 import { cn, exhaustiveCheck } from "../utils.ts";
 import { BusyLabel } from "./components/busy.tsx";
@@ -249,44 +250,47 @@ function PrioritySection({ report }: { report: Report }) {
               <Suggestion triage={triage} />
             )}
           </div>
-          {triage?.status === "done" && (
-            <div class="bg-muted mt-4 rounded-lg border p-4">
-              <p class="text-muted-foreground text-xs font-medium tracking-wide uppercase">
-                Interní: pravděpodobnosti modelu
-              </p>
-              <dl class="mt-3 grid grid-cols-[5rem_1fr_3.5rem] items-center gap-x-3 gap-y-2 text-sm">
-                {PRIORITIES.map((level) => {
-                  const share = triage.probabilities[level];
-                  return (
-                    <div key={level} class="contents">
-                      <dt
-                        class={cn(level === triage.priority && "font-semibold")}
-                      >
-                        {level}
-                      </dt>
-                      <dd>
-                        <progress
-                          value={share}
-                          max={1}
-                          aria-label={level}
-                          class="bg-border [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-primary block h-1.5 w-full appearance-none overflow-hidden rounded-full"
-                        />
-                      </dd>
-                      <dd class="text-right tabular-nums">{percent(share)}</dd>
-                    </div>
-                  );
-                })}
-              </dl>
-              <p class="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums">
-                <span>{`Mimo štítky: ${percent(triage.outsideMass)}`}</span>
-                <span>{`Model: ${triage.model}`}</span>
-                <span>{`Doba: ${triage.latencyMs} ms`}</span>
-              </p>
-            </div>
-          )}
+          {triage?.status === "done" && <ProbabilityPanel result={triage} />}
         </div>
       </div>
     </section>
+  );
+}
+
+/** The model's distribution, its outside mass, model and latency (internal, D7). */
+export function ProbabilityPanel({ result }: { result: Classification }) {
+  return (
+    <div class="bg-muted mt-4 rounded-lg border p-4">
+      <p class="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+        Interní: pravděpodobnosti modelu
+      </p>
+      <dl class="mt-3 grid grid-cols-[5rem_1fr_3.5rem] items-center gap-x-3 gap-y-2 text-sm">
+        {PRIORITIES.map((level) => {
+          const share = result.probabilities[level];
+          return (
+            <div key={level} class="contents">
+              <dt class={cn(level === result.priority && "font-semibold")}>
+                {level}
+              </dt>
+              <dd>
+                <progress
+                  value={share}
+                  max={1}
+                  aria-label={level}
+                  class="bg-border [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-primary block h-1.5 w-full appearance-none overflow-hidden rounded-full"
+                />
+              </dd>
+              <dd class="text-right tabular-nums">{percent(share)}</dd>
+            </div>
+          );
+        })}
+      </dl>
+      <p class="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums">
+        <span>{`Mimo štítky: ${percent(result.outsideMass)}`}</span>
+        <span>{`Model: ${result.model}`}</span>
+        <span>{`Doba: ${result.latencyMs} ms`}</span>
+      </p>
+    </div>
   );
 }
 

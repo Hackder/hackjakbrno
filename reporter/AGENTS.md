@@ -53,7 +53,7 @@ extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
               (201 { id })        |  (+ identity.ts)       | notify
                                   | background, not awaited
                                   v
-                    triage/classify.ts --Ollama--> saveTriage --> state.ts
+                    triage/classify.ts --model--> saveTriage --> state.ts
 portal tab <--SSE /updates (whole page, morphed)-- updates.ts
 portal: POST /actions/set-final-priority --> setFinalPriority --> state.ts
 state.ts --createTicket (alvao.tsx)--> ALVAO --ticketId--> state.ts
@@ -65,7 +65,8 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 ```
 
 - Triage (`error-categorization.md`): every report gets a priority
-  suggestion from a model, in the background after it is stored (status
+  suggestion from the model in the severity model settings (below; an
+  OpenAI Chat Completions call, local Ollama by default), in the background after it is stored (status
   `pending` → `done` | `unavailable`; a report is never lost or delayed by
   the model, D9). The model sees only the text and the technical context
   from the recording (`triage/context.ts`), never the identity (D11). Its
@@ -74,8 +75,9 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   (`triage/decision.ts`). ONIS sets the final priority in the report
   detail; the probabilities are shown there only (internal, D7) and logged.
   `pnpm test` runs the unit tests (`node --test`); `pnpm eval:triage
-  <tickets.csv> [--split dev|test|all]` scores the same code against ONIS's
-  priorities (`triage/eval-format-example.csv` shows the format only, it
+  <tickets.csv> [--split dev|test|all] [--base-url] [--model]
+  [--api-key-env VAR]` scores the same code (the saved model unless
+  overridden) against ONIS's priorities (`triage/eval-format-example.csv` shows the format only, it
   is not evaluation data).
 
 - Passive metrics: `src/shared/metrics.ts` is the contract (a generic event
@@ -88,13 +90,20 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   updatedAt }` for an OpenAI-compatible API (`apiKey` "" = none), the
   defaults (and the default prompt) until saved. Call it at use time, it
   reads the database (one row, `model_settings`), so a save in Nastavení
-  applies at once. Edited only on the settings page.
+  applies at once. Edited only on the settings page. Triage uses them;
+  "Otestovat" there (`/actions/model-settings/test`, admin-only like the
+  other model-settings actions) runs the saved model
+  on a fixed sample report and shows the result or the failure reason on
+  that tab only (view state, not stored). The default prompt is ONIS's
+  digit prompt (`triage/prompt.ts`); an edited one must still make the
+  model answer one digit 1-4.
 
 - `src/shared/report.ts` (`ReportInputSchema`) is the contract; `api.ts`
   validates it and exports `type Api` for the extension's `hc<Api>()`.
 - `saveReport` in `state.ts` is the one place a report is ingested (add
-  processing steps there); the `Report` read model is derived from the
-  schema. Adding a report field = contract + `schema.ts` column of the same
+  processing steps there; triage starts in `api.ts`, after it, so a report
+  is answered before the model runs); the `Report` read model is derived
+  from the schema, the identity and triage columns grouped. Adding a report field = contract + `schema.ts` column of the same
   name + the view in `web/reports.tsx`.
 - The events are one gzipped JSON blob, served as is to the player
   (`GET /reports/:id/events`, `Content-Encoding: gzip`).

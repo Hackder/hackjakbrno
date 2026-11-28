@@ -97,17 +97,8 @@ export const envSchema = z.object({
     .default("http://127.0.0.1:5191/inference")
     .describe("Dictation: inference URL of whisper.cpp's whisper-server"),
 
-  // Triage: the local model that suggests a report's priority
-  // (src/server/triage/). Without it reports still arrive, unrated.
-  OLLAMA_URL: z
-    .url()
-    .default("http://127.0.0.1:11434")
-    .describe("Triage: Ollama server for the priority model"),
-  TRIAGE_MODEL: z
-    .string()
-    .min(1)
-    .default("qwen3:8b")
-    .describe("Triage: Ollama model that suggests the priority"),
+  // Triage (src/server/triage/): the model itself is set in the portal
+  // (Nastavení → Model závažnosti). Without it reports still arrive, unrated.
   // Generous: the first call loads the model into memory, which takes
   // seconds to tens of seconds; nobody waits on it (it runs after the
   // report is stored).

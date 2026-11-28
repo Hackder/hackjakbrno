@@ -23,6 +23,7 @@ import {
   type Probabilities,
   ProbabilitiesSchema,
 } from "./triage/decision.ts";
+import { SYSTEM_PROMPT } from "./triage/prompt.ts";
 
 // The app's shared state (the reports, the severity model's settings, the
 // portal's users) and its only writer. Everything else reads it through the
@@ -371,15 +372,13 @@ export async function metricsByMinute(
   }));
 }
 
-const DEFAULT_SEVERITY_PROMPT = `Jsi asistent oddělení NIS Masarykova onkologického ústavu. Posuzuješ závažnost hlášení problému v nemocničním informačním systému (NIS). Dostaneš zprávu uživatele (lékaře nebo sestry), stránku či obrazovku, na které problém nastal, chyby z konzole prohlížeče a neúspěšné síťové požadavky.
-
-Závažnost urči podle dopadu na péči o pacienty a na práci oddělení:
-- kritická: znemožňuje práci s pacientem nebo ohrožuje správnost jeho dat (nelze uložit či podat léčbu, chybná data pacienta, nefunguje celý modul),
-- vysoká: důležitá funkce nefunguje a rozumné náhradní řešení není,
-- střední: funkce nefunguje nebo dává chybný výsledek, ale náhradní řešení existuje,
-- nízká: kosmetická vada, drobná nepohodlnost nebo požadavek na změnu.
-
-Odpověz jediným slovem: kritická, vysoká, střední, nebo nízká.`;
+// The defaults point at a local model: the reports stay on the hospital's
+// network (error-categorization.md, D2). The prompt is ONIS's digit prompt:
+// approach A reads the probabilities of one answer token, and a single
+// digit is one token where a word like "kritická" splits into several.
+const DEFAULT_MODEL_BASE_URL = "http://127.0.0.1:11434/v1";
+const DEFAULT_MODEL = "qwen3:8b";
+const DEFAULT_SEVERITY_PROMPT = SYSTEM_PROMPT;
 
 /** How the severity model is reached (an OpenAI-compatible API) and asked. */
 export interface ModelSettings {
@@ -403,9 +402,9 @@ export async function modelSettings(): Promise<ModelSettings> {
   const [row] = await db.select().from(modelSettingsTable);
   if (row === undefined) {
     return {
-      baseUrl: "https://api.openai.com/v1",
+      baseUrl: DEFAULT_MODEL_BASE_URL,
       apiKey: "",
-      model: "gpt-4o-mini",
+      model: DEFAULT_MODEL,
       severityPrompt: DEFAULT_SEVERITY_PROMPT,
       updatedAt: null,
     };

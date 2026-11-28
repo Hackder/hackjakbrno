@@ -591,11 +591,10 @@ async function generateTitle(id: number, input: ReportInput): Promise<void> {
   try {
     const endpoint = await savedEndpoint();
     const started = performance.now();
-    const result = await titleWith(
-      endpoint,
-      input.message,
-      extractContext(input),
-    );
+    const result = await titleWith(endpoint, {
+      text: input.message,
+      screen: extractContext(input).screen,
+    });
     const ms = Math.round(performance.now() - started);
     if (!result.ok) {
       console.error(`Title #${id}: ${endpoint.model}: ${result.error}`);

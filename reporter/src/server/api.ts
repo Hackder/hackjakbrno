@@ -5,15 +5,22 @@ import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
 import { MetricBatchSchema } from "../shared/metrics.ts";
-import { ReportInputSchema } from "../shared/report.ts";
+import { type ReportInput, ReportInputSchema } from "../shared/report.ts";
+import { identityOf } from "./identity.ts";
 import { listManuals, manualPdf, searchManuals } from "./manuals.ts";
-import { saveMetrics, saveReport } from "./state.ts";
+import { saveMetrics, saveReport, saveTriage } from "./state.ts";
 import { transcribe } from "./transcribe.ts";
+import { classify } from "./triage/classify.ts";
+import { extractContext } from "./triage/context.ts";
 
 // The extension's API, called from its background service worker through
 // the typed client (`hc<Api>(serverUrl)`). Mounted before the portal's
 // password gate (src/server/web/web.tsx): the extension has no portal
 // login. Errors answer `{ error, message }`, the message in Czech.
+//
+// A report is stored first and answered at once; the model's priority
+// suggestion follows in the background and reaches the portal over its
+// stream. Reporting never waits for, or fails with, the model (D9).
 
 /** A report is under 1 MB of JSON (10-20 s of replay); ample headroom. */
 const REPORT_BODY_LIMIT = 50 * 1024 * 1024;
@@ -64,7 +71,9 @@ export const api = new Hono()
     }),
     sValidator("json", ReportInputSchema, rejectInvalid("Neplatné hlášení")),
     async (context) => {
-      const id = await saveReport(context.req.valid("json"));
+      const input = context.req.valid("json");
+      const id = await saveReport(input, identityOf(context.req));
+      void triage(id, input);
       return context.json({ id }, 201);
     },
   )
@@ -144,3 +153,25 @@ export const api = new Hono()
   });
 
 export type Api = typeof api;
+
+/**
+ * Asks the model for the report's priority and stores the answer. Sees
+ * only the text and the technical context, never the identity (D11).
+ * Logs the probabilities (D7): they are the eval's raw material.
+ */
+async function triage(id: number, input: ReportInput): Promise<void> {
+  const result = await classify(input.message, extractContext(input));
+  if (result !== null) {
+    const shares = Object.entries(result.probabilities)
+      .map(([priority, p]) => `${priority} ${p.toFixed(3)}`)
+      .join(", ");
+    console.log(
+      `Triage #${id}: ${shares}; outside ${result.outsideMass.toFixed(3)} -> ${result.priority} (${result.model}, ${result.latencyMs} ms)`,
+    );
+  }
+  try {
+    await saveTriage(id, result);
+  } catch (error) {
+    console.error(`Triage #${id}: storing the result failed`, error);
+  }
+}

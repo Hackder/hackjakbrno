@@ -2,9 +2,11 @@ import {
   blob,
   index,
   integer,
+  real,
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
+import { PRIORITIES } from "./triage/decision.ts";
 
 // Instants are epoch milliseconds, which keeps `Date` out of the way.
 
@@ -23,6 +25,29 @@ export const reports = sqliteTable("reports", {
   /** The report's ticket in ALVAO; null until it is created, or when that failed. */
   ticketId: integer("ticket_id"),
   eventsGzip: blob("events_gzip", { mode: "buffer" }).notNull(),
+
+  // Who sent it (src/server/identity.ts). Null on reports from before.
+  reporterName: text("reporter_name"),
+  reporterLogin: text("reporter_login"),
+  reporterRole: text("reporter_role"),
+  reporterDepartment: text("reporter_department"),
+  reporterWorkstation: text("reporter_workstation"),
+  nisVersion: text("nis_version"),
+
+  // The model's suggestion (src/server/triage/). Null status: a report from
+  // before triage; the rest is set once the status is "done".
+  triageStatus: text("triage_status", {
+    enum: ["pending", "done", "unavailable"],
+  }),
+  suggestedPriority: text("suggested_priority", { enum: PRIORITIES }),
+  /** JSON: a probability per level (ProbabilitiesSchema). */
+  triageProbabilities: text("triage_probabilities"),
+  triageOutsideMass: real("triage_outside_mass"),
+  triageModel: text("triage_model"),
+  triageLatencyMs: integer("triage_latency_ms"),
+
+  /** The priority ONIS set; null until they do. */
+  finalPriority: text("final_priority", { enum: PRIORITIES }),
 });
 
 /**

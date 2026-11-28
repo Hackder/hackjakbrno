@@ -10,18 +10,25 @@ import { createTicket } from "./alvao.tsx";
 import { revokeUserDevices } from "./auth/devices.ts";
 import { hashPassword } from "./auth/password.ts";
 import { db } from "./db.ts";
+import type { Identity } from "./identity.ts";
 import {
   metricEvents,
   modelSettings as modelSettingsTable,
   reports,
   users,
 } from "./schema.ts";
+import type { Classification } from "./triage/classify.ts";
+import {
+  type Priority,
+  type Probabilities,
+  ProbabilitiesSchema,
+} from "./triage/decision.ts";
 
 // The app's shared state (the reports, the severity model's settings, the
-// portal's users) and
-// its only writer. Everything else
-// reads it through the functions below or asks for a change through
-// `saveReport`; every change notifies the listeners, which are the tabs'
+// portal's users) and its only writer. Everything else reads it through the
+// functions below or asks for a change through the writers (`saveReport`,
+// `saveTriage`, `setFinalPriority`, ...); every change notifies the
+// listeners, which are the tabs'
 // /updates streams, so each open portal tab re-renders. The database is
 // the truth: pages read it on every render.
 
@@ -48,17 +55,27 @@ function notify(): void {
 
 /**
  * Ingests a report from the extension: the one place a report enters the
- * app. Every contract field is stored in its column of the same name.
- * Returns its id once stored; its ALVAO ticket is created after that.
+ * app. Every contract field is stored in its column of the same name, with
+ * who sent it; its triage starts pending. Returns its id once stored; its
+ * ALVAO ticket is created after that.
  */
-export async function saveReport(report: ReportInput): Promise<number> {
-  const { events, ...fields } = report;
+export async function saveReport(
+  { events, ...fields }: ReportInput,
+  identity: Identity,
+): Promise<number> {
   const [row] = await db
     .insert(reports)
     .values({
       ...fields,
       createdAtMs: Temporal.Now.instant().epochMilliseconds,
       eventsGzip: await gzipAsync(JSON.stringify(events)),
+      reporterName: identity.name,
+      reporterLogin: identity.login,
+      reporterRole: identity.role,
+      reporterDepartment: identity.department,
+      reporterWorkstation: identity.workstation,
+      nisVersion: identity.nisVersion,
+      triageStatus: "pending",
     })
     .returning({ id: reports.id });
   assert(row !== undefined, "an insert of one row returns that row");
@@ -138,17 +155,117 @@ export function startTicketRetries(): void {
   setInterval(() => void retryTicketsLogged(), TICKET_RETRY_MS).unref();
 }
 
-type ReportRow = Omit<typeof reports.$inferSelect, "eventsGzip">;
-
-/** A stored report without its events: the row, `createdAtMs` as an instant. */
-export interface Report extends Omit<ReportRow, "createdAtMs"> {
-  createdAt: Temporal.Instant;
+/** The model's result for a report (null: the model was unavailable). */
+export async function saveTriage(
+  id: number,
+  result: Classification | null,
+): Promise<void> {
+  await db
+    .update(reports)
+    .set(
+      result === null
+        ? { triageStatus: "unavailable" }
+        : {
+            triageStatus: "done",
+            suggestedPriority: result.priority,
+            triageProbabilities: JSON.stringify(result.probabilities),
+            triageOutsideMass: result.outsideMass,
+            triageModel: result.model,
+            triageLatencyMs: result.latencyMs,
+          },
+    )
+    .where(eq(reports.id, id));
+  notify();
 }
 
-function toReport({ createdAtMs, ...rest }: ReportRow): Report {
+/** ONIS's priority for a report; null takes it back. */
+export async function setFinalPriority(
+  id: number,
+  priority: Priority | null,
+): Promise<void> {
+  await db
+    .update(reports)
+    .set({ finalPriority: priority })
+    .where(eq(reports.id, id));
+  notify();
+}
+
+/** The model's suggestion, as far as it got. */
+export type Triage =
+  | { status: "pending" | "unavailable" }
+  | {
+      status: "done";
+      priority: Priority;
+      probabilities: Probabilities;
+      outsideMass: number;
+      model: string;
+      latencyMs: number;
+    };
+
+/** A stored report without its events. */
+export interface Report {
+  id: number;
+  createdAt: Temporal.Instant;
+  message: string;
+  pageUrl: string;
+  pageTitle: string;
+  userAgent: string;
+  /** Null on reports from before identities were stored. */
+  identity: Identity | null;
+  /** Null on reports from before triage. */
+  triage: Triage | null;
+  finalPriority: Priority | null;
+  /** The report's ticket in ALVAO; null until it is created. */
+  ticketId: number | null;
+}
+
+type ReportRow = Omit<typeof reports.$inferSelect, "eventsGzip">;
+
+// Drizzle types the rows from src/server/schema.ts, which is what wrote them.
+function toReport(row: ReportRow): Report {
   return {
-    ...rest,
-    createdAt: Temporal.Instant.fromEpochMilliseconds(createdAtMs),
+    id: row.id,
+    createdAt: Temporal.Instant.fromEpochMilliseconds(row.createdAtMs),
+    message: row.message,
+    pageUrl: row.pageUrl,
+    pageTitle: row.pageTitle,
+    userAgent: row.userAgent,
+    identity:
+      row.reporterName === null
+        ? null
+        : {
+            name: row.reporterName,
+            login: row.reporterLogin ?? "",
+            role: row.reporterRole ?? "",
+            department: row.reporterDepartment ?? "",
+            workstation: row.reporterWorkstation ?? "",
+            nisVersion: row.nisVersion ?? "",
+          },
+    triage: toTriage(row),
+    finalPriority: row.finalPriority,
+    ticketId: row.ticketId,
+  };
+}
+
+function toTriage(row: ReportRow): Triage | null {
+  if (row.triageStatus !== "done") {
+    return row.triageStatus === null ? null : { status: row.triageStatus };
+  }
+  const json = jsonParse(row.triageProbabilities ?? "");
+  const probabilities = ProbabilitiesSchema.safeParse(
+    json.ok ? json.value : null,
+  );
+  assert(
+    probabilities.success && row.suggestedPriority !== null,
+    "saveTriage writes the probabilities and the priority with status done",
+  );
+  return {
+    status: "done",
+    priority: row.suggestedPriority,
+    probabilities: probabilities.data,
+    outsideMass: row.triageOutsideMass ?? 0,
+    model: row.triageModel ?? "",
+    latencyMs: row.triageLatencyMs ?? 0,
   };
 }
 

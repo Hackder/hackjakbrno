@@ -24,7 +24,9 @@ import {
   modelSettings,
   readReportEventsGzip,
   saveModelSettings,
+  setFinalPriority,
 } from "../state.ts";
+import { PRIORITIES } from "../triage/decision.ts";
 import { exhaustiveCheck } from "../utils.ts";
 import { type AppEnv, authGate, canManageDevice, mountAuth } from "./auth.tsx";
 import { busyActions } from "./busy.ts";
@@ -397,6 +399,21 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
 
   app.post("/actions/remove-model-api-key", async (context) => {
     await saveModelSettings({ apiKey: "" });
+    return context.body(null, 204);
+  });
+
+  /** ONIS sets a report's final priority ("none" takes it back). */
+  app.post("/actions/set-final-priority", async (context) => {
+    const query = z
+      .object({
+        report: z.coerce.number().int().positive(),
+        priority: z.enum([...PRIORITIES, "none"]),
+      })
+      .safeParse(context.req.query());
+    if (query.success) {
+      const { report, priority } = query.data;
+      await setFinalPriority(report, priority === "none" ? null : priority);
+    }
     return context.body(null, 204);
   });
 

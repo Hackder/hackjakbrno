@@ -1,14 +1,19 @@
 import type { JSX } from "hono/jsx/jsx-runtime";
 import { deviceLabel } from "../auth/devices.ts";
-import type { Account, Report } from "../state.ts";
+import type { Account, Report, Triage } from "../state.ts";
+import { PRIORITIES, type Priority } from "../triage/decision.ts";
+import { cn, exhaustiveCheck } from "../utils.ts";
+import { BusyLabel } from "./components/busy.tsx";
 import { Icon } from "./components/icon.tsx";
 import { LivePage } from "./layout.tsx";
 import { Replay } from "./replay.tsx";
+import { busy } from "./post.ts";
 
 // The portal's two pages: every report (/), and one report with its replay
 // (/reports/:id). Like every page they are one function of state, rendered
 // on load and again on every change over the tab's /updates stream, so a
-// report sent from the extension shows up in every open tab at once.
+// report sent from the extension shows up in every open tab at once, and
+// so does the model's priority suggestion when it follows.
 
 const ZONE = "Europe/Prague";
 
@@ -83,7 +88,7 @@ export function ReportsPage({
             <li key={report.id} id={`report-${report.id}`}>
               <a
                 href={`/reports/${report.id}`}
-                class="hover:bg-accent focus-visible:bg-accent grid gap-x-6 gap-y-1 px-4 py-3.5 outline-none sm:grid-cols-[8.5rem_1fr] sm:px-5"
+                class="hover:bg-accent focus-visible:bg-accent grid gap-x-6 gap-y-1 px-4 py-3.5 outline-none sm:grid-cols-[8.5rem_1fr_auto] sm:px-5"
               >
                 <span class="text-muted-foreground text-sm tabular-nums sm:pt-px">
                   {shortTime(report.createdAt, now)}
@@ -103,6 +108,9 @@ export function ReportsPage({
                     <span class="truncate">{report.pageUrl}</span>
                   </span>
                 </span>
+                <span class="sm:pt-px">
+                  <PriorityMark report={report} />
+                </span>
               </a>
             </li>
           ))}
@@ -110,6 +118,184 @@ export function ReportsPage({
       )}
     </LivePage>
   );
+}
+
+const BADGE =
+  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap";
+
+/** Each level's color, most severe the loudest. */
+const PRIORITY_TONE = {
+  Kritická: "text-destructive border-destructive/50",
+  Vysoká: "text-warning border-warning/60",
+  Střední: "text-primary border-primary/50",
+  Nízká: "text-muted-foreground border-input",
+} satisfies Record<Priority, string>;
+
+/**
+ * The model's suggestion, or where it stands. Dashed: only a suggestion
+ * until ONIS sets the final priority.
+ */
+function Suggestion({ triage }: { triage: Triage | null }) {
+  if (triage === null) {
+    return null;
+  }
+  switch (triage.status) {
+    case "pending":
+      return (
+        <span class={cn(BADGE, "text-muted-foreground border-dashed")}>
+          <Icon icon="hourglass" aria-hidden="true" />
+          čeká na model
+        </span>
+      );
+    case "unavailable":
+      return (
+        <span
+          class={cn(BADGE, "text-muted-foreground border-dashed")}
+          title="Prioritu stanoví ONIS ručně."
+        >
+          <Icon icon="prohibit" aria-hidden="true" />
+          model nedostupný
+        </span>
+      );
+    case "done":
+      return (
+        <span
+          class={cn(BADGE, "border-dashed", PRIORITY_TONE[triage.priority])}
+          title="Návrh modelu; konečnou prioritu stanoví ONIS."
+        >
+          <Icon icon="sparkle" aria-hidden="true" />
+          {`návrh: ${triage.priority}`}
+        </span>
+      );
+    default:
+      return exhaustiveCheck(triage);
+  }
+}
+
+/** The list's mark: ONIS's final priority (solid) once set, else the suggestion. */
+function PriorityMark({ report }: { report: Report }) {
+  if (report.finalPriority === null) {
+    return <Suggestion triage={report.triage} />;
+  }
+  return (
+    <span
+      class={cn(
+        BADGE,
+        "bg-card font-semibold",
+        PRIORITY_TONE[report.finalPriority],
+      )}
+      title="Priorita stanovená ONIS"
+    >
+      <Icon icon="check" aria-hidden="true" />
+      {report.finalPriority}
+    </span>
+  );
+}
+
+/**
+ * The report's priority: ONIS's final choice (buttons, one per level, and
+ * one to take it back) and the model's suggestion with its probabilities.
+ * The probabilities are internal (D7): only ONIS sees them, for checking
+ * the model.
+ */
+function PrioritySection({ report }: { report: Report }) {
+  const { triage } = report;
+  return (
+    <section aria-labelledby="priority-title" class="mt-10">
+      <h2 id="priority-title" class="text-lg font-semibold">
+        Priorita
+      </h2>
+      <div class="mt-4 grid gap-8 md:grid-cols-2">
+        <fieldset>
+          <legend class="text-muted-foreground text-sm">
+            Konečná priorita (ONIS)
+          </legend>
+          <div class="mt-2 flex flex-wrap gap-2">
+            {[...PRIORITIES, null].map((level) => {
+              const pressed = report.finalPriority === level;
+              const action = busy("final", String(report.id), level ?? "none");
+              return (
+                <button
+                  key={level ?? "none"}
+                  type="button"
+                  aria-pressed={pressed ? "true" : "false"}
+                  class={cn(
+                    "inline-flex h-8 items-center rounded-md border px-3 text-sm font-medium transition-colors",
+                    pressed
+                      ? "bg-primary text-primary-foreground border-primary"
+                      : "bg-background hover:bg-accent border-input",
+                    !pressed && level !== null && PRIORITY_TONE[level],
+                  )}
+                  data-on:click={action.post("/actions/set-final-priority", [
+                    ["report", String(report.id)],
+                    ["priority", level ?? "none"],
+                  ])}
+                  data-attr:aria-busy={action.aria}
+                >
+                  <BusyLabel label={level ?? "Nestanoveno"} />
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+        <div>
+          <h3 class="text-muted-foreground text-sm">Návrh modelu</h3>
+          <div class="mt-2">
+            {triage === null ? (
+              <span class="text-muted-foreground text-sm">
+                Hlášení je starší než návrhy priority.
+              </span>
+            ) : (
+              <Suggestion triage={triage} />
+            )}
+          </div>
+          {triage?.status === "done" && (
+            <div class="bg-muted mt-4 rounded-lg border p-4">
+              <p class="text-muted-foreground text-xs font-medium tracking-wide uppercase">
+                Interní: pravděpodobnosti modelu
+              </p>
+              <dl class="mt-3 grid grid-cols-[5rem_1fr_3.5rem] items-center gap-x-3 gap-y-2 text-sm">
+                {PRIORITIES.map((level) => {
+                  const share = triage.probabilities[level];
+                  return (
+                    <div key={level} class="contents">
+                      <dt
+                        class={cn(level === triage.priority && "font-semibold")}
+                      >
+                        {level}
+                      </dt>
+                      <dd>
+                        <progress
+                          value={share}
+                          max={1}
+                          aria-label={level}
+                          class="bg-border [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-primary block h-1.5 w-full appearance-none overflow-hidden rounded-full"
+                        />
+                      </dd>
+                      <dd class="text-right tabular-nums">{percent(share)}</dd>
+                    </div>
+                  );
+                })}
+              </dl>
+              <p class="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums">
+                <span>{`Mimo štítky: ${percent(triage.outsideMass)}`}</span>
+                <span>{`Model: ${triage.model}`}</span>
+                <span>{`Doba: ${triage.latencyMs} ms`}</span>
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** "62,5 %". */
+function percent(share: number): string {
+  return share.toLocaleString("cs-CZ", {
+    style: "percent",
+    maximumFractionDigits: 1,
+  });
 }
 
 interface FactProps {
@@ -190,7 +376,18 @@ export function ReportPage({
                 {deviceLabel(report.userAgent)}
               </span>
             </Fact>
+            {report.identity !== null && (
+              <>
+                <Fact label="Nahlásil(a)">
+                  {`${report.identity.name} (${report.identity.login}), ${report.identity.role}`}
+                </Fact>
+                <Fact label="Pracoviště">{report.identity.department}</Fact>
+                <Fact label="Stanice">{report.identity.workstation}</Fact>
+                <Fact label="Verze NIS">{report.identity.nisVersion}</Fact>
+              </>
+            )}
           </dl>
+          <PrioritySection report={report} />
           <section aria-labelledby="replay-title" class="mt-10">
             <h2 id="replay-title" class="text-lg font-semibold">
               Záznam před nahlášením

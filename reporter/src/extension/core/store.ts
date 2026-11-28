@@ -56,12 +56,13 @@ export type Tab = "report" | "docs";
 
 /**
  * The help suggestion of the report being written (or just sent): being
- * asked for, the server's answer (`solved` once the user says whether it
- * helped), or no answer at all.
+ * asked for (again: the answer shown so far stays, as `previous`), the
+ * server's answer (`solved` once the user says whether it helped), or no
+ * answer at all.
  */
 export type Suggestion =
   | { status: "off" }
-  | { status: "loading" }
+  | { status: "loading"; previous: HintResponse | undefined }
   | { status: "done"; response: HintResponse; solved: boolean | undefined }
   | { status: "failed" };
 
@@ -311,10 +312,16 @@ export async function submit() {
   }
   // The suggestion shown goes with the report; one still coming is dropped.
   stopHint();
-  const { suggestion } = state;
-  if (suggestion.status === "loading") {
-    setState({ suggestion: { status: "off" } });
+  if (state.suggestion.status === "loading") {
+    const { previous } = state.suggestion;
+    setState({
+      suggestion:
+        previous === undefined
+          ? { status: "off" }
+          : { status: "done", response: previous, solved: undefined },
+    });
   }
+  const { suggestion } = state;
   // The recording up to now; once the report is in, the recorder lets go.
   const sending: ReportState = { status: "sending", draft: report.draft };
   setState({ report: sending });
@@ -350,7 +357,7 @@ export async function submit() {
 // Help suggestion (shared/hint.ts)
 
 /** A pause in typing this long asks again, with the text. */
-const HINT_PAUSE_MS = 1800;
+const HINT_PAUSE_MS = 2000;
 let hintTimer: ReturnType<typeof setTimeout> | undefined;
 /** The one request in flight. */
 let hintController: AbortController | undefined;
@@ -365,7 +372,8 @@ function stopHint() {
   hintMessage = undefined;
 }
 
-// Asks once the user stops typing, unless the text is what was asked for.
+// Asks once the user stops typing, unless the text is what was asked for;
+// never from a cache: the manuals change.
 function scheduleHint() {
   clearTimeout(hintTimer);
   hintTimer = setTimeout(() => {
@@ -387,7 +395,14 @@ async function askHint(request: Omit<HintRequest, "events">) {
   const controller = new AbortController();
   hintController = controller;
   hintMessage = request.message;
-  setState({ suggestion: { status: "loading" } });
+  const { suggestion } = state;
+  let previous: HintResponse | undefined;
+  if (suggestion.status === "done") {
+    previous = suggestion.response;
+  } else if (suggestion.status === "loading") {
+    previous = suggestion.previous;
+  }
+  setState({ suggestion: { status: "loading", previous } });
   const { events } = await collectRecording();
   if (hintController !== controller) {
     return;

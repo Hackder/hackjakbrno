@@ -3,92 +3,118 @@ import { setSolved, type Suggestion } from "../core/store.ts";
 import { Icon } from "./icons.tsx";
 
 // The help suggestion under the report form (or under the confirmation,
-// with the setting on "sent"): while it is looked for, what is being
-// looked at; then the tip, its steps and the manuals it comes from, which
-// open in the report tab's reader. Nothing found or no answer is one quiet
-// line: the report goes on either way.
+// with the setting on "sent"). The first time, while it is looked for,
+// what is being read; then the tip, its steps and the manuals it comes
+// from, which open in the report tab's reader. Asked again (the user
+// paused typing), the answer shown stays, dimmed, until the new one
+// replaces it. Not sure or nothing found: a prompt to describe the
+// problem; a fault of the system: one neutral line; no answer: nothing.
 
 interface HintProps {
   suggestion: Suggestion;
   /** What the loading state names as already read (the page, errors, text). */
   read: string[];
-  /** The report is already sent: no "Pomohlo to?", no "Odešlete". */
+  /** The report is already sent: no prompt to describe, no "Pomohlo to?". */
   sent: boolean;
   onOpen: (manual: HintManual) => void;
 }
 
-/** The heading of a hint by what the problem looks like. */
-const HEADS = {
-  uzivatel: "Možné řešení",
-  nejasne: "Možné řešení",
-  porucha: "Vypadá to na chybu systému",
-  pozadavek: "Vypadá to na požadavek na změnu",
-} satisfies Record<HintResponse["kind"], string>;
-
 export function Hint({ suggestion, read, sent, onOpen }: HintProps) {
-  const then = sent
-    ? "IT se na to podívá."
-    : "Odešlete hlášení, IT se na to podívá.";
   switch (suggestion.status) {
     case "off":
+    case "failed":
       return null;
     case "loading":
-      return (
-        <section class="suggest" aria-live="polite" aria-busy="true">
-          <div class="seek">
-            <p class="seek__title">
-              <Icon name="spinner" size={16} />
-              Hledám možné řešení v návodech…
-            </p>
-            <ul class="seek__steps">
-              {read.map((item) => (
-                <li key={item}>
-                  <Icon name="check" size={14} />
-                  <span>{item}</span>
-                </li>
-              ))}
-              <li data-now>
-                <Icon name="chevron" size={14} />
-                <span>Procházím návody</span>
-              </li>
-            </ul>
-            <div class="seek__ghost" aria-hidden="true">
-              <i />
-              <i />
-              <i />
-            </div>
-          </div>
-        </section>
-      );
-    case "failed":
-      return <Quiet text={`Možné řešení teď nejde vyhledat. ${then}`} />;
-    case "done":
-      break;
-  }
-  const { response, solved } = suggestion;
-  switch (response.status) {
-    case "unavailable":
-      return <Quiet text={`Možné řešení teď nejde vyhledat. ${then}`} />;
-    case "none":
-      return (
-        <Quiet
-          text={
-            response.kind === "porucha"
-              ? `Vypadá to na chybu systému, opraví ji IT. ${sent ? "" : "Odešlete hlášení."}`
-              : `V návodech se k tomu nic nenašlo. ${then}`
-          }
+      // Nothing shown so far (or nothing to show): the full loading state.
+      return suggestion.previous === undefined ||
+        suggestion.previous.status === "unavailable" ? (
+        <Seek read={read} />
+      ) : (
+        <Answer
+          response={suggestion.previous}
+          solved={undefined}
+          busy
+          sent={sent}
+          onOpen={onOpen}
         />
       );
-    case "hint":
-      break;
+    case "done":
+      return (
+        <Answer
+          response={suggestion.response}
+          solved={suggestion.solved}
+          busy={false}
+          sent={sent}
+          onOpen={onOpen}
+        />
+      );
   }
-  const { kind, text, steps, manuals } = response;
-  const solvable = kind === "uzivatel" || kind === "nejasne";
+}
+
+function Seek({ read }: { read: string[] }) {
   return (
-    <section class="suggest" aria-live="polite">
+    <section class="suggest" aria-live="polite" aria-busy="true">
+      <div class="seek">
+        <p class="seek__title">
+          <Icon name="spinner" size={16} />
+          Hledám možné řešení v návodech…
+        </p>
+        <ul class="seek__steps">
+          {read.map((item) => (
+            <li key={item}>
+              <Icon name="check" size={14} />
+              <span>{item}</span>
+            </li>
+          ))}
+          <li data-now>
+            <Icon name="chevron" size={14} />
+            <span>Procházím návody</span>
+          </li>
+        </ul>
+        <div class="seek__ghost" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+interface AnswerProps {
+  response: HintResponse;
+  solved: boolean | undefined;
+  /** Being asked again: dimmed, with a small spinner. */
+  busy: boolean;
+  sent: boolean;
+  onOpen: (manual: HintManual) => void;
+}
+
+function Answer({ response, solved, busy, sent, onOpen }: AnswerProps) {
+  const { status, kind, text, steps, manuals } = response;
+  if (status === "unavailable") {
+    return null;
+  }
+  if (kind === "porucha") {
+    return (
+      <Quiet
+        busy={busy}
+        text="Vypadá to na chybu systému. IT dostane podrobnosti se záznamem."
+      />
+    );
+  }
+  if (status === "none" || kind === "nejasne") {
+    return sent ? null : (
+      <Quiet busy={busy} text="Popište, co se stalo, a zkusím najít řešení." />
+    );
+  }
+  return (
+    <section class="suggest" aria-live="polite" aria-busy={busy}>
       <p class="suggest__head">
-        <Icon name="bulb" size={16} />
-        {HEADS[kind]}
+        <Icon name={busy ? "spinner" : "bulb"} size={16} />
+        {kind === "uzivatel"
+          ? "Možné řešení"
+          : "Vypadá to na požadavek na změnu"}
         {manuals.length > 0 && <small>z návodů, ověřte si ho</small>}
       </p>
       <div class="answer">
@@ -128,14 +154,21 @@ export function Hint({ suggestion, read, sent, onOpen }: HintProps) {
           </div>
         )}
       </div>
-      {solvable && !sent && <Helped solved={solved} />}
+      {kind === "uzivatel" && !sent && <Helped solved={solved} busy={busy} />}
     </section>
   );
 }
 
 // "Pomohlo to?": solved, the report may be closed without sending (and
 // closing does not ask first); either way it can still be sent.
-function Helped({ solved }: { solved: boolean | undefined }) {
+function Helped({
+  solved,
+  busy,
+}: {
+  solved: boolean | undefined;
+  /** The answer is being replaced: not to be rated now. */
+  busy: boolean;
+}) {
   if (solved !== undefined) {
     return (
       <p class="helped__done">
@@ -152,6 +185,7 @@ function Helped({ solved }: { solved: boolean | undefined }) {
       <button
         type="button"
         class="btn btn--small"
+        disabled={busy}
         onClick={() => setSolved(false)}
       >
         Nepomohlo
@@ -159,6 +193,7 @@ function Helped({ solved }: { solved: boolean | undefined }) {
       <button
         type="button"
         class="btn btn--small btn--green"
+        disabled={busy}
         onClick={() => setSolved(true)}
       >
         <Icon name="check" size={14} />
@@ -168,11 +203,11 @@ function Helped({ solved }: { solved: boolean | undefined }) {
   );
 }
 
-function Quiet({ text }: { text: string }) {
+function Quiet({ text, busy }: { text: string; busy: boolean }) {
   return (
-    <section class="suggest" aria-live="polite">
+    <section class="suggest" aria-live="polite" aria-busy={busy}>
       <p class="quiet">
-        <Icon name="docs" size={16} />
+        <Icon name={busy ? "spinner" : "docs"} size={16} />
         {text}
       </p>
     </section>

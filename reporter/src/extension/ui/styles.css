@@ -612,8 +612,15 @@ a.btn {
     opacity: 0;
   }
 }
+/* Asked again: the answer shown stays, dimmed, until the new one replaces it. */
+.suggest :is(.answer, .quiet, .helped) {
+  transition: opacity 200ms ease-out;
+}
+.suggest[aria-busy="true"] :is(.answer, .quiet, .helped) {
+  opacity: 0.5;
+}
 @media (prefers-reduced-motion: reduce) {
-  .seek .icon--spinner,
+  .suggest .icon--spinner,
   .seek__ghost i,
   .answer {
     animation: none;

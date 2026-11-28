@@ -9,6 +9,8 @@ import {
   type Kind,
   type KindDefinition,
   SAME_BOOST,
+  stems,
+  wordScore,
 } from "./kinds.ts";
 
 // The built-in search, in the reporter's own libSQL database: nothing to
@@ -24,8 +26,7 @@ import {
 // `exact` value, from FTS5 (bm25 order) and from the vector index; each
 // candidate's text fields are scored apart, each the better of two
 // similarities in 0..1: the cosine of the two embeddings and the cosine of
-// the two texts' word sets (words cut to STEM letters, diacritics and case
-// folded: Czech inflects the ends); for typed text instead of an item, the
+// the two texts' word sets (stems in kinds.ts); for typed text instead of an item, the
 // share of its words the item has (a short query against a long text). The
 // closest field counts, plus the boost, from the kind's minScore. Both are
 // in 0..1 with 1 = the same, so one threshold and one shown percentage fit
@@ -90,8 +91,6 @@ export function openAiEmbedder({
   };
 }
 
-/** Letters a word is compared by: enough for the stem of a Czech word. */
-const STEM = 5;
 /** Candidates taken from each list (FTS5, vectors) per text field. */
 const CANDIDATES = 50;
 /** Texts embedded per endpoint call. */
@@ -110,38 +109,6 @@ function namesOf({
   group = "",
 }: KindDefinition): MetaNames {
   return { exact, boost, group };
-}
-
-// A text's word set: words of 3+ letters, folded as FTS5's unicode61
-// with remove_diacritics 2 folds them, a longer word's last vowel off
-// (plán/plánu), cut to STEM letters.
-function stems(text: string): Set<string> {
-  const words = text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .match(/[\p{L}\p{N}]{3,}/gu);
-  return new Set(
-    (words ?? []).map((word) =>
-      (word.length > 4 ? word.replace(/[aeiouy]$/u, "") : word).slice(0, STEM),
-    ),
-  );
-}
-
-// How alike two word sets are: their cosine, or with `typed` the share of
-// the query's (a) words that b has. A word matches one it starts or ends
-// (plan, planovani), as FTS5's prefix query found it.
-function wordScore(a: Set<string>, b: Set<string>, typed: boolean): number {
-  const theirs = [...b];
-  const shared = [...a].filter(
-    (word) =>
-      b.has(word) ||
-      theirs.some((other) => other.startsWith(word) || word.startsWith(other)),
-  ).length;
-  if (shared === 0) {
-    return 0;
-  }
-  return typed ? shared / a.size : shared / Math.sqrt(a.size * b.size);
 }
 
 function cosine(a: number[], b: number[]): number {

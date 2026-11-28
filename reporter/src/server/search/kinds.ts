@@ -98,3 +98,47 @@ export interface Backend {
    */
   catchUp(): Promise<void>;
 }
+
+/** Letters a word is compared by: enough for the stem of a Czech word. */
+const STEM = 5;
+
+/**
+ * A text's word set, how texts are compared by words in every backend:
+ * words of 3+ letters, folded as the built-in FTS5 (unicode61,
+ * remove_diacritics 2) folds them, a longer word's last vowel off
+ * (plán/plánu), cut to STEM letters (Czech inflects the ends).
+ */
+export function stems(text: string): Set<string> {
+  const words = text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]{3,}/gu);
+  return new Set(
+    (words ?? []).map((word) =>
+      (word.length > 4 ? word.replace(/[aeiouy]$/u, "") : word).slice(0, STEM),
+    ),
+  );
+}
+
+/**
+ * How alike two word sets are: their cosine, or with `typed` the share of
+ * the query's (a) words that b has. A word matches one it starts or ends
+ * (plan, planovani), as the built-in FTS5 prefix query finds it.
+ */
+export function wordScore(
+  a: Set<string>,
+  b: Set<string>,
+  typed: boolean,
+): number {
+  const theirs = [...b];
+  const shared = [...a].filter(
+    (word) =>
+      b.has(word) ||
+      theirs.some((other) => other.startsWith(word) || word.startsWith(other)),
+  ).length;
+  if (shared === 0) {
+    return 0;
+  }
+  return typed ? shared / a.size : shared / Math.sqrt(a.size * b.size);
+}

@@ -8,6 +8,8 @@ import {
   KINDS,
   type Query,
   SAME_BOOST,
+  stems,
+  wordScore,
 } from "./kinds.ts";
 
 // The search in InterSystems IRIS (reporter/iris/), tables made by
@@ -15,9 +17,10 @@ import {
 // signature, its user's words and its error text, and manuals' chunks
 // (Similarity.DocumentChunk), each its text and manual. IRIS turns the
 // texts into vectors itself (EMBEDDING columns, a multilingual sentence
-// model, also EMBEDDING() of typed text), and one SQL query ranks the
-// items against an indexed report or typed text. IRIS is reached over
-// HTTP: one SQL statement per call through the Atelier REST API
+// model, also EMBEDDING() of typed text): one SQL query ranks reports
+// against an indexed report; chunks get their meaning score from IRIS and
+// their word score here (kinds.ts), as in the built-in backend. IRIS is
+// reached over HTTP: one SQL statement per call through the Atelier REST API
 // (`/api/atelier/v1/<namespace>/action/query`, the API the VS Code
 // ObjectScript extension uses), so no driver and no ObjectScript.
 
@@ -97,13 +100,14 @@ const REASONS = {
 
 const ChunkHitSchema = z.object({
   ChunkId: z.coerce.number(),
+  Words: z.string().nullish(),
   Score: z.coerce.number(),
 });
 
 /**
  * The IRIS backend: reports, searched `like` an indexed report by its
  * stored vectors (no model call), and manuals' chunks, searched by typed
- * text (embedded by IRIS per query), ranked by meaning alone.
+ * text (embedded by IRIS per query) and its words.
  */
 export function irisBackend(connection: IrisConnection): Backend {
   return {
@@ -215,7 +219,9 @@ export function irisBackend(connection: IrisConnection): Backend {
           // SAFETY: the kind is "report".
           return hits as Hit<K>[];
         }
-        // The chunks closest in meaning to the typed text, from minScore.
+        // The chunks closest to the typed text, each by the better of
+        // meaning and words (as the built-in backend), from minScore: the
+        // multilingual model alone scores short Czech queries low.
         case "document_chunk": {
           if ("like" in query) {
             throw new Error("IRIS: chunks are searched only by typed text");
@@ -224,21 +230,34 @@ export function irisBackend(connection: IrisConnection): Backend {
           const { text = "" } = query.fields as Partial<
             Fields<"document_chunk">
           >;
+          // Every chunk (manuals' chunks are few): IRIS gives the meaning,
+          // the words are compared here, the closer counts. The text goes
+          // out with a space in front: the Atelier API turns a value that
+          // starts like JSON ("[SCREEN 2: …]") into JSON, or fails on it.
           const rows = await irisQuery(
             connection,
             ChunkHitSchema,
-            `SELECT TOP ${String(limit)} ChunkId,
+            `SELECT ChunkId, ' ' || Text AS Words,
                  VECTOR_COSINE(TextEmb, EMBEDDING(?, 'minilm')) AS Score
-               FROM Similarity.DocumentChunk ORDER BY Score DESC`,
+               FROM Similarity.DocumentChunk`,
             [text],
           );
+          const typed = stems(text);
           const hits = rows
-            .filter((row) => row.Score >= KINDS.document_chunk.minScore)
             .map((row): Hit<"document_chunk"> => ({
               id: row.ChunkId,
               reason: "text",
-              score: Math.min(row.Score, 1),
-            }));
+              score: Math.min(
+                Math.max(
+                  row.Score,
+                  wordScore(typed, stems(row.Words ?? ""), true),
+                ),
+                1,
+              ),
+            }))
+            .filter((hit) => hit.score >= KINDS.document_chunk.minScore)
+            .toSorted((a, b) => b.score - a.score)
+            .slice(0, limit);
           // SAFETY: the kind is "document_chunk".
           return hits as Hit<K>[];
         }

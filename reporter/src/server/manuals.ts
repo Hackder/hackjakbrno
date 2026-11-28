@@ -4,11 +4,15 @@ import {
   manualsForScreen,
   type SearchResult,
 } from "../shared/manuals.ts";
-import { documentChunks, listDocuments } from "./state.ts";
+import {
+  documentChunks,
+  listDocuments,
+  searchDocumentChunks,
+} from "./state.ts";
 
 // The manuals as the extension's Návody tab sees them, their search, and
 // those for a screen: the boundary another engine (IRIS vectors) replaces
-// or blends into. Indexers read the chunks and the change feed from
+// or blends into. The search indexes the chunks from the change feed in
 // state.ts (`documentChunks`, `documentsToIndex`, ...).
 
 export async function listManuals(): Promise<Manual[]> {
@@ -36,12 +40,17 @@ export async function documentsForScreen(screen: string): Promise<Manual[]> {
 /** Characters of context before and after the match in a snippet. */
 const BEFORE = 40;
 const AFTER = 70;
+/** Chunks the search returns at most, over all manuals. */
+const CHUNK_HITS = 50;
+/** Added to the score of the manuals for the user's screen. */
+const SCREEN_BOOST = 0.1;
 
-// Diacritics- and case-insensitive substring search over titles and chunks
-// (a PDF's pages, a Markdown manual's sections). Title matches come first,
-// then the manuals for `screen` (the user's NIS screen, if known), then
-// the most matching chunks, then the list's order (the sort is stable).
-// Hits, one per matching chunk, are in reading order.
+// The manuals for typed text: the search (src/server/search/, words and,
+// with embeddings, meaning) finds the chunks; a title containing the text
+// (diacritics and case aside) comes first, then by the best chunk's score
+// plus SCREEN_BOOST for the manuals for `screen` (the user's NIS screen, if
+// known), then the list's order (the sort is stable). Hits, one per
+// matching chunk, are in reading order.
 export async function searchManuals(
   query: string,
   screen = "",
@@ -51,51 +60,65 @@ export async function searchManuals(
     return [];
   }
   const manuals = await listManuals();
-  const chunks = Map.groupBy(
-    await documentChunks(),
-    (chunk) => chunk.documentId,
+  const [chunks, found] = await Promise.all([
+    documentChunks(),
+    searchDocumentChunks(query, CHUNK_HITS),
+  ]);
+  const byId = new Map(chunks.map((chunk) => [chunk.id, chunk]));
+  const hits = Map.groupBy(
+    found.flatMap(({ id, score }) => {
+      const chunk = byId.get(id);
+      return chunk === undefined ? [] : [{ chunk, score }];
+    }),
+    ({ chunk }) => chunk.documentId,
   );
   const here = new Set(
     manualsForScreen(manuals, screen).map((manual) => manual.id),
   );
+  const words = needle.split(/[^a-z0-9]+/).filter((word) => word.length >= 3);
   const results = manuals.map((manual) => {
-    const hits = (chunks.get(manual.id) ?? []).flatMap(
-      ({ anchor, label, text }) => {
-        const at = fold(text).indexOf(needle);
-        if (at === -1) {
-          return [];
-        }
-        // Cut at word boundaries, with an ellipsis where the text goes on.
-        let start = Math.max(0, at - BEFORE);
-        let end = Math.min(text.length, at + needle.length + AFTER);
-        if (start > 0) {
-          start = Math.min(at, text.indexOf(" ", start) + 1);
-        }
-        if (end < text.length) {
-          end = Math.max(text.lastIndexOf(" ", end), at + needle.length);
-        }
-        const snippet = `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
-        return [{ anchor, label, snippet }];
-      },
-    );
+    const mine = hits.get(manual.id) ?? [];
     return {
       id: manual.id,
       titleMatch: fold(manual.title).includes(needle),
-      hits,
+      hits: mine
+        .toSorted((a, b) => a.chunk.position - b.chunk.position)
+        .map(({ chunk: { anchor, label, text } }) => ({
+          anchor,
+          label,
+          snippet: snippet(text, words),
+        })),
+      score:
+        Math.max(0, ...mine.map((hit) => hit.score)) +
+        (here.has(manual.id) ? SCREEN_BOOST : 0),
     };
   });
-  function rank(result: SearchResult): number[] {
-    return [
-      Number(result.titleMatch),
-      Number(here.has(result.id)),
-      result.hits.length,
-    ];
-  }
   return results
     .filter((result) => result.titleMatch || result.hits.length > 0)
-    .sort((a, b) => {
-      const [ra, rb] = [rank(a), rank(b)];
-      const differ = ra.findIndex((value, index) => value !== rb[index]);
-      return differ === -1 ? 0 : (rb[differ] ?? 0) - (ra[differ] ?? 0);
-    });
+    .sort((a, b) =>
+      a.titleMatch === b.titleMatch
+        ? b.score - a.score
+        : Number(b.titleMatch) - Number(a.titleMatch),
+    )
+    .map(({ score: _score, ...result }) => result);
+}
+
+// The text around the first of the query's words (folded) it contains,
+// or its first four letters, or its start (a hit by meaning alone); cut at
+// word boundaries, with an ellipsis where the text goes on.
+function snippet(text: string, words: string[]): string {
+  const folded = fold(text);
+  const found = [...words, ...words.map((word) => word.slice(0, 4))]
+    .map((word) => ({ at: folded.indexOf(word), length: word.length }))
+    .find(({ at }) => at !== -1) ?? { at: 0, length: 0 };
+  const { at, length } = found;
+  let start = Math.max(0, at - BEFORE);
+  let end = Math.min(text.length, at + length + AFTER);
+  if (start > 0) {
+    start = Math.min(at, text.indexOf(" ", start) + 1);
+  }
+  if (end < text.length) {
+    end = Math.max(text.lastIndexOf(" ", end), at + length);
+  }
+  return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
 }

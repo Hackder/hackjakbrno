@@ -68,8 +68,12 @@ export const reports = sqliteTable(
      */
     priorityPush: text("priority_push", { enum: ["pushed", "leftToOnis"] }),
 
-    /** In IRIS's similar-report search (src/server/similarity.ts) yet. */
+    /** In IRIS's search (src/server/search/iris.ts) yet. */
     similarityIndexed: integer("similarity_indexed", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    /** In the built-in search (src/server/search/builtin.ts) yet. */
+    searchIndexed: integer("search_indexed", { mode: "boolean" })
       .notNull()
       .default(false),
 

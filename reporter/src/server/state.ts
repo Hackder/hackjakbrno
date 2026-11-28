@@ -14,6 +14,7 @@ import {
   isNull,
   like,
   notInArray,
+  or,
   sql,
 } from "drizzle-orm";
 import { type HintResponse, HintResponseSchema } from "../shared/hint.ts";
@@ -58,10 +59,13 @@ import {
   type SettingValue,
   type Settings,
   type SystemId,
+  LEGACY_KEYS,
   fieldsOf,
   settingsFrom,
 } from "./settings.ts";
-import { type Hit, index, reportKeys, search } from "./similarity.ts";
+import { reportKeys } from "./search/keys.ts";
+import { type Hit, KIND_IDS } from "./search/kinds.ts";
+import { searchBackend } from "./search/search.ts";
 import {
   type ObjectStore,
   newDocumentKey,
@@ -459,66 +463,132 @@ async function retryTicketsLogged(): Promise<void> {
   }
 }
 
-// Indexes report `id` for the similar-report search unless it is indexed
-// already or the search is off. Throws when IRIS fails; the report then
-// waits for a retry pass. Indexing twice only replaces the same item.
+// Each search backend's own indexed flag on reports, so switching back
+// and forth indexes in each only what it misses.
+const INDEXED = {
+  builtin: "searchIndexed",
+  iris: "similarityIndexed",
+} as const;
+
+// Indexes report `id` in the chosen search backend unless it is indexed
+// there already. Throws when the backend fails (IRIS down); the report
+// then waits for a retry pass. Indexing twice only replaces the same item.
 async function indexReport(id: number): Promise<void> {
-  const { iris } = await settings();
-  if (!iris.enabled) {
-    return;
-  }
+  const { search } = await settings();
+  const flag = INDEXED[search.backend];
   const [row] = await db.select().from(reports).where(eq(reports.id, id));
-  if (row === undefined || row.similarityIndexed) {
+  if (row === undefined || row[flag]) {
     return;
   }
-  await index(
-    iris,
+  await searchBackend(search, db.$client, "report").index(
+    "report",
     id,
     reportKeys({ ...row, events: await readEvents(row.replayKey) }),
   );
   await db
     .update(reports)
-    .set({ similarityIndexed: true })
+    .set({ [flag]: true })
     .where(eq(reports.id, id));
   notify();
 }
 
+// Then what the backend left for later (the built-in vectors).
 async function indexReportLogged(id: number): Promise<void> {
   try {
     await indexReport(id);
   } catch (error) {
     // IRIS may be down (it is optional): one quiet line, no stack.
-    console.warn(`Report ${String(id)}: not in IRIS yet: ${String(error)}`);
+    console.warn(
+      `Report ${String(id)}: not in the search yet: ${String(error)}`,
+    );
+    return;
+  }
+  await catchUpLogged();
+}
+
+// What the backends left for later: the built-in vectors of every kind.
+async function catchUpLogged(): Promise<void> {
+  const { search } = await settings();
+  try {
+    for (const kind of KIND_IDS) {
+      await searchBackend(search, db.$client, kind).catchUp();
+    }
+  } catch (error) {
+    // The embeddings endpoint may be down: words still work.
+    console.warn(`Search vectors not complete, later: ${String(error)}`);
   }
 }
 
-// Indexes the reports not indexed yet, oldest first, one at a time; ends
-// at the first failure: IRIS is probably down.
+// The manuals' chunks in the search: deleted manuals' removed, changed
+// ones' replaced (the change feed below: `documentDeletionsToIndex`,
+// `documentsToIndex`), each manual marked once all its chunks are in.
+// One pass at a time (a pass replaces a manual's chunks: two at once
+// could leave half), each started after a manual changes and by the retry
+// pass. `documents.indexed` is the built-in backend's: IRIS does not hold
+// chunks yet (IRIS_KINDS in search/search.ts).
+let documentIndexing = Promise.resolve();
+
+function indexDocumentsLogged(): Promise<void> {
+  documentIndexing = documentIndexing.then(async () => {
+    try {
+      const backend = searchBackend(
+        (await settings()).search,
+        db.$client,
+        "document_chunk",
+      );
+      const deleted = await documentDeletionsToIndex();
+      for (const id of deleted) {
+        await backend.remove("document_chunk", { group: String(id) });
+      }
+      await clearDocumentDeletions(deleted);
+      for (const version of await documentsToIndex()) {
+        await backend.remove("document_chunk", {
+          group: String(version.id),
+        });
+        for (const chunk of await documentChunks(version.id)) {
+          await backend.index("document_chunk", chunk.id, {
+            text: chunk.text,
+            document: String(chunk.documentId),
+          });
+        }
+        await markDocumentIndexed(version);
+      }
+    } catch (error) {
+      console.warn(`Manuals not in the search yet: ${String(error)}`);
+      return;
+    }
+    await catchUpLogged();
+  });
+  return documentIndexing;
+}
+
+// Indexes the reports not indexed in the chosen backend yet, oldest
+// first, one at a time, ending at the first failure (the backend is
+// probably down); then the manuals and what the backends left for later.
 async function retryIndexing(): Promise<void> {
-  if (!(await settings()).iris.enabled) {
-    return;
-  }
+  const { search } = await settings();
+  const flag = INDEXED[search.backend];
   const pending = await db
     .select({ id: reports.id })
     .from(reports)
-    .where(eq(reports.similarityIndexed, false))
+    .where(eq(reports[flag], false))
     .orderBy(asc(reports.id));
   for (const { id } of pending) {
     try {
       await indexReport(id);
     } catch (error) {
       console.warn(
-        `Report ${String(id)}: not in IRIS, retrying later: ${String(error)}`,
+        `Report ${String(id)}: not in the search, retrying later: ${String(error)}`,
       );
-      return;
+      break;
     }
   }
+  await indexDocumentsLogged();
 }
-
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
 // One retry pass (tickets, then the similar-report index), then the next
-// one after the interval, read each time. A save of ALVAO's or IRIS's
+// one after the interval, read each time. A save of ALVAO's or the search's
 // settings starts a pass at once (`saveSettings`); the one timer left is
 // the last pass's.
 async function retryForever(): Promise<void> {
@@ -542,7 +612,7 @@ async function retryForever(): Promise<void> {
 }
 
 /**
- * Retries the missing tickets and the reports missing in IRIS now and then
+ * Retries the missing tickets and the reports missing in the search now and then
  * every retry interval.
  */
 export function startRetries(): void {
@@ -709,25 +779,28 @@ export async function findReport(id: number): Promise<Report | null> {
 }
 
 /** A report like another one, why, and how alike (Hit). */
-export interface SimilarReport extends Omit<Hit, "id"> {
+export interface SimilarReport extends Omit<Hit<"report">, "id"> {
   report: Report;
 }
 
+/** Similar reports the report detail shows at most. */
+const SIMILAR_LIMIT = 5;
+
 /**
- * The reports most like report `id` (IRIS), most similar first; null when
- * the search is off or IRIS does not answer in time, and empty while the
- * report is not indexed yet.
+ * The reports most like report `id` (the chosen search backend), most
+ * similar first; null when the backend fails (IRIS does not answer in
+ * time), and empty while the report is not indexed yet.
  */
 export async function similarReports(
   id: number,
 ): Promise<SimilarReport[] | null> {
-  const { iris } = await settings();
-  if (!iris.enabled) {
-    return null;
-  }
-  let hits: Hit[];
+  let hits: Hit<"report">[];
   try {
-    hits = await search(iris, id);
+    hits = await searchBackend(
+      (await settings()).search,
+      db.$client,
+      "report",
+    ).search("report", { like: id }, { limit: SIMILAR_LIMIT });
   } catch (error) {
     console.warn(`Report ${String(id)}: no similar reports: ${String(error)}`);
     return null;
@@ -745,6 +818,27 @@ export async function similarReports(
     const row = rows.find((each) => each.id === hitId);
     return row === undefined ? [] : [{ ...hit, report: toReport(row) }];
   });
+}
+
+/**
+ * The manuals' chunks that match typed text, best first, at most `limit`
+ * (src/server/manuals.ts searches with it); none when the search fails
+ * (logged).
+ */
+export async function searchDocumentChunks(
+  text: string,
+  limit: number,
+): Promise<Hit<"document_chunk">[]> {
+  try {
+    return await searchBackend(
+      (await settings()).search,
+      db.$client,
+      "document_chunk",
+    ).search("document_chunk", { fields: { text } }, { limit });
+  } catch (error) {
+    console.warn(`Manual search failed: ${String(error)}`);
+    return [];
+  }
 }
 
 /** How long a ticket's priority read from ALVAO is shown before reading again. */
@@ -948,7 +1042,7 @@ export function settings(): Promise<Settings> {
 /**
  * Saves the given fields of a system (validated by `systemFormSchema`),
  * keeps the rest, and notifies. A value equal to its default is not
- * stored, so a changed default applies. A save of ALVAO's or IRIS's
+ * stored, so a changed default applies. A save of ALVAO's or the search's
  * settings retries the reports waiting for it at once.
  */
 export async function saveSettings(
@@ -972,14 +1066,23 @@ export async function saveSettings(
           .onConflictDoUpdate({ target: settingsTable.key, set: row });
       }
     }
-    // Keys no field has any more go (e.g. `storage.s3`, the toggle before
-    // the storage choice, which settingsFrom still reads until then).
+    // Keys no field has any more go, and old keys read as this system's
+    // (LEGACY_KEYS, e.g. `storage.s3` or `iris.url`), now stored under
+    // their new keys.
     await tx.delete(settingsTable).where(
-      and(
-        like(settingsTable.key, `${system}.%`),
-        notInArray(
+      or(
+        and(
+          like(settingsTable.key, `${system}.%`),
+          notInArray(
+            settingsTable.key,
+            [...fields.keys()].map((name) => `${system}.${name}`),
+          ),
+        ),
+        inArray(
           settingsTable.key,
-          [...fields.keys()].map((name) => `${system}.${name}`),
+          LEGACY_KEYS.filter(({ to }) => to.startsWith(`${system}.`)).map(
+            ({ from }) => from,
+          ),
         ),
       ),
     );
@@ -989,7 +1092,7 @@ export async function saveSettings(
     ticketPriorities.clear();
   }
   notify();
-  if (system === "alvao" || system === "iris") {
+  if (system === "alvao" || system === "search") {
     void retryForever();
   }
 }
@@ -1212,6 +1315,7 @@ export async function documentChunks(
 ): Promise<DocumentChunk[]> {
   return db
     .select({
+      id: documentChunksTable.id,
       documentId: documentChunksTable.documentId,
       position: documentChunksTable.position,
       anchor: documentChunksTable.anchor,
@@ -1407,6 +1511,7 @@ export async function addDocument(
       return row.id;
     });
     notify();
+    void indexDocumentsLogged();
     return ok(id);
   } catch (error) {
     await dropObject(stored?.value.columns.objectKey);
@@ -1427,6 +1532,7 @@ export async function updateDocument(
     })
     .where(eq(documents.id, id));
   notify();
+  void indexDocumentsLogged();
 }
 
 /** Gives a manual a new file (refused: why); its facts stay. */
@@ -1459,6 +1565,7 @@ export async function replaceDocumentFile(
   });
   await dropObject(before.objectKey);
   notify();
+  void indexDocumentsLogged();
   return ok(null);
 }
 
@@ -1483,6 +1590,7 @@ export async function deleteDocument(id: number): Promise<void> {
   });
   await dropObject(row?.objectKey);
   notify();
+  void indexDocumentsLogged();
 }
 
 /**

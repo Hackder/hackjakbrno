@@ -477,7 +477,7 @@ function PriorityPanel({
 }
 
 /**
- * Reports like this one (IRIS, src/server/similarity.ts): what someone may
+ * Reports like this one (src/server/search/): what someone may
  * have reported already, why it matched, when, from which screen, and its
  * ALVAO ticket.
  */
@@ -523,7 +523,7 @@ function SimilarPanel({
               }
               trailing={
                 <span class="flex shrink-0 items-center gap-2">
-                  {reason === "sameError" ? (
+                  {reason === "exact" ? (
                     <Badge
                       variant="warn"
                       title="Stejná chybová hláška a stejný neúspěšný požadavek"
@@ -535,7 +535,9 @@ function SimilarPanel({
                       variant="accent"
                       title="Podobnost; stejná obrazovka přidává 5 bodů"
                     >
-                      {reason === "words" ? "podobný popis" : "podobná chyba"}{" "}
+                      {reason === "description"
+                        ? "podobný popis"
+                        : "podobná chyba"}{" "}
                       {percent(score)}
                     </Badge>
                   )}
@@ -581,7 +583,7 @@ export function ReportPage({
   report: Report | null;
   /** The ticket's priority in ALVAO (PriorityPanel). */
   alvaoPriority: string | null | undefined;
-  /** Null: the similar-report search is off or IRIS did not answer. */
+  /** Null: the search failed (IRIS did not answer). */
   similar: SimilarReport[] | null;
   /** The images the user attached to it. */
   attachments: AttachmentInfo[];

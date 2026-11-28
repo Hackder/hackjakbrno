@@ -249,7 +249,7 @@ export const SYSTEMS = {
             kind: "duration",
             unit: "min",
             label: "Opakování po výpadku",
-            hint: "Jak často znovu zkusit tikety a priority, které ALVAO nepřijalo, a hlášení, která nepřijalo IRIS (podobná hlášení).",
+            hint: "Jak často znovu zkusit tikety a priority, které ALVAO nepřijalo, a hlášení, která se nezaindexovala do vyhledávání (podobná hlášení).",
             default: 5 * 60_000,
             min: 1,
             max: 1440,
@@ -408,43 +408,84 @@ export const SYSTEMS = {
       },
     },
   },
-  // Off by default: IRIS runs only where someone started it (reporter/iris/).
-  iris: {
-    title: "Podobná hlášení (InterSystems IRIS)",
-    navTitle: "Podobná hlášení",
+  // Built in by default: it needs nothing installed (words only until an
+  // embeddings endpoint is set). IRIS runs only where someone started it
+  // (reporter/iris/).
+  search: {
+    title: "Vyhledávání",
     description:
-      "Vyhledávání podobných hlášení podle významu textu v InterSystems IRIS. Hlášení se uloží vždy hned; když IRIS neodpovídá, podobná hlášení se jen nezobrazí a doplní se později.",
+      "Podobná hlášení na detailu hlášení a hledání v návodech. Vestavěné vyhledávání běží v databázi portálu: hledá podle slov a s adresou embeddingů i podle významu. InterSystems IRIS hledá podobná hlášení podle významu ve vlastní databázi; návody hledá dál vestavěné. Hlášení se uloží vždy hned; co se nezaindexuje, doplní se později.",
     groups: {
-      connection: {
+      backend: {
         fields: {
-          enabled: {
-            kind: "toggle",
-            label: "Zapnuto",
-            hint: "Hledat podobná hlášení v IRIS.",
-            default: false,
+          backend: {
+            kind: "choice",
+            label: "Kde hledat",
+            hint: "Vestavěné nepotřebuje nic dalšího; IRIS musí běžet (reporter/iris/start.sh).",
+            options: {
+              builtin: "Vestavěné (libSQL)",
+              iris: "InterSystems IRIS",
+            },
+            default: "builtin",
           },
-          url: {
+          embeddingsUrl: {
             kind: "url",
-            label: "Adresa IRIS",
-            hint: "Webový port IRIS, např. http://127.0.0.1:52790.",
-            default: "http://127.0.0.1:52790",
+            label: "Adresa API embeddingů",
+            option: "builtin",
+            hint: "Rozhraní kompatibilní s OpenAI (/embeddings), např. http://127.0.0.1:11434/v1 pro Ollamu. Prázdné: jen podle slov.",
+            default: "",
+            optional: true,
           },
-          user: {
+          embeddingsModel: {
             kind: "text",
-            label: "Uživatel",
-            hint: "Účet IRIS (HTTP Basic).",
-            default: "_SYSTEM",
+            label: "Model embeddingů",
+            option: "builtin",
+            hint: "Vícejazyčný, aby rozuměl češtině. Po změně modelu se vektory všech hlášení spočítají znovu.",
+            default: "bge-m3",
           },
-          password: {
+          embeddingsKey: {
             kind: "secret",
-            label: "Heslo",
-            hint: "Heslo toho účtu.",
-            default: "SYS",
+            label: "API klíč",
+            option: "builtin",
+            hint: "Místní modely ho často nepotřebují.",
+            default: "",
           },
-          timeoutMs: {
+          embeddingsTimeoutMs: {
             kind: "duration",
             unit: "s",
             label: "Časový limit volání",
+            option: "builtin",
+            hint: "Jak dlouho čekat na embeddingy; déle se hledá jen podle slov a vektory se doplní později.",
+            default: 10_000,
+            min: 1,
+            max: 120,
+          },
+          irisUrl: {
+            kind: "url",
+            label: "Adresa IRIS",
+            option: "iris",
+            hint: "Webový port IRIS, např. http://127.0.0.1:52790.",
+            default: "http://127.0.0.1:52790",
+          },
+          irisUser: {
+            kind: "text",
+            label: "Uživatel",
+            option: "iris",
+            hint: "Účet IRIS (HTTP Basic).",
+            default: "_SYSTEM",
+          },
+          irisPassword: {
+            kind: "secret",
+            label: "Heslo",
+            option: "iris",
+            hint: "Heslo toho účtu.",
+            default: "SYS",
+          },
+          irisTimeoutMs: {
+            kind: "duration",
+            unit: "s",
+            label: "Časový limit volání",
+            option: "iris",
             hint: "Jak dlouho čekat na IRIS; déle se podobná hlášení nezobrazí. První výpočet po startu IRIS model teprve načítá (pár sekund).",
             default: 5000,
             min: 1,
@@ -572,16 +613,38 @@ function storedSchema(field: FieldDefinition): z.ZodType<SettingValue> {
 }
 
 /**
+ * Keys older versions saved, read as their new key while that is not
+ * stored (the stored JSON, or what a toggle's `true` became); the next save
+ * of the new key's system stores it and deletes the old one.
+ */
+export const LEGACY_KEYS: { from: string; to: string; on?: string }[] = [
+  // The toggle before the storage choice.
+  { from: "storage.s3", to: "storage.backend", on: '"s3"' },
+  // IRIS's own system before the search choice.
+  { from: "iris.enabled", to: "search.backend", on: '"iris"' },
+  { from: "iris.url", to: "search.irisUrl" },
+  { from: "iris.user", to: "search.irisUser" },
+  { from: "iris.password", to: "search.irisPassword" },
+  { from: "iris.timeoutMs", to: "search.irisTimeoutMs" },
+];
+
+/**
  * The settings from the stored values (`system.field` -> JSON); a value
  * missing or not of its field's kind is the default.
  */
 export function settingsFrom(stored: Map<string, string>): Settings {
-  // Saved before the storage choice: the toggle `storage.s3`.
-  const legacyS3 =
-    stored.get("storage.s3") === "true" && !stored.has("storage.backend");
-  const saved = legacyS3
-    ? new Map([...stored, ["storage.backend", JSON.stringify("s3")]])
-    : stored;
+  const saved = new Map(stored);
+  for (const { from, to, on } of LEGACY_KEYS) {
+    const old = stored.get(from);
+    if (old === undefined || stored.has(to)) {
+      continue;
+    }
+    if (on === undefined) {
+      saved.set(to, old);
+    } else if (old === "true") {
+      saved.set(to, on);
+    }
+  }
   const systems = SYSTEM_IDS.map((system) => [
     system,
     Object.fromEntries(

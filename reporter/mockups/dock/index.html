@@ -1,0 +1,1191 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dock za stránkou</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --header: #1c5084;
+        --sidebar: #2a5a8a;
+        --sidebar-menu: #305f8d;
+        --sidebar-active: #50769c;
+        --menubar: #6dbf6d;
+        --titlebar: #163d62;
+        --content: #f0f0f4;
+        --grid: #fbfbfc;
+        --grid-alt: #f3f3f7;
+        --grid-line: #d8d8e0;
+        --lavender: #ddddf5;
+        --state: #cacaf6;
+        --blue: #90d0e2;
+        --green: #90e092;
+        --red: #e09092;
+        --orange: #f8a841;
+        --ink: #1d2430;
+        --muted: #5b6476;
+        --icon-red: #c50f19;
+        --fast: 120ms;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: #d9dde3;
+        font:
+          14px/1.45 "Fira Sans",
+          "Segoe UI",
+          sans-serif;
+      }
+      .doc {
+        max-width: 1420px;
+        margin: 0 auto;
+        padding: 28px 16px 48px;
+      }
+      .doc > h1 {
+        margin: 0 0 6px;
+        font-size: 26px;
+        font-weight: 500;
+      }
+      .doc > p {
+        max-width: 78ch;
+        margin: 0 0 8px;
+        color: var(--muted);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(660px, 100%), 1fr));
+        gap: 36px 28px;
+        margin-top: 24px;
+      }
+      .variant > header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 8px;
+      }
+      .variant h2 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 500;
+      }
+      .variant h2 b {
+        display: inline-grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        margin-right: 8px;
+        border-radius: 2px;
+        font-weight: 600;
+        color: #fff;
+        background: var(--titlebar);
+      }
+      .scene-pick {
+        display: flex;
+        gap: 2px;
+        font-size: 12px;
+      }
+      .scene-pick button {
+        padding: 2px 9px;
+        border: 1px solid #b7bfcc;
+        font: inherit;
+        color: var(--ink);
+        background: #eef0f4;
+        cursor: pointer;
+      }
+      .scene-pick button[aria-pressed="true"] {
+        color: #fff;
+        border-color: var(--titlebar);
+        background: var(--titlebar);
+      }
+      .notes {
+        margin: 10px 0 0;
+        padding: 0;
+        list-style: none;
+        font-size: 13.5px;
+      }
+      .notes li {
+        display: grid;
+        grid-template-columns: 74px 1fr;
+        gap: 8px;
+        padding: 3px 0;
+        border-top: 1px solid #c4cad4;
+      }
+      .notes li span {
+        color: var(--muted);
+      }
+
+      /* ---------- cut-down Chameleon ---------- */
+      .frame {
+        position: relative;
+        width: 660px;
+        max-width: 100%;
+        height: 420px;
+        overflow: hidden;
+        background: var(--content);
+        box-shadow: 0 0 0 1px #aab2bf;
+        font-size: 12px;
+        line-height: 1.3;
+        isolation: isolate;
+      }
+      .nis-head {
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 38px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 0 10px;
+        color: #fff;
+        background: var(--header);
+      }
+      .nis-head .who {
+        line-height: 1.15;
+      }
+      .nis-head .who strong {
+        display: block;
+        font-size: 15px;
+        font-weight: 400;
+        color: #ffffffa0;
+      }
+      .nis-head .who small {
+        font-size: 10px;
+      }
+      .nis-head .date {
+        margin-left: auto;
+        font-size: 11.5px;
+      }
+      .nis-menubar {
+        position: absolute;
+        top: 38px;
+        left: 150px;
+        right: 0;
+        height: 20px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        padding: 0 8px;
+        font-size: 10.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        background: var(--menubar);
+      }
+      .nis-side {
+        position: absolute;
+        top: 38px;
+        left: 0;
+        bottom: 0;
+        width: 150px;
+        color: #fff;
+        background: var(--sidebar);
+      }
+      .nis-side .brand {
+        height: 26px;
+        padding: 3px 8px;
+        font-size: 14px;
+      }
+      .nis-side .menu {
+        padding: 3px 8px;
+        font-size: 10.5px;
+        font-weight: 600;
+        background: var(--sidebar-menu);
+      }
+      .nis-side .item {
+        display: flex;
+        gap: 6px;
+        padding: 6px 6px;
+        font-size: 10.5px;
+        line-height: 1.2;
+        color: #ffffffd0;
+      }
+      .nis-side .item.on {
+        color: #fff;
+        background: var(--sidebar-active);
+      }
+      .nis-side .item i {
+        flex: none;
+        width: 18px;
+        height: 13px;
+        margin-top: 1px;
+        border: 1.5px solid currentColor;
+        border-radius: 2px;
+      }
+      .nis-main {
+        position: absolute;
+        top: 58px;
+        left: 150px;
+        right: 0;
+        bottom: 0;
+      }
+      .nis-title {
+        height: 20px;
+        padding: 3px 8px;
+        font-size: 11px;
+        color: #fff;
+        background: var(--titlebar);
+      }
+      .nis-filter {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        padding: 5px 6px;
+      }
+      .nis-filter input {
+        flex: 1;
+        min-width: 0;
+        height: 20px;
+        border: 1px solid #a8b0c0;
+      }
+      .nis-filter span {
+        padding: 3px 7px;
+        background: var(--state);
+      }
+      .nis-filter span.hot {
+        background: var(--orange);
+      }
+      .nis-body {
+        position: absolute;
+        top: 52px;
+        left: 6px;
+        right: 104px;
+        bottom: 6px;
+        overflow: hidden;
+        border: 1px solid var(--grid-line);
+        background: var(--grid);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font:
+          11px/1.2 Arial,
+          Helvetica,
+          sans-serif;
+      }
+      th,
+      td {
+        padding: 4px 5px;
+        border-right: 1px solid var(--grid-line);
+        border-bottom: 1px solid var(--grid-line);
+        text-align: left;
+        white-space: nowrap;
+        font-weight: 400;
+      }
+      tbody tr:nth-child(even) {
+        background: var(--grid-alt);
+      }
+      tbody tr.sel {
+        background: #8fa89b;
+      }
+      .nis-fkeys {
+        position: absolute;
+        top: 52px;
+        right: 4px;
+        width: 96px;
+        display: grid;
+        gap: 3px;
+        font-size: 11px;
+      }
+      .nis-fkeys span {
+        padding: 4px 6px;
+        background: var(--blue);
+      }
+      .nis-fkeys span.g {
+        background: var(--green);
+      }
+      .nis-fkeys span.l {
+        background: var(--state);
+      }
+      .nis-fkeys span.r {
+        background: var(--red);
+      }
+
+      /* Chameleon's draggable window and its modal dialog */
+      .nis-window {
+        position: absolute;
+        z-index: 50;
+        left: 4px;
+        top: 246px;
+        width: 380px;
+        border: 1px solid var(--titlebar);
+        background: var(--content);
+        box-shadow: 0 6px 18px #0f203a55;
+      }
+      .nis-window .bar {
+        display: flex;
+        justify-content: space-between;
+        height: 22px;
+        padding: 4px 6px;
+        font-size: 11px;
+        color: #fff;
+        background: var(--titlebar);
+        cursor: move;
+        user-select: none;
+        touch-action: none;
+      }
+      .nis-window .bar em {
+        font-style: normal;
+        opacity: 0.8;
+      }
+      .nis-window form {
+        display: grid;
+        grid-template-columns: 92px 1fr;
+        gap: 5px 8px;
+        padding: 10px;
+      }
+      .nis-window label {
+        padding-top: 3px;
+        color: var(--muted);
+      }
+      .nis-window .field {
+        height: 20px;
+        border: 1px solid #a8b0c0;
+        background: #fff;
+      }
+      .nis-window .field.tall {
+        height: 80px;
+      }
+      .nis-window .actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 4px;
+        grid-column: 1 / -1;
+      }
+      .nis-window .actions span {
+        padding: 3px 10px;
+        background: var(--green);
+      }
+      .nis-backdrop {
+        position: absolute;
+        inset: 0;
+        z-index: 40;
+        background: #0e1c3366;
+      }
+      .nis-dialog {
+        position: absolute;
+        z-index: 41;
+        left: 50%;
+        top: 46%;
+        width: 330px;
+        translate: -50% -50%;
+        border: 1px solid var(--titlebar);
+        background: var(--content);
+        box-shadow: 0 8px 24px #0006;
+      }
+      .nis-dialog .bar {
+        padding: 4px 8px;
+        font-size: 11px;
+        color: #fff;
+        background: var(--titlebar);
+      }
+      .nis-dialog p {
+        display: flex;
+        gap: 10px;
+        margin: 0;
+        padding: 12px 12px 6px;
+      }
+      .nis-dialog p svg {
+        flex: none;
+        color: var(--icon-red);
+      }
+      .nis-dialog code {
+        display: block;
+        margin: 0 12px;
+        padding: 6px;
+        font:
+          10.5px/1.3 Consolas,
+          monospace;
+        background: #fff;
+        border: 1px solid var(--grid-line);
+      }
+      .nis-dialog footer {
+        display: flex;
+        justify-content: flex-end;
+        padding: 8px 12px 10px;
+      }
+      .nis-dialog footer span {
+        padding: 3px 18px;
+        background: var(--state);
+      }
+      .frame[data-scene="window"] .nis-backdrop,
+      .frame[data-scene="window"] .nis-dialog,
+      .frame[data-scene="dialog"] .nis-window,
+      .frame[data-scene="none"] .nis-backdrop,
+      .frame[data-scene="none"] .nis-dialog,
+      .frame[data-scene="none"] .nis-window {
+        display: none;
+      }
+
+      /* ---------- our dock ---------- */
+      /* At rest it sits in the menu footer at a low stacking level, so any
+         Chameleon window or backdrop covers it. Revealed, it jumps above
+         everything (the real extension uses the top layer). */
+      .dock {
+        position: absolute;
+        z-index: 5;
+        left: 0;
+        bottom: 0;
+        width: 150px;
+        padding: 4px 0;
+        border-top: 1px solid #ffffff26;
+        color: #fff;
+        background: var(--sidebar);
+        transition:
+          box-shadow var(--fast) ease-out,
+          translate var(--fast) ease-out;
+      }
+      .frame.up .dock {
+        z-index: 200;
+        translate: 0 -2px;
+        box-shadow:
+          0 0 0 1px var(--titlebar),
+          4px -2px 16px #0b1a3070;
+      }
+      .dock button {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        height: 30px;
+        padding: 0 8px 0 10px;
+        border: 0;
+        font: inherit;
+        font-size: 11.5px;
+        text-align: left;
+        color: #ffffffe6;
+        background: none;
+        cursor: pointer;
+      }
+      .dock button:hover {
+        background: #ffffff1a;
+      }
+      .dock button:focus-visible,
+      .handle:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: -2px;
+      }
+      .dock button.primary {
+        font-weight: 500;
+        color: #fff;
+      }
+      .dock button.primary svg {
+        color: var(--orange);
+      }
+      .dock kbd {
+        margin-left: auto;
+        padding: 0 3px;
+        border-radius: 2px;
+        font: 9.5px/14px "Fira Sans";
+        background: #ffffff1f;
+      }
+      .toast {
+        position: absolute;
+        z-index: 300;
+        left: 160px;
+        bottom: 12px;
+        padding: 5px 10px;
+        font-size: 11.5px;
+        color: #fff;
+        background: var(--titlebar);
+        opacity: 0;
+        transition: opacity var(--fast);
+        pointer-events: none;
+      }
+      .toast.show {
+        opacity: 1;
+      }
+      .handle {
+        position: absolute;
+        z-index: 210;
+        padding: 0;
+        border: 0;
+        font: inherit;
+        background: none;
+        cursor: pointer;
+      }
+      /* Once the dock is up, handles stop catching the pointer so they never
+         cover its entries. */
+      .frame.up .handle {
+        pointer-events: none;
+      }
+
+      /* A: thin edge rail with a tab */
+      .v-a .rail {
+        top: 38px;
+        left: 0;
+        bottom: 0;
+        width: 7px;
+      }
+      .v-a .rail::before {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 3px;
+        background: repeating-linear-gradient(
+          to bottom,
+          var(--state) 0 6px,
+          #cacaf699 6px 9px
+        );
+        opacity: 0.75;
+        transition:
+          opacity var(--fast),
+          width var(--fast);
+      }
+      .v-a .tab {
+        left: 0;
+        bottom: 10px;
+        width: 15px;
+        height: 54px;
+        display: grid;
+        place-items: center;
+        gap: 2px;
+        padding: 6px 0;
+        border-radius: 0 4px 4px 0;
+        color: var(--titlebar);
+        background: var(--state);
+        box-shadow:
+          inset -1px 0 0 #fff8,
+          1px 1px 3px #0b1a3060;
+      }
+      .v-a .tab i {
+        display: block;
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: var(--titlebar);
+        opacity: 0.6;
+      }
+      .v-a .tab svg {
+        color: var(--icon-red);
+      }
+      .v-a .tab,
+      .v-b .notch {
+        transition: opacity var(--fast);
+      }
+      .v-a.up .tab,
+      .v-b.up .notch {
+        opacity: 0;
+      }
+      .v-a.up .rail::before {
+        width: 4px;
+        opacity: 1;
+      }
+
+      /* B: dog-eared corner */
+      .v-b .notch {
+        left: 0;
+        bottom: 0;
+        width: 34px;
+        height: 34px;
+      }
+      .v-b .notch::before {
+        content: "";
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 22px;
+        height: 22px;
+        background: linear-gradient(
+          45deg,
+          var(--orange) 0 50%,
+          transparent 50%
+        );
+        transition:
+          width var(--fast) ease-out,
+          height var(--fast) ease-out;
+      }
+      .v-b .notch::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 22px;
+        height: 22px;
+        background: linear-gradient(
+          45deg,
+          transparent 0 50%,
+          #ffffff66 50% 54%,
+          transparent 54%
+        );
+        transition:
+          width var(--fast) ease-out,
+          height var(--fast) ease-out;
+      }
+      .v-b .notch b {
+        position: absolute;
+        left: 3px;
+        bottom: 1px;
+        font-size: 10px;
+        font-weight: 600;
+        color: var(--titlebar);
+      }
+      .v-b .seam {
+        position: absolute;
+        z-index: 210;
+        left: 22px;
+        bottom: 0;
+        width: 128px;
+        height: 2px;
+        background: linear-gradient(to right, var(--orange), transparent);
+        opacity: 0.7;
+        pointer-events: none;
+      }
+      .v-b .notch:hover::before,
+      .v-b .notch:hover::after,
+      .v-b.up .notch::before,
+      .v-b.up .notch::after {
+        width: 30px;
+        height: 30px;
+      }
+
+      /* C: slim vertical label strip */
+      .v-c .strip {
+        left: 0;
+        bottom: 0;
+        width: 17px;
+        height: 150px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-top: 1px solid #fff5;
+        color: var(--titlebar);
+        background: var(--lavender);
+        box-shadow: 1px 0 0 var(--titlebar);
+      }
+      .v-c .strip span {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        writing-mode: vertical-rl;
+        rotate: 180deg;
+        font-size: 10.5px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .v-c .strip svg {
+        rotate: 90deg;
+        color: var(--icon-red);
+      }
+      .v-c .strip:hover,
+      .v-c.up .strip {
+        background: var(--state);
+      }
+      .v-c .dock {
+        padding-left: 17px;
+      }
+
+      /* D: proximity glow */
+      .v-d .zone {
+        left: 0;
+        bottom: 0;
+        width: 46px;
+        height: 46px;
+      }
+      .v-d .tick {
+        position: absolute;
+        z-index: 210;
+        left: 0;
+        bottom: 0;
+        width: 10px;
+        height: 10px;
+        border-left: 2px solid var(--orange);
+        border-bottom: 2px solid var(--orange);
+        pointer-events: none;
+      }
+      .v-d .glow {
+        position: absolute;
+        z-index: 205;
+        left: -170px;
+        bottom: -170px;
+        width: 340px;
+        height: 340px;
+        border-radius: 50%;
+        background: radial-gradient(
+          closest-side,
+          #f8a841f0,
+          #f8a84199 35%,
+          #f8a84140 60%,
+          transparent
+        );
+        opacity: var(--near, 0);
+        pointer-events: none;
+      }
+      /* The dock's outline, drawn above whatever covers it. */
+      .v-d .ghost {
+        position: absolute;
+        z-index: 206;
+        left: 0;
+        bottom: 0;
+        width: 150px;
+        height: 69px;
+        border: 2px dashed var(--orange);
+        border-left: 0;
+        border-bottom: 0;
+        background: #f8a8411f;
+        opacity: var(--near, 0);
+        pointer-events: none;
+      }
+      .v-d.up .glow,
+      .v-d.up .ghost {
+        opacity: 0;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+        .frame.up .dock {
+          translate: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-warn" viewBox="0 0 24 24">
+        <path
+          d="M12 3 2 21h20L12 3Zm0 6v6m0 3v.5"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.2"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="i-docs" viewBox="0 0 24 24">
+        <path
+          d="M4 5c3-1.5 5.5-1.5 8 0v15c-2.5-1.5-5-1.5-8 0V5Zm8 0c2.5-1.5 5-1.5 8 0v15c-3-1.5-5.5-1.5-8 0"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linejoin="round"
+        />
+      </symbol>
+    </svg>
+
+    <main class="doc">
+      <h1>Dock za stránkou: čtyři úchyty</h1>
+      <p>
+        The dock rests in the menu footer below Chameleon's windows and
+        backdrops. Only a thin handle stays above them. Hover the handle (or Tab
+        to it) and the dock comes to the front; move away and after a short
+        grace period it goes back. Each frame is live: drag the window by its
+        title bar, or switch to a modal dialog with a backdrop.
+      </p>
+
+      <div class="grid">
+        <section class="variant" data-variant="a">
+          <header>
+            <h2><b>A</b>Okrajová lišta s jazýčkem</h2>
+          </header>
+          <div class="frame v-a" data-scene="window">
+            <button
+              class="handle rail"
+              aria-label="Zobrazit Nahlásit problém a Návody"
+            ></button>
+            <button class="handle tab" tabindex="-1" aria-hidden="true">
+              <i></i><i></i>
+              <svg width="11" height="11"><use href="#i-warn" /></svg>
+            </button>
+          </div>
+          <ul class="notes">
+            <li>
+              <span>At rest</span>A 3px dashed lavender rail down the whole left
+              edge, plus a small lavender tab with a grip and a red warning
+              glyph at the bottom.
+            </li>
+            <li>
+              <span>Reveals</span>Hovering the rail anywhere (after a 90 ms
+              intent delay) or the tab.
+            </li>
+            <li>
+              <span>Trade-off</span>The full-height rail is easy to find and
+              hit, but it sits on the menu's edge, so a sloppy move toward the
+              menu can wake it; the delay limits that.
+            </li>
+          </ul>
+        </section>
+
+        <section class="variant" data-variant="b">
+          <header>
+            <h2><b>B</b>Ohnutý roh</h2>
+          </header>
+          <div class="frame v-b" data-scene="dialog">
+            <span class="seam"></span>
+            <button
+              class="handle notch"
+              aria-label="Zobrazit Nahlásit problém a Návody"
+            >
+              <b>!</b>
+            </button>
+          </div>
+          <ul class="notes">
+            <li>
+              <span>At rest</span>An orange dog-ear in the bottom-left corner
+              with a "!" and a faint orange seam fading along the menu footer.
+            </li>
+            <li>
+              <span>Reveals</span>Hovering the corner; the ear grows a little
+              first, then the dock rises.
+            </li>
+            <li>
+              <span>Trade-off</span>Takes almost no space and on a maximised
+              window the screen corner is the easiest target there is; but a
+              nurse has to know it is there, so it needs one introduction.
+            </li>
+          </ul>
+        </section>
+
+        <section class="variant" data-variant="c">
+          <header>
+            <h2><b>C</b>Svislý štítek</h2>
+          </header>
+          <div class="frame v-c" data-scene="window">
+            <button
+              class="handle strip"
+              aria-label="Zobrazit Nahlásit problém a Návody"
+            >
+              <span
+                ><svg width="11" height="11"><use href="#i-warn" /></svg
+                >Nahlásit problém</span
+              >
+            </button>
+          </div>
+          <ul class="notes">
+            <li>
+              <span>At rest</span>A 17px lavender strip at the bottom of the
+              left edge with the words "Nahlásit problém" written upward, like a
+              file-folder tab.
+            </li>
+            <li>
+              <span>Reveals</span>Hovering or clicking the strip; its label
+              already says what it does.
+            </li>
+            <li>
+              <span>Trade-off</span>The most self-explanatory for non-technical
+              staff; costs 17px over the menu footer and is the most visible of
+              the four, always on screen.
+            </li>
+          </ul>
+        </section>
+
+        <section class="variant" data-variant="d">
+          <header>
+            <h2><b>D</b>Záře při přiblížení</h2>
+          </header>
+          <div class="frame v-d" data-scene="dialog">
+            <div class="glow"></div>
+            <div class="ghost"></div>
+            <span class="tick"></span>
+            <button
+              class="handle zone"
+              aria-label="Zobrazit Nahlásit problém a Návody"
+            ></button>
+          </div>
+          <ul class="notes">
+            <li>
+              <span>At rest</span>Only a tiny orange corner bracket. As the
+              cursor comes within ~180px of the corner, a warm glow and a dashed
+              outline of the dock fade in with distance.
+            </li>
+            <li>
+              <span>Reveals</span>Entering the 46px corner zone (or the dock
+              itself).
+            </li>
+            <li>
+              <span>Trade-off</span>Cleanest screen and it teaches itself by
+              approach; but the glow also fires while someone just uses the
+              lower menu, and nothing is visible from afar.
+            </li>
+          </ul>
+        </section>
+      </div>
+      <p style="margin-top: 28px">
+        Keyboard: every handle is a focusable button; focusing it raises the
+        dock, Tab moves into the two entries, Escape or tabbing out sends it
+        back. F1 still opens Návody directly.
+      </p>
+    </main>
+
+    <template id="chameleon">
+      <div class="nis-head">
+        <div class="who">
+          <strong>Bez pacienta</strong
+          ><small>klikněte pro výběr pacienta</small>
+        </div>
+        <div class="date">sobota 28.11. 10:42 [48.týden] | U5092 | A-ONK2</div>
+      </div>
+      <nav class="nis-menubar">
+        <span>Funkce modulu</span><span>01 Moduly</span><span>02 Pacient</span
+        ><span>04 Ambulance</span><span>05 Hospitalizace</span
+        ><span>06 Radioterapie</span><span>12 Objednávání</span>
+      </nav>
+      <aside class="nis-side">
+        <div class="brand">Chameleon</div>
+        <div class="menu">MENU</div>
+        <div class="item"><i></i>Objednávání<br />Ambulance č.2</div>
+        <div class="item on"><i></i>Čekárna<br />28.11.2026 A-ONK2</div>
+        <div class="item"><i></i>Laboratorní výsledky</div>
+      </aside>
+      <section class="nis-main">
+        <div class="nis-title">
+          Čekárna | 28.11.2026 na oddělení A-ONK2 | celkem 6
+        </div>
+        <div class="nis-filter">
+          <input aria-label="Filtr" tabindex="-1" /><span>Moje čekárna</span
+          ><span class="hot">Oddělení</span>
+        </div>
+        <div class="nis-body">
+          <table>
+            <thead>
+              <tr>
+                <th>Příchod</th>
+                <th>Pacient</th>
+                <th>Lékař</th>
+                <th>Pokoj</th>
+                <th>Akutní</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>07:52</td>
+                <td>Nováková Jana</td>
+                <td>Křápek</td>
+                <td>A12</td>
+                <td></td>
+              </tr>
+              <tr class="sel">
+                <td>08:05</td>
+                <td>Dvořák Petr</td>
+                <td>Křápek</td>
+                <td>A14</td>
+                <td>ano</td>
+              </tr>
+              <tr>
+                <td>08:31</td>
+                <td>Horáková Eva</td>
+                <td>Svobodová</td>
+                <td>A12</td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>09:10</td>
+                <td>Procházka Jan</td>
+                <td>Svobodová</td>
+                <td>B03</td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>09:24</td>
+                <td>Veselá Marie</td>
+                <td>Křápek</td>
+                <td>A16</td>
+                <td></td>
+              </tr>
+              <tr>
+                <td>10:02</td>
+                <td>Černý Tomáš</td>
+                <td>Malá</td>
+                <td>B05</td>
+                <td></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="nis-fkeys">
+          <span>F3-Opravit</span><span class="g">F4-Nový</span
+          ><span>F6-Zobrazit</span><span class="g">Aktualizovat</span
+          ><span class="l">přišel</span><span class="l">ošetření</span
+          ><span class="l">čeká</span><span class="r">storno</span>
+        </div>
+      </section>
+
+      <div class="nis-window">
+        <div class="bar">Nová událost – Ambulance <em>přetáhněte</em></div>
+        <form>
+          <label>Typ události</label>
+          <div class="field"></div>
+          <label>Lékař</label>
+          <div class="field"></div>
+          <label>Poznámka</label>
+          <div class="field tall"></div>
+          <div class="actions"><span>Uložit</span><span>Zavřít</span></div>
+        </form>
+      </div>
+
+      <div class="nis-backdrop"></div>
+      <div class="nis-dialog" role="dialog" aria-label="Chyba skriptu">
+        <div class="bar">Chyba</div>
+        <p>
+          <svg width="22" height="22"><use href="#i-warn" /></svg>Při verifikaci
+          chemoterapie skript skončil chybou.
+        </p>
+        <code>ORA-06512: at "SONIS.CHEMO_VERIF", line 214</code>
+        <footer><span>OK</span></footer>
+      </div>
+
+      <nav class="dock" aria-label="Podpora">
+        <button type="button" data-msg="Otevírají se návody k Čekárně">
+          <svg width="15" height="15"><use href="#i-docs" /></svg>Návody<kbd
+            >F1</kbd
+          >
+        </button>
+        <button
+          type="button"
+          class="primary"
+          data-msg="Otevírá se hlášení problému"
+        >
+          <svg width="15" height="15"><use href="#i-warn" /></svg>Nahlásit
+          problém
+        </button>
+      </nav>
+      <div class="toast" role="status"></div>
+    </template>
+
+    <script>
+      const SCENES = [
+        ["window", "Okno"],
+        ["dialog", "Dialog"],
+        ["none", "Nic"],
+      ];
+      const GRACE = 260;
+
+      for (const section of document.querySelectorAll(".variant")) {
+        const frame = section.querySelector(".frame");
+        frame.prepend(
+          document.querySelector("#chameleon").content.cloneNode(true),
+        );
+        const dock = frame.querySelector(".dock");
+        const toast = frame.querySelector(".toast");
+        const handles = [...frame.querySelectorAll(".handle")];
+        const variant = section.dataset.variant;
+
+        // Scene switcher
+        const pick = document.createElement("div");
+        pick.className = "scene-pick";
+        for (const [scene, label] of SCENES) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.textContent = label;
+          b.setAttribute("aria-pressed", String(frame.dataset.scene === scene));
+          b.onclick = () => {
+            frame.dataset.scene = scene;
+            for (const o of pick.children)
+              o.setAttribute("aria-pressed", String(o === b));
+          };
+          pick.append(b);
+        }
+        section.querySelector("header").append(pick);
+
+        // Raise / lower
+        let hideTimer = 0;
+        let intentTimer = 0;
+        const up = () => {
+          clearTimeout(hideTimer);
+          frame.classList.add("up");
+        };
+        const down = (delay = GRACE) => {
+          clearTimeout(intentTimer);
+          clearTimeout(hideTimer);
+          hideTimer = setTimeout(() => {
+            // Keyboard focus holds it up; a mouse click does not.
+            const el = document.activeElement;
+            if (!isOurs(el) || !el.matches(":focus-visible")) {
+              frame.classList.remove("up");
+            }
+          }, delay);
+        };
+        const isOurs = (el) =>
+          el && (dock.contains(el) || handles.includes(el));
+
+        for (const h of handles) {
+          h.addEventListener("pointerenter", () => {
+            if (variant === "a" && h.classList.contains("rail")) {
+              intentTimer = setTimeout(up, 90);
+            } else up();
+          });
+          h.addEventListener("pointerleave", () => down());
+          h.addEventListener("focus", up);
+          h.addEventListener("click", up);
+        }
+        dock.addEventListener("pointerenter", () => {
+          if (frame.classList.contains("up")) up();
+        });
+        dock.addEventListener("pointerleave", () => down());
+        dock.addEventListener("focusin", up);
+        frame.addEventListener("focusout", (e) => {
+          if (!isOurs(e.relatedTarget)) down(0);
+        });
+        frame.addEventListener("keydown", (e) => {
+          if (e.key === "Escape") {
+            document.activeElement.blur();
+            frame.classList.remove("up");
+          }
+        });
+
+        // Dock entries answer, to show they are clickable above the page.
+        let toastTimer = 0;
+        for (const b of dock.querySelectorAll("button")) {
+          b.onclick = () => {
+            toast.textContent = b.dataset.msg;
+            toast.classList.add("show");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => toast.classList.remove("show"), 1400);
+          };
+        }
+
+        // Draggable Chameleon window, kept inside the frame.
+        const win = frame.querySelector(".nis-window");
+        const bar = win.querySelector(".bar");
+        bar.addEventListener("pointerdown", (e) => {
+          bar.setPointerCapture(e.pointerId);
+          const sx = e.clientX - win.offsetLeft;
+          const sy = e.clientY - win.offsetTop;
+          const move = (m) => {
+            const x = Math.min(
+              Math.max(m.clientX - sx, 0),
+              frame.clientWidth - win.offsetWidth,
+            );
+            const y = Math.min(
+              Math.max(m.clientY - sy, 38),
+              frame.clientHeight - 30,
+            );
+            win.style.left = `${x}px`;
+            win.style.top = `${y}px`;
+          };
+          bar.addEventListener("pointermove", move);
+          bar.addEventListener(
+            "pointerup",
+            () => bar.removeEventListener("pointermove", move),
+            {
+              once: true,
+            },
+          );
+        });
+        frame.querySelector(".nis-dialog footer span").onclick = () => {
+          pick.children[2].click();
+        };
+
+        // D: glow follows distance to the corner.
+        if (variant === "d") {
+          frame.addEventListener("pointermove", (e) => {
+            const r = frame.getBoundingClientRect();
+            const d = Math.hypot(e.clientX - r.left, r.bottom - e.clientY);
+            const near = Math.min(Math.max(1 - (d - 50) / 130, 0), 1) ** 0.6;
+            frame.style.setProperty("--near", near.toFixed(2));
+          });
+          frame.addEventListener("pointerleave", () =>
+            frame.style.setProperty("--near", "0"),
+          );
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -50,7 +50,7 @@ extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
                                                           | notify
 portal tab <--SSE /updates (whole page, morphed)-- updates.ts
 
-extension --POST /api/transcribe (audio)--> api.ts --transcribe.ts--> whisper-server
+extension --POST /api/transcribe (one part)--> api.ts --transcribe.ts--> whisper-server
           <--{ text }-- (the audio is forwarded, never stored)
 ```
 
@@ -117,11 +117,15 @@ core/messages.ts    zod schemas of both channels: window.postMessage
                     (recorder <-> UI script), runtime messages by `kind`
                     (UI script -> background)
 core/fonts.ts       registers the bundled Fira Sans on the page
-core/dictation.ts   the dictation engines behind the form's switch (Take,
-                    Engine, ENGINES): dictation-whisper.ts records in the
-                    page and has the server transcribe it, dictation-google.ts
-                    is Chrome's Web Speech API (Google's servers); both use
-                    the NIS page's microphone permission
+core/dictation.ts   the dictation engines behind the form's switch (Listener,
+                    Take, Engine, ENGINES); text goes into the report as it
+                    is recognised, until "Hotovo". dictation-whisper.ts
+                    records parts cut at pauses (20 s at most) and has the
+                    server transcribe each in order; dictation-google.ts is
+                    Chrome's Web Speech API (Google's servers), restarted
+                    when Chrome ends it. Both use the NIS page's microphone
+                    permission. Esc/Zrušit first drops a running dictation,
+                    then closes the window
 ui/                 Preact only: reads the store, calls its actions.
                     Window.tsx is Chameleon's window frame (tabs, drag,
                     resize, maximize, close, Esc; top-left anchored, only

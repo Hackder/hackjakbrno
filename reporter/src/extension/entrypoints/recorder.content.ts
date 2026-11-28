@@ -51,6 +51,17 @@ export default defineContentScript({
     let checkoutPending = false;
     record({
       emit(event, isCheckout) {
+        // Typing, clicks and scrolls in our own (blocked) UI arrive with
+        // node id -1: nothing a replay can show, and most of the events
+        // while the user writes a report. (The report moment is the
+        // `report-open` event below.)
+        if (
+          event.type === EventType.IncrementalSnapshot &&
+          "id" in event.data &&
+          event.data.id === -1
+        ) {
+          return;
+        }
         // rrweb flags both the Meta and the FullSnapshot of a checkout.
         if (isCheckout === true && event.type === EventType.Meta) {
           const fresh: Segment = { events: [], incrementalChars: 0 };
@@ -115,7 +126,7 @@ export default defineContentScript({
     }
     setInterval(flushMetrics, METRICS_FLUSH_MS);
     window.addEventListener("pagehide", flushMetrics);
-    startHttpSource((event) => {
+    const pendingRequests = startHttpSource((event) => {
       if (recording) {
         record.addCustomEvent("network", event);
       }
@@ -132,7 +143,11 @@ export default defineContentScript({
 
     // The content script holds the buffer while a report is open and
     // collects it for the form and on submit. Released, it is a rolling
-    // buffer again from its newest segment.
+    // buffer again from its newest segment. A collection ends with the
+    // requests still in flight (a hang the user reports while it lasts),
+    // as `network` events marked pending: added to the copy only, so a
+    // later collection lists them again or their real outcome, and kept
+    // out of the metrics, where they are no outcome yet.
     window.addEventListener("message", (event) => {
       const parsed = RecorderRequestSchema.safeParse(event.data);
       if (event.source !== window || !parsed.success) {
@@ -142,14 +157,22 @@ export default defineContentScript({
       switch (request.kind) {
         case "collect":
           window.postMessage(
-            collectResponse(
-              request.requestId,
-              segments.flatMap((segment) => segment.events),
-            ),
+            collectResponse(request.requestId, [
+              ...segments.flatMap((segment) => segment.events),
+              ...(recording ? pendingRequests() : []).map((payload) => ({
+                type: EventType.Custom,
+                timestamp: payload.atMs,
+                data: { tag: "network", payload },
+              })),
+            ]),
           );
           return;
         case "hold":
           if (request.on) {
+            if (pinned === undefined && recording) {
+              // The report moment, for the digest (triage/digest.ts).
+              record.addCustomEvent("report-open", {});
+            }
             pinned ??= segments.length;
           } else if (pinned !== undefined) {
             pinned = undefined;

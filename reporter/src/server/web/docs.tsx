@@ -12,8 +12,6 @@ import {
 import { Icon, type IconKind } from "./components/icon.tsx";
 import {
   EmptyState,
-  List,
-  ListRow,
   PageHeader,
   Panel,
   PanelFooter,
@@ -151,6 +149,15 @@ function placeLabel(manual: Place): string {
     .join(" › ");
 }
 
+/** A search hit's link: a PDF's page for its viewer, a heading's id. */
+function hitHref(manual: DocumentInfo, anchor: string): string {
+  const page = `/docs/${String(manual.id)}`;
+  if (anchor === "") {
+    return page;
+  }
+  return manual.format === "pdf" ? `${page}?${anchor}` : `${page}#${anchor}`;
+}
+
 /** A manual's format as an icon; `class` sizes it. */
 function FileIcon({
   manual,
@@ -256,6 +263,12 @@ interface TreeView {
   sessionId: string;
   admin: boolean;
   expanded: Expanded;
+  /**
+   * The search's results by manual, while there is a query: then its
+   * branches are open unless closed during this search (`searchExpanded`).
+   */
+  found: Map<number, SearchResult> | null;
+  searchExpanded: Expanded;
   /** Manuals whose facts are open in the tree. */
   editing: number[];
   forms: Partial<Record<string, FormState>>;
@@ -280,7 +293,10 @@ function BranchView({
 }) {
   const key = branchKey(at.path);
   const openByDefault = at.path.length === 1 || sole;
-  const open = view.expanded[key] ?? openByDefault;
+  const open =
+    view.found === null
+      ? (view.expanded[key] ?? openByDefault)
+      : (view.searchExpanded[key] ?? true);
   const only = at.branches.size === 1 && at.manuals.length === 0;
   const [, value] = at.path.at(-1) ?? ["section", ""];
   const label = value === "" ? UNSORTED : value;
@@ -335,14 +351,28 @@ function BranchView({
       {at.manuals.map((manual) => {
         const id = String(manual.id);
         const done = busy("done-doc", id);
+        const result = view.found?.get(manual.id);
+        // Found in its text only: where, its first place.
+        const hit = result?.titleMatch === false ? result.hits[0] : undefined;
         return (
           <TreeLeaf
             key={id}
             href={`/docs/${id}`}
             leading={<FileIcon manual={manual} class="text-base" />}
             title={manual.title}
+            marked={result !== undefined}
             meta={<span>{fileLabel(manual)}</span>}
           >
+            {hit !== undefined && (
+              <a
+                href={hitHref(manual, hit.anchor)}
+                class="text-fg-2 hover:text-fg text-2xs -mt-1 mb-1 ml-8 block truncate pr-1.5"
+              >
+                {[hit.label, hit.snippet]
+                  .filter((part) => part !== "")
+                  .join(" · ")}
+              </a>
+            )}
             {view.admin && view.editing.includes(manual.id) && (
               <div class="mt-1 mb-3 ml-8">
                 <DocEditor
@@ -366,59 +396,6 @@ function BranchView({
   );
 }
 
-/** What the search found, flat, each where it is in the tree. */
-function Results({
-  manuals,
-  query,
-  results,
-}: {
-  manuals: DocumentInfo[];
-  query: string;
-  results: SearchResult[];
-}) {
-  const byId = new Map(manuals.map((manual) => [manual.id, manual]));
-  if (results.length === 0) {
-    return (
-      <EmptyState icon="magnifying-glass" title="Nic nenalezeno">
-        {`„${query}“ není v názvu ani v textu žádného návodu.`}
-      </EmptyState>
-    );
-  }
-  return (
-    <List>
-      {results.flatMap((result) => {
-        const manual = byId.get(result.id);
-        if (manual === undefined) {
-          return [];
-        }
-        // A PDF's page for the viewer's fragment, a heading's id for the URL's.
-        const hit = result.hits[0];
-        let at = "";
-        if (hit !== undefined && hit.anchor !== "") {
-          at = manual.format === "pdf" ? `?${hit.anchor}` : `#${hit.anchor}`;
-        }
-        return [
-          <ListRow
-            key={manual.id}
-            href={`/docs/${String(manual.id)}${at}`}
-            leading={<FileIcon manual={manual} class="text-xl" />}
-            title={<span class="font-medium">{manual.title}</span>}
-            meta={
-              <>
-                <span>{placeLabel(manual)}</span>
-                <span>{fileLabel(manual)}</span>
-                {hit !== undefined && (
-                  <span class="text-fg-2">{hit.snippet}</span>
-                )}
-              </>
-            }
-          />,
-        ];
-      })}
-    </List>
-  );
-}
-
 export function DocsPage({
   sessionId,
   account,
@@ -428,6 +405,7 @@ export function DocsPage({
   results,
   uploaded,
   expanded,
+  searchExpanded,
   editing,
   forms,
 }: {
@@ -440,16 +418,35 @@ export function DocsPage({
   results: SearchResult[] | null;
   uploaded: Uploaded | undefined;
   expanded: Expanded;
+  searchExpanded: Expanded;
   editing: number[];
   forms: Partial<Record<string, FormState>>;
 }) {
   const uploading = busy("upload-docs");
-  const tree = growTree(manuals);
+  const found =
+    results === null
+      ? null
+      : new Map(results.map((result) => [result.id, result]));
+  // While searching: the tree of what it found, and of the manuals whose
+  // facts are open (just uploaded, maybe into a branch it shows).
+  const tree = growTree(
+    found === null
+      ? manuals
+      : manuals.filter(
+          (manual) => found.has(manual.id) || editing.includes(manual.id),
+        ),
+  );
   return (
     <LivePage account={account} nav="docs">
       <PageHeader title="Návody">
-        <search class="w-full sm:w-72">
-          <form action="/docs" method="get">
+        {/* Live: what is typed (debounced) is this tab's query, in its URL
+            too; the morph leaves the field alone, so typing is never undone. */}
+        <search class="w-full sm:w-72" data-ignore-morph>
+          <form
+            data-on:submit={`history.replaceState(null, '', el.q.value.trim() === '' ? '/docs' : '/docs?q=' + encodeURIComponent(el.q.value.trim())); @post('/actions/documents/search', { contentType: 'form' })`}
+            {...{ "data-on:input__debounce.250ms": "el.requestSubmit()" }}
+          >
+            <input type="hidden" name="sessionid" value={sessionId} />
             <TextField
               label="Hledat"
               name="q"
@@ -479,15 +476,17 @@ export function DocsPage({
           {uploaded !== undefined && <UploadOutcome uploaded={uploaded} />}
         </form>
       )}
-      {results !== null && (
-        <Results manuals={manuals} query={query} results={results} />
-      )}
-      {results === null && manuals.length === 0 && (
+      {found === null && manuals.length === 0 && (
         <EmptyState icon="book-open-text" title="Žádné návody">
           {admin ? "Nahrajte první výše." : "Zatím je nikdo nenahrál."}
         </EmptyState>
       )}
-      {results === null && manuals.length > 0 && (
+      {found !== null && tree.branches.size === 0 && (
+        <EmptyState icon="magnifying-glass" title="Nic nenalezeno">
+          {`„${query}“ není v názvu ani v textu žádného návodu.`}
+        </EmptyState>
+      )}
+      {tree.branches.size > 0 && (
         <Tree>
           {[...tree.branches.values()].map((at) => (
             <BranchView
@@ -498,6 +497,8 @@ export function DocsPage({
                 sessionId,
                 admin,
                 expanded,
+                found,
+                searchExpanded,
                 editing,
                 forms,
                 uploadedAt: uploaded?.at ?? 0,

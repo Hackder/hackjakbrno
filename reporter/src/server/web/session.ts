@@ -27,8 +27,8 @@ export type Page =
   | { kind: "report"; id: number }
   | { kind: "metrics" }
   /**
-   * The manuals' tree, or what `query` (from the URL) finds; `uploaded`:
-   * what this tab's last upload added and refused.
+   * The manuals' tree, filtered to what `query` (from the URL, then typed)
+   * finds; `uploaded`: what this tab's last upload added and refused.
    */
   | {
       kind: "docs";
@@ -36,6 +36,8 @@ export type Page =
       uploaded?: Uploaded;
       /** Branches opened or closed on this tab, by key (./docs.tsx). */
       expanded?: Expanded;
+      /** The same during this query, which opens all it shows. */
+      searchExpanded?: Expanded;
       /** Manuals uploaded on this tab: their facts open in the tree. */
       editing?: number[];
       /** Their forms' outcomes, by id. */

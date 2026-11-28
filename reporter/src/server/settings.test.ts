@@ -39,3 +39,29 @@ await test("the storage form keeps the option not chosen", () => {
     false,
   );
 });
+
+await test("the search choice: built in by default, IRIS's old system read", () => {
+  function search(stored: Record<string, string>) {
+    return settingsFrom(new Map(Object.entries(stored))).search;
+  }
+  assert.equal(search({}).backend, "builtin");
+  assert.equal(search({}).embeddingsUrl, "", "words only until set");
+  // Saved before the choice existed: IRIS on, its connection kept.
+  const old = search({
+    "iris.enabled": "true",
+    "iris.url": '"http://iris:52773"',
+    "iris.password": '"secret"',
+    "iris.timeoutMs": "9000",
+  });
+  assert.equal(old.backend, "iris");
+  assert.equal(old.irisUrl, "http://iris:52773");
+  assert.equal(old.irisUser, "_SYSTEM");
+  assert.equal(old.irisPassword, "secret");
+  assert.equal(old.irisTimeoutMs, 9000);
+  assert.equal(search({ "iris.enabled": "false" }).backend, "builtin");
+  // Once the new key is saved, it wins over the old one.
+  assert.equal(
+    search({ "iris.enabled": "true", "search.backend": '"builtin"' }).backend,
+    "builtin",
+  );
+});

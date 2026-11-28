@@ -43,6 +43,8 @@ export interface ChunkText {
 
 /** A chunk with its manual's facts: all an indexer needs, in one record. */
 export interface DocumentChunk extends ChunkText {
+  /** The chunk's row; a new file's chunks get new ones. */
+  id: number;
   documentId: number;
   /** From 0, in reading order. */
   position: number;

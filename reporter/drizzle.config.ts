@@ -15,4 +15,8 @@ export default defineConfig({
   schema: "./src/server/schema.ts",
   dialect: "turso",
   dbCredentials: { url: env.DATABASE_URL },
+  // The search index (src/server/search/builtin.ts) is not Drizzle's: its
+  // FTS5 and vector tables, their shadow tables and libSQL's vector
+  // metadata. Without this the push would drop them.
+  tablesFilter: ["!search_*", "!libsql_*"],
 });

@@ -17,7 +17,8 @@
     "test": "node --test 'src/**/*.test.ts'",
     "seed:export": "tsx --env-file-if-exists=.env src/server/seed.ts export",
     "seed": "tsx --env-file-if-exists=.env src/server/seed.ts import",
-    "eval:triage": "tsx --env-file-if-exists=.env src/server/triage/eval.ts"
+    "eval:triage": "tsx --env-file-if-exists=.env src/server/triage/eval.ts",
+    "eval:digest": "node src/server/triage/eval-digest.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.8",

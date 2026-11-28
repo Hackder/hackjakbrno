@@ -1,0 +1,318 @@
+import { mkdirSync } from "node:fs";
+import { DatabaseSync, type SQLInputValue } from "node:sqlite";
+
+import { z } from "zod/v4";
+
+// The fake helpdesk's data: persons and services (seeded), tickets, their
+// log (acts) and the acts' attachments. Every query parses its rows with zod.
+
+const dataDir = new URL("../data/", import.meta.url);
+mkdirSync(dataDir, { recursive: true });
+const db = new DatabaseSync(new URL("alvao.sqlite", dataDir));
+
+db.exec(`
+  PRAGMA journal_mode = WAL;
+  PRAGMA foreign_keys = ON;
+  CREATE TABLE IF NOT EXISTS persons (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    department TEXT NOT NULL,
+    work_position TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS services (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS tickets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    service_id INTEGER NOT NULL REFERENCES services(id),
+    requester_id INTEGER NOT NULL REFERENCES persons(id),
+    priority TEXT NOT NULL,
+    description_html TEXT NOT NULL,
+    created TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS acts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_id INTEGER NOT NULL REFERENCES tickets(id),
+    kind TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    content_html TEXT,
+    from_name TEXT NOT NULL,
+    created TEXT NOT NULL,
+    is_initial INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS attachments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    act_id INTEGER NOT NULL REFERENCES acts(id),
+    name TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    content BLOB NOT NULL
+  );
+`);
+
+// The hospital's people and the NIS department's services, as the demo needs them.
+const PERSONS = [
+  [1, "Petr Křápek", "petr.krapek@mou.cz", "ONIS", "Aplikační administrátor"],
+  [
+    2,
+    "Jana Dvořáková",
+    "jana.dvorakova@mou.cz",
+    "Onkologická ambulance 2",
+    "Všeobecná sestra",
+  ],
+  [
+    3,
+    "Tomáš Novotný",
+    "tomas.novotny@mou.cz",
+    "Klinika radiační onkologie",
+    "Lékař",
+  ],
+  [4, "Eva Svobodová", "eva.svobodova@mou.cz", "ONIS", "Správce NIS"],
+] as const;
+const SERVICES = [
+  [
+    1,
+    "ONIS/NIS Chameleon/Chyba",
+    "Chyby a výpadky nemocničního informačního systému.",
+  ],
+  [
+    2,
+    "ONIS/NIS Chameleon/Požadavek na změnu",
+    "Návrhy úprav a nových funkcí NIS.",
+  ],
+  [3, "ONIS/Hardware/Tiskárny", "Poruchy tiskáren a čteček."],
+] as const;
+for (const person of PERSONS) {
+  db.prepare("INSERT OR IGNORE INTO persons VALUES (?, ?, ?, ?, ?)").run(
+    ...person,
+  );
+}
+for (const service of SERVICES) {
+  db.prepare("INSERT OR IGNORE INTO services VALUES (?, ?, ?)").run(...service);
+}
+
+function all<T>(
+  schema: z.ZodType<T>,
+  sql: string,
+  ...params: SQLInputValue[]
+): T[] {
+  return db
+    .prepare(sql)
+    .all(...params)
+    .map((row) => schema.parse(row));
+}
+
+function insert(sql: string, ...params: SQLInputValue[]): number {
+  return Number(db.prepare(sql).run(...params).lastInsertRowid);
+}
+
+export const PersonSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  email: z.string(),
+  department: z.string(),
+  workPosition: z.string(),
+});
+export type Person = z.infer<typeof PersonSchema>;
+
+export function listPersons(): Person[] {
+  return all(
+    PersonSchema,
+    "SELECT id, name, email, department, work_position AS workPosition FROM persons ORDER BY name",
+  );
+}
+
+export const ServiceSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  description: z.string(),
+});
+export type Service = z.infer<typeof ServiceSchema>;
+
+export function listServices(): Service[] {
+  return all(
+    ServiceSchema,
+    "SELECT id, name, description FROM services ORDER BY id",
+  );
+}
+
+const TicketRowSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  serviceId: z.number(),
+  serviceName: z.string(),
+  requesterId: z.number(),
+  requesterName: z.string(),
+  priority: z.string(),
+  descriptionHtml: z.string(),
+  created: z.string(),
+  initialActId: z.number(),
+});
+export type TicketRow = z.infer<typeof TicketRowSchema>;
+
+const TICKETS = `
+  SELECT t.id, t.name, t.service_id AS serviceId, s.name AS serviceName,
+    t.requester_id AS requesterId, p.name AS requesterName, t.priority,
+    t.description_html AS descriptionHtml, t.created,
+    (SELECT id FROM acts WHERE ticket_id = t.id AND is_initial = 1) AS initialActId
+  FROM tickets t JOIN services s ON s.id = t.service_id JOIN persons p ON p.id = t.requester_id`;
+
+/** Every ticket, newest first. */
+export function listTickets(): TicketRow[] {
+  return all(TicketRowSchema, `${TICKETS} ORDER BY t.id DESC`);
+}
+
+export function findTicket(id: number): TicketRow | undefined {
+  return all(TicketRowSchema, `${TICKETS} WHERE t.id = ?`, id)[0];
+}
+
+export interface NewAttachment {
+  name: string;
+  contentType: string;
+  content: Uint8Array;
+}
+
+export interface NewAct {
+  ticketId: number;
+  kind: string;
+  subject: string;
+  contentHtml: string | null;
+  fromName: string;
+  attachments: NewAttachment[];
+}
+
+/** Adds an item to the ticket's log with its attachments; returns its id. */
+export function insertAct(act: NewAct, isInitial = false): number {
+  const id = insert(
+    "INSERT INTO acts (ticket_id, kind, subject, content_html, from_name, created, is_initial) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    act.ticketId,
+    act.kind,
+    act.subject,
+    act.contentHtml,
+    act.fromName,
+    now(),
+    isInitial ? 1 : 0,
+  );
+  for (const attachment of act.attachments) {
+    insert(
+      "INSERT INTO attachments (act_id, name, content_type, content) VALUES (?, ?, ?, ?)",
+      id,
+      attachment.name,
+      attachment.contentType,
+      attachment.content,
+    );
+  }
+  return id;
+}
+
+export interface NewTicket {
+  name: string;
+  serviceId: number;
+  requester: Person;
+  priority: string;
+  descriptionHtml: string;
+  attachments: NewAttachment[];
+}
+
+/** Creates the ticket and its initial log item, which holds the attachments; returns its id. */
+export function insertTicket(ticket: NewTicket): number {
+  db.exec("BEGIN");
+  try {
+    const id = insert(
+      "INSERT INTO tickets (name, service_id, requester_id, priority, description_html, created) VALUES (?, ?, ?, ?, ?, ?)",
+      ticket.name,
+      ticket.serviceId,
+      ticket.requester.id,
+      ticket.priority,
+      ticket.descriptionHtml,
+      now(),
+    );
+    insertAct(
+      {
+        ticketId: id,
+        kind: "Form",
+        subject: ticket.name,
+        contentHtml: ticket.descriptionHtml,
+        fromName: ticket.requester.name,
+        attachments: ticket.attachments,
+      },
+      true,
+    );
+    db.exec("COMMIT");
+    return id;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+const ActRowSchema = z.object({
+  id: z.number(),
+  ticketId: z.number(),
+  kind: z.string(),
+  subject: z.string(),
+  contentHtml: z.string().nullable(),
+  fromName: z.string(),
+  created: z.string(),
+  isInitial: z.number().transform((value) => value === 1),
+});
+export type ActRow = z.infer<typeof ActRowSchema>;
+
+const AttachmentInfoSchema = z.object({
+  id: z.number(),
+  actId: z.number(),
+  name: z.string(),
+  contentType: z.string(),
+});
+export type AttachmentInfo = z.infer<typeof AttachmentInfoSchema>;
+
+/** The ticket's log, newest first, each item with its attachments (without content). */
+export function listActs(
+  ticketId: number,
+): (ActRow & { attachments: AttachmentInfo[] })[] {
+  const acts = all(
+    ActRowSchema,
+    `SELECT id, ticket_id AS ticketId, kind, subject, content_html AS contentHtml,
+      from_name AS fromName, created, is_initial AS isInitial
+    FROM acts WHERE ticket_id = ? ORDER BY id DESC`,
+    ticketId,
+  );
+  const attachments = all(
+    AttachmentInfoSchema,
+    `SELECT a.id, a.act_id AS actId, a.name, a.content_type AS contentType
+    FROM attachments a JOIN acts ON acts.id = a.act_id WHERE acts.ticket_id = ? ORDER BY a.id`,
+    ticketId,
+  );
+  return acts.map((act) => ({
+    ...act,
+    attachments: attachments.filter(
+      (attachment) => attachment.actId === act.id,
+    ),
+  }));
+}
+
+const AttachmentSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  contentType: z.string(),
+  content: z.instanceof(Uint8Array),
+});
+export type Attachment = z.infer<typeof AttachmentSchema>;
+
+export function findAttachment(id: number): Attachment | undefined {
+  return all(
+    AttachmentSchema,
+    "SELECT id, name, content_type AS contentType, content FROM attachments WHERE id = ?",
+    id,
+  )[0];
+}
+
+/** ALVAO's time format: ISO 8601 with the local offset. */
+function now(): string {
+  return Temporal.Now.zonedDateTimeISO("Europe/Prague")
+    .round("second")
+    .toString({ timeZoneName: "never" });
+}

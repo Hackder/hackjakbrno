@@ -7,7 +7,11 @@ import {
   type SearchResult,
   SearchResultSchema,
 } from "../../shared/manuals.ts";
-import type { ReportInput } from "../../shared/report.ts";
+import {
+  ConsoleErrorSchema,
+  FailedRequestSchema,
+  type ReportInput,
+} from "../../shared/report.ts";
 import { jsonParse } from "../../shared/std.ts";
 import {
   CollectResponseSchema,
@@ -28,24 +32,6 @@ export interface Recording {
   failedRequests: number;
   consoleErrors: number;
 }
-
-// rrweb event types: 5 is a custom event (our network log: an HTTP metric
-// event, see http-source.ts, which decides `ok`), 6 a plugin event (the
-// console plugin). Numbers keep rrweb out of this bundle.
-const FailedRequestSchema = z.object({
-  type: z.literal(5),
-  data: z.object({
-    tag: z.literal("network"),
-    payload: z.object({ ok: z.literal(false) }),
-  }),
-});
-const ConsoleErrorSchema = z.object({
-  type: z.literal(6),
-  data: z.object({
-    plugin: z.literal("rrweb/console@1"),
-    payload: z.object({ level: z.literal("error") }),
-  }),
-});
 
 // Asks the page-world recorder for its buffer; an empty recording when it
 // does not answer (the recorder is missing on this page).

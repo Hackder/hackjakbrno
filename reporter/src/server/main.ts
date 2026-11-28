@@ -2,6 +2,7 @@ import { serve } from "@hono/node-server";
 import { flushDeviceWrites, loadDevices } from "./auth/devices.ts";
 import { closeDb, db } from "./db.ts";
 import { ensureDotEnv, env } from "./env.ts";
+import { startTicketRetries } from "./state.ts";
 import { createApp } from "./web/web.tsx";
 
 // Process start: `.env`, the signed-in devices, the server, and shutdown.
@@ -27,6 +28,8 @@ const server = serve(
     console.log(`\n  Reporter   http://${env.HOST}:${String(info.port)}\n`);
   },
 );
+
+startTicketRetries();
 
 // `tsx watch` restarts with SIGTERM, Ctrl+C is SIGINT. First the server
 // stops, closing the /updates streams (they never end on their own), so no

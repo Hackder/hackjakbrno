@@ -6,7 +6,7 @@ import {
   type ModelSettings,
   type User,
 } from "../state.ts";
-import { exhaustiveCheck } from "../utils.ts";
+import { cn, exhaustiveCheck } from "../utils.ts";
 import { Avatar, Badge } from "./components/badge.tsx";
 import { Button, Select, TextArea, TextField } from "./components/form.tsx";
 import { Icon, type IconKind } from "./components/icon.tsx";
@@ -70,21 +70,28 @@ export function SettingsView({
       <PageHeader title="Nastavení" />
       {/* The sections' links: a row under the title, a column beside the
           sections on a wide screen; both within the page's width. */}
-      <div class="grid gap-x-10 gap-y-6 lg:grid-cols-[10rem_minmax(0,1fr)]">
-        <nav
-          aria-label="Části nastavení"
-          class="-mx-2 flex gap-1 overflow-x-auto lg:sticky lg:top-22 lg:flex-col lg:self-start"
-        >
-          {sections.map((section) => (
-            <a
-              key={section.id}
-              href={`#${section.id}`}
-              class="text-fg-2 hover:bg-subtle hover:text-fg rounded-md px-2 py-1.5 text-xs whitespace-nowrap transition-colors duration-150"
-            >
-              {section.label}
-            </a>
-          ))}
-        </nav>
+      <div
+        class={cn(
+          "grid gap-x-10 gap-y-6",
+          sections.length > 1 && "lg:grid-cols-[10rem_minmax(0,1fr)]",
+        )}
+      >
+        {sections.length > 1 && (
+          <nav
+            aria-label="Části nastavení"
+            class="-mx-2 flex gap-1 overflow-x-auto lg:sticky lg:top-22 lg:flex-col lg:self-start"
+          >
+            {sections.map((section) => (
+              <a
+                key={section.id}
+                href={`#${section.id}`}
+                class="text-fg-2 hover:bg-subtle hover:text-fg rounded-md px-2 py-1.5 text-xs whitespace-nowrap transition-colors duration-150"
+              >
+                {section.label}
+              </a>
+            ))}
+          </nav>
+        )}
         <div class="flex min-w-0 flex-col gap-10">
           {model !== null && (
             <ModelSettingsForm

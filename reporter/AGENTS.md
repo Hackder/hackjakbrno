@@ -2,8 +2,10 @@
 
 Bug reporting for the MOÚ NIS. A Chrome extension records an rrweb session
 replay on the hospital system and sends it with the user's message to our
-server; IT staff (ONIS) read the reports in a server-rendered portal (login,
-live report list, report detail with the replay). Follow the root
+server; the server files each report as a ticket in ALVAO
+Service Desk (the hospital's helpdesk), and IT staff (ONIS) read the reports
+in a server-rendered portal (login, live report list, report detail with
+the replay). Follow the root
 `AGENTS.md` first.
 
 ## Run
@@ -48,8 +50,9 @@ stripping does not do JSX.
 
 ```
 extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
-                                                          | notify
-portal tab <--SSE /updates (whole page, morphed)-- updates.ts
+                                                          | notify     ^ ticketId
+portal tab <--SSE /updates (whole page, morphed)-- updates.ts          |
+                                              state.ts --createTicket--> ALVAO
 
 extension --POST /api/transcribe (one part)--> api.ts --transcribe.ts--> whisper-server
           <--{ text }-- (the audio is forwarded, never stored)
@@ -77,6 +80,12 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   name + the view in `web/reports.tsx`.
 - The events are one gzipped JSON blob, served as is to the player
   (`GET /reports/:id/events`, `Content-Encoding: gzip`).
+- After the insert, `saveReport` creates the ALVAO ticket in the background
+  (`alvao.tsx`) and stores its id (`ticketId`); when ALVAO fails the error
+  is logged and the report stays without one until a retry pass: at server
+  start and every 5 minutes, oldest first, ending at the first failure.
+  Locally the `ALVAO_*`
+  defaults point at the fake ALVAO (`pnpm --filter @hack/alvao dev`).
 
 ## Server layout
 
@@ -87,7 +96,9 @@ src/server/main.ts       process start: .env, devices, serve, shutdown
 src/server/env.ts        the only process.env reader; generates .env
 src/server/api.ts        the extension's API (CORS for chrome-extension://)
 src/server/state.ts      shared state's only writer and its reads: reports,
-                         metrics, the severity model's settings
+                         metrics, the severity model's settings, users
+src/server/alvao.tsx     ALVAO REST client: requester lookup, the ticket
+                         (description, link to the replay)
 src/server/transcribe.ts dictation: audio to whisper-server, text back
 src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
                          search; src/shared/manuals.ts is their contract
@@ -136,7 +147,8 @@ file's nearest one; `bundler` resolution for wxt/browser's types). Output in
 core/config.ts      the one config: NIS origins, server URL (match patterns
                     derive from both), UI tag, recorder buffer bounds
 core/store.ts       report state machine and its actions; the draft is
-                    assembled in open() (auto-attached data) and submit()
+                    assembled in startReport() (auto-attached data: page,
+                    recording) and submit()
 core/transport.ts   collects the recorder's buffer, sends the report,
                     forwards the recorder's metrics to the background
 core/http-source.ts the HTTP metric source: wraps fetch/XHR, one event per
@@ -174,7 +186,7 @@ entrypoints/background.ts          one `switch` over message kinds; calls
 ```
 
 - Adding a report field: the contract (`src/shared/report.ts`), then either
-  the form (user-edited; also its initial value in `store.ts`) or `open()` in
+  the form (user-edited; also its initial value in `store.ts`) or `startReport()` in
   `store.ts` (collected automatically).
 - A new background request: a variant in `RuntimeMessageSchema`, a case in
   `background.ts`.

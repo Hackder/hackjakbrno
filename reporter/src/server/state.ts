@@ -1,10 +1,26 @@
 import assert from "node:assert/strict";
 import { promisify } from "node:util";
-import { gzip } from "node:zlib";
-import { and, asc, desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
+import { gunzip, gzip } from "node:zlib";
 import { z } from "zod/v4";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import type { MetricBatch } from "../shared/metrics.ts";
-import type { ReportInput } from "../shared/report.ts";
+import {
+  ConsoleErrorSchema,
+  FailedRequestSchema,
+  type ReportInput,
+  RrwebEventSchema,
+} from "../shared/report.ts";
+import { jsonParse } from "../shared/std.ts";
+import { createTicket } from "./alvao.tsx";
 import { revokeUserDevices } from "./auth/devices.ts";
 import { hashPassword } from "./auth/password.ts";
 import { db } from "./db.ts";
@@ -24,6 +40,10 @@ import {
 // the truth: pages read it on every render.
 
 const gzipAsync = promisify(gzip);
+const gunzipAsync = promisify(gunzip);
+
+/** Pause between passes that create the tickets ALVAO did not take earlier. */
+const TICKET_RETRY_MS = 5 * 60_000;
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -40,35 +60,15 @@ function notify(): void {
   }
 }
 
-/** An event of rrweb's console plugin logging an error. */
-const ConsoleErrorEventSchema = z.object({
-  type: z.literal(6),
-  data: z.object({
-    plugin: z.literal("rrweb/console@1"),
-    payload: z.object({ level: z.literal("error") }),
-  }),
-});
-
-/** The extension's `network` custom event of a failed request. */
-const FailedRequestEventSchema = z.object({
-  type: z.literal(5),
-  data: z.object({
-    tag: z.literal("network"),
-    payload: z.object({ ok: z.literal(false) }),
-  }),
-});
-
 /**
  * Ingests a report from the extension: the one place a report enters the
  * app. Every contract field is stored in its column of the same name, and
  * what the list shows of the events (the recording's length, its console
- * errors and failed requests, as static/replay.js finds them) is counted
- * once, here. Returns its id.
+ * errors and failed requests) is counted once, here. Returns its id once
+ * stored; its ALVAO ticket is created after that.
  */
-export async function saveReport({
-  events,
-  ...fields
-}: ReportInput): Promise<number> {
+export async function saveReport(report: ReportInput): Promise<number> {
+  const { events, ...fields } = report;
   const first = events.at(0)?.timestamp ?? 0;
   const last = events.at(-1)?.timestamp ?? 0;
   const [row] = await db
@@ -79,16 +79,88 @@ export async function saveReport({
       eventsGzip: await gzipAsync(JSON.stringify(events)),
       durationMs: Math.max(0, last - first),
       consoleErrors: events.filter(
-        (event) => ConsoleErrorEventSchema.safeParse(event).success,
+        (event) => ConsoleErrorSchema.safeParse(event).success,
       ).length,
       failedRequests: events.filter(
-        (event) => FailedRequestEventSchema.safeParse(event).success,
+        (event) => FailedRequestSchema.safeParse(event).success,
       ).length,
     })
     .returning({ id: reports.id });
   assert(row !== undefined, "an insert of one row returns that row");
   notify();
+  void fileTicketLogged(row.id);
   return row.id;
+}
+
+// Reports whose ticket is being created; a report is never sent twice at once.
+const filing = new Set<number>();
+
+// Creates the ALVAO ticket of report `id` unless it has one or is being
+// filed, and stores the ticket's id. Throws when ALVAO fails; the report
+// then stays without a ticket until a retry pass.
+async function fileTicket(id: number): Promise<void> {
+  if (filing.has(id)) {
+    return;
+  }
+  filing.add(id);
+  try {
+    const [row] = await db.select().from(reports).where(eq(reports.id, id));
+    if (row === undefined || row.ticketId !== null) {
+      return;
+    }
+    const { eventsGzip, ...fields } = row;
+    const json = jsonParse((await gunzipAsync(eventsGzip)).toString());
+    assert(json.ok, "stored events are the JSON we wrote");
+    const events = z.array(RrwebEventSchema).parse(json.value);
+    const ticketId = await createTicket(id, { ...fields, events });
+    await db.update(reports).set({ ticketId }).where(eq(reports.id, id));
+    notify();
+  } finally {
+    filing.delete(id);
+  }
+}
+
+async function fileTicketLogged(id: number): Promise<void> {
+  try {
+    await fileTicket(id);
+  } catch (error) {
+    console.error(`Report ${String(id)}: no ALVAO ticket`, error);
+  }
+}
+
+// Files the reports without a ticket, oldest first, one at a time. The pass
+// ends at the first failure: ALVAO is probably still down.
+async function retryTickets(): Promise<void> {
+  const pending = await db
+    .select({ id: reports.id })
+    .from(reports)
+    .where(isNull(reports.ticketId))
+    .orderBy(asc(reports.id));
+  for (const { id } of pending) {
+    try {
+      await fileTicket(id);
+    } catch (error) {
+      console.error(
+        `Report ${String(id)}: no ALVAO ticket, retrying later`,
+        error,
+      );
+      return;
+    }
+  }
+}
+
+async function retryTicketsLogged(): Promise<void> {
+  try {
+    await retryTickets();
+  } catch (error) {
+    console.error("Ticket retry failed", error);
+  }
+}
+
+/** Retries the missing tickets now and every `TICKET_RETRY_MS`. */
+export function startTicketRetries(): void {
+  void retryTicketsLogged();
+  setInterval(() => void retryTicketsLogged(), TICKET_RETRY_MS).unref();
 }
 
 type ReportRow = Omit<typeof reports.$inferSelect, "eventsGzip">;

@@ -30,6 +30,43 @@ export const envSchema = z.object({
     .default("file:./data/reporter.db")
     .describe("Database: a local libSQL/SQLite file"),
 
+  PORTAL_URL: z
+    .url()
+    .default("http://127.0.0.1:5190")
+    .describe(
+      "Address of this portal as IT staff open it, for links in tickets",
+    ),
+
+  // ALVAO Service Desk, where every report becomes a ticket. The defaults
+  // are the demo's fake ALVAO (alvao/ in the repository).
+  ALVAO_URL: z
+    .url()
+    .default("http://127.0.0.1:5191/AlvaoRestApi/v1")
+    .describe("ALVAO: REST API base URL, ending in /AlvaoRestApi/v1"),
+  ALVAO_USER: z
+    .string()
+    .min(1)
+    .default("reporter")
+    .describe(
+      "ALVAO: application account (HTTP Basic) that creates the tickets",
+    ),
+  ALVAO_PASSWORD: z
+    .string()
+    .default("reporter")
+    .describe("ALVAO: password of that account"),
+  ALVAO_SERVICE_ID: z.coerce
+    .number()
+    .int()
+    .default(1)
+    .describe("ALVAO: id of the service the tickets are filed in"),
+  ALVAO_REQUESTER: z
+    .string()
+    .min(1)
+    .default("Petr Křápek")
+    .describe(
+      "ALVAO: requester of the tickets, a name ALVAO's requester search finds",
+    ),
+
   // Login
   AUTH_PASSWORD_HASH: z
     .string()

@@ -10,7 +10,9 @@ fault injection.
 
 - `chameleon/` — the NIS mock (React SPA + Hono/SQLite API, fault admin page)
 - `reporter/` — the Chrome extension (WXT) and the IT portal that stores and
-  replays reports
+  replays reports and files each one as a ticket in ALVAO Service Desk
+- `alvao/` — a fake ALVAO (the hospital's helpdesk) for the demo: the part
+  of its REST API the reporter calls, and a page with the tickets
 - `materials/` — the challenge brief, screenshots of the real NIS and the
   SONIS manual list; `manuals/` — manual PDFs
 - `CLAUDE.md` — project context; `BACKLOG.md` — planned work and ideas
@@ -56,6 +58,19 @@ pnpm --filter @hack/reporter dev
   and the rest: `reporter/AGENTS.md`.
 - The same command builds the extension into
   `reporter/dist/extension/chrome-mv3-dev` and rebuilds it on change.
+
+## Run the fake ALVAO
+
+```sh
+pnpm --filter @hack/alvao dev
+```
+
+- Tickets: http://localhost:5191; REST API under `/AlvaoRestApi/v1`
+  (HTTP Basic `reporter` / `reporter`). Data in `alvao/data/` (delete it to
+  start empty).
+- The reporter files every report there by default; the `ALVAO_*`
+  variables in `reporter/.env` point it at a real ALVAO. When ALVAO is
+  down, the report is still saved, without a ticket.
 
 Load the extension once in Chrome: `chrome://extensions` → Developer mode →
 Load unpacked → `reporter/dist/extension/chrome-mv3-dev`. Then open the mock at

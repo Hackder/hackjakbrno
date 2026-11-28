@@ -144,6 +144,22 @@ function screenOf(report: Report): string {
   return report.pageTitle === "" ? "Bez názvu" : report.pageTitle;
 }
 
+/**
+ * The report's ticket in ALVAO ("T48213SD", ALVAO's own tag), or that the
+ * server has yet to create it (it retries until ALVAO takes it).
+ */
+function TicketBadge({ ticketId }: { ticketId: number | null }) {
+  return ticketId === null ? (
+    <Badge variant="warn" icon="clock" title="Tiket v ALVAO ještě nevznikl">
+      Čeká na odeslání
+    </Badge>
+  ) : (
+    <Badge variant="ok" icon="check-circle" title="Tiket v ALVAO">
+      {`ALVAO T${String(ticketId)}SD`}
+    </Badge>
+  );
+}
+
 /** What a report's recording holds: errors, failed requests, its length. */
 function ReportBadges({ report }: { report: Report }) {
   return (
@@ -191,8 +207,11 @@ function ReportRow({ report }: { report: Report }) {
           </span>
           <span class="max-md:hidden">{hostOf(report.pageUrl)}</span>
           <span class="max-md:hidden">{deviceLabel(report.userAgent)}</span>
-          <span class="w-full sm:hidden">
+          <span class="flex w-full flex-wrap items-center gap-1 sm:hidden">
             <ReportBadges report={report} />
+            <span class="ml-auto">
+              <TicketBadge ticketId={report.ticketId} />
+            </span>
           </span>
         </>
       }
@@ -201,10 +220,11 @@ function ReportRow({ report }: { report: Report }) {
           <span class="hidden sm:flex">
             <ReportBadges report={report} />
           </span>
-          {/* The time; the ALVAO ticket's state goes under it once the
-              server creates tickets. */}
-          <span class="text-fg-3 hidden w-14 shrink-0 text-right text-xs tabular-nums sm:block">
-            {clockTime(report.createdAt)}
+          <span class="hidden w-36 shrink-0 flex-col items-end gap-1 sm:flex">
+            <span class="text-fg-3 text-xs tabular-nums">
+              {clockTime(report.createdAt)}
+            </span>
+            <TicketBadge ticketId={report.ticketId} />
           </span>
         </>
       }
@@ -339,8 +359,8 @@ export function ReportPage({
         </EmptyState>
       ) : (
         <>
-          {/* The ALVAO ticket ("Otevřít v ALVAO") goes beside the title
-              once the server creates tickets. */}
+          {/* No link to the ticket: ALVAO_URL is its REST API, and the
+              address of its web app is not configured. */}
           <div class="mt-3 mb-6">
             <h1 class="max-w-3xl text-xl leading-snug font-medium text-pretty whitespace-pre-line">
               {report.message.trim() === "" ? (
@@ -359,6 +379,7 @@ export function ReportPage({
                 {fullTime(report.createdAt)}
               </span>
               <ReportBadges report={report} />
+              <TicketBadge ticketId={report.ticketId} />
             </p>
           </div>
           <Replay eventsUrl={`/reports/${report.id}/events`} />

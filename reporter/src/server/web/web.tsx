@@ -160,9 +160,13 @@ async function View({
               : {
                   currentDeviceId: deviceId,
                   users: admin ? users : null,
-                  mine: devices.filter(
-                    (device) => device.userId === account.userId,
-                  ),
+                  // This device first.
+                  mine: devices
+                    .filter((device) => device.userId === account.userId)
+                    .toSorted(
+                      (a, b) =>
+                        Number(b.id === deviceId) - Number(a.id === deviceId),
+                    ),
                   others: admin
                     ? owners.flatMap((owner) => {
                         const owned = devices.filter(

@@ -22,6 +22,8 @@ export const reports = sqliteTable(
     pageUrl: text("page_url").notNull(),
     pageTitle: text("page_title").notNull(),
     userAgent: text("user_agent").notNull(),
+    /** The report's ticket in ALVAO; null until it is created, or when that failed. */
+    ticketId: integer("ticket_id"),
     eventsGzip: blob("events_gzip", { mode: "buffer" }).notNull(),
     // Read off the events once, at ingest (`saveReport`), for the list.
     durationMs: integer("duration_ms").notNull().default(0),

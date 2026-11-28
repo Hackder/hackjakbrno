@@ -50,6 +50,7 @@ cat <<NEXT
 Done. Next steps:
   pnpm --filter @hack/chameleon dev   # NIS mock: http://localhost:5173 (faults: /admin.html)
   pnpm --filter @hack/reporter dev    # IT portal: http://127.0.0.1:5190 + extension build
+  pnpm --filter @hack/alvao dev       # fake ALVAO helpdesk: http://localhost:5191
 NEXT
 if [[ "$fnm_installed" == true ]]; then
   echo "fnm was just installed: open a new terminal so your shell picks it up."

@@ -8,11 +8,11 @@ import { Icon, type IconKind } from "./icon.tsx";
 // opens one, Esc and a click outside close it, no script. A morph keeps an
 // open one open (its state is not an attribute). Anchored ones sit under
 // their opener, right edges aligned, and flip above it near the bottom of
-// the window (CSS anchor positioning, the opener being the implicit
+// the window, or to its right near the left edge (CSS anchor positioning, the opener being the implicit
 // anchor); a dialog sits in the middle over a dimmed page.
 
 const ANCHORED =
-  "popover-motion bg-surface text-fg shadow-pop m-0 mt-1.5 max-w-[calc(100vw-2rem)] origin-top-right rounded-lg [inset:auto] [position-area:bottom_span-left] [position-try-fallbacks:flip-block]";
+  "popover-motion bg-surface text-fg shadow-pop m-0 mt-1.5 max-w-[calc(100vw-2rem)] origin-top-right rounded-lg [inset:auto] [position-area:bottom_span-left] [position-try-fallbacks:flip-block,flip-inline,flip-block_flip-inline]";
 
 /**
  * A button whose action asks first: it opens a small popover saying what

@@ -23,6 +23,7 @@ import {
   type Recording,
   requestHint,
   sendReport,
+  waitForTicket,
 } from "./transport.ts";
 
 // The fields the user edits in the form, with their initial values. A new
@@ -49,7 +50,9 @@ export type ReportState =
   | { status: "opening" }
   | { status: "editing"; draft: Draft }
   | { status: "sending"; draft: Draft }
-  | { status: "sent"; id: number }
+  // `ticket`: the ALVAO ticket number; undefined while the server waits for
+  // it, null when it did not come (the confirmation shows `id` then).
+  | { status: "sent"; id: number; ticket?: string | null }
   | { status: "failed"; draft: Draft; error: string };
 
 export type Tab = "report" | "docs";
@@ -347,14 +350,18 @@ export async function submit() {
     holdRecording(false);
   }
   if (state.report === sending) {
-    setState({
-      report: result.ok
-        ? { status: "sent", id: result.id }
-        : { status: "failed", draft, error: result.message },
-    });
-    // The confirmation shows a suggestion only with the setting on "sent".
-    if (result.ok) {
-      setState({ suggestion: { status: "off" } });
+    if (!result.ok) {
+      setState({ report: { status: "failed", draft, error: result.message } });
+    } else {
+      // The ALVAO ticket's number follows once the server has it.
+      const sent: ReportState = { status: "sent", id: result.id };
+      void waitForTicket(result.id).then((ticket) => {
+        if (state.report === sent) {
+          setState({ report: { ...sent, ticket } });
+        }
+      });
+      // The confirmation shows a suggestion only with the setting on "sent".
+      setState({ report: sent, suggestion: { status: "off" } });
       if (state.hintMode === "sent") {
         const { pageUrl, pageTitle } = fields;
         void askHint({ pageUrl, pageTitle, message });

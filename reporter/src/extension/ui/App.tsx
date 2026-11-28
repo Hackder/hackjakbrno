@@ -517,6 +517,7 @@ function ReportContent({
       content = (
         <Sent
           id={report.id}
+          ticket={report.ticket}
           suggestion={suggestion}
           onOpen={open}
           onClose={onClose}
@@ -772,13 +773,29 @@ function ConfirmDiscard({ onBack, onDiscard }: ConfirmDiscardProps) {
 
 interface SentProps {
   id: number;
+  ticket: string | null | undefined;
   suggestion: Suggestion;
   onOpen: (manual: HintManual) => void;
   onClose: () => void;
 }
 
-function Sent({ id, suggestion, onOpen, onClose }: SentProps) {
+function Sent({ id, ticket, suggestion, onOpen, onClose }: SentProps) {
   const ref = useFocusOnMount<HTMLButtonElement>();
+  // ALVAO's ticket number once the server has it, else our report's.
+  let number: ComponentChildren = "Zakládám tiket…";
+  if (ticket === null) {
+    number = (
+      <>
+        Číslo hlášení <b>{id}</b>
+      </>
+    );
+  } else if (ticket !== undefined) {
+    number = (
+      <>
+        Číslo tiketu <b>{ticket}</b>
+      </>
+    );
+  }
   return (
     <div class="pane">
       <Result
@@ -787,9 +804,7 @@ function Sent({ id, suggestion, onOpen, onClose }: SentProps) {
       >
         <h3>Hlášení odesláno</h3>
         <p>IT oddělení ho dostalo i se záznamem obrazovky.</p>
-        <span class="result__number">
-          Číslo hlášení <b>{id}</b>
-        </span>
+        <span class="result__number">{number}</span>
       </Result>
       <div class="actions">
         <button

@@ -313,6 +313,17 @@ export const SYSTEMS = {
             min: 1,
             max: 1440,
           },
+          // The ticket waits up to the model's grace (Posuzování) before it
+          // is filed, so this is that plus ALVAO's answer.
+          ticketWaitMs: {
+            kind: "duration",
+            unit: "s",
+            label: "Čekání rozšíření na číslo tiketu",
+            hint: "Jak dlouho rozšíření po odeslání hlášení čeká na číslo tiketu z ALVAO; tiket nejdřív čeká na návrh priority (Čekání tiketu na návrh). Nepřijde-li včas, uživatel uvidí číslo hlášení.",
+            default: 8000,
+            min: 0,
+            max: 60,
+          },
         },
       },
     },

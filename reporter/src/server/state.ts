@@ -816,6 +816,37 @@ export async function listReports({
   return { reports: rows.map(toReport), total };
 }
 
+/**
+ * The ALVAO ticket of report `id` once it has one, waiting for it up to the
+ * setting (the extension shows its number); null when it does not come in
+ * time, or there is no such report.
+ */
+export async function waitForTicket(id: number): Promise<number | null> {
+  const timeout = AbortSignal.timeout((await settings()).alvao.ticketWaitMs);
+  // Woken by every change and by the timeout; subscribed before the first
+  // read, so no change between a read and the wait is missed.
+  let wake: (() => void) | undefined;
+  const unsubscribe = subscribe(() => wake?.());
+  timeout.addEventListener("abort", () => wake?.());
+  try {
+    for (;;) {
+      const woken = new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+      const [row] = await db
+        .select({ ticketId: reports.ticketId })
+        .from(reports)
+        .where(eq(reports.id, id));
+      if (row === undefined || row.ticketId !== null || timeout.aborted) {
+        return row?.ticketId ?? null;
+      }
+      await woken;
+    }
+  } finally {
+    unsubscribe();
+  }
+}
+
 /** One report, or null when there is none with that id. */
 export async function findReport(id: number): Promise<Report | null> {
   const [row] = await db.select().from(reports).where(eq(reports.id, id));

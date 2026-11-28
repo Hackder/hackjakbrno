@@ -9,8 +9,9 @@ import { env } from "./env.ts";
 // (settings: storage) and their keys into the new columns, then drops the
 // blob columns, so the push that follows only adds columns. Idempotent:
 // only rows without a key are moved, one report at a time, and a database
-// without the blob columns is left alone. Remove once every database is
-// migrated.
+// without the blob columns is left alone. Also drops reports.final_priority
+// (the portal's priority before ALVAO was connected) for the same reason.
+// Remove once every database is migrated.
 
 // No database yet (a fresh checkout): nothing to move. Checked before db.ts
 // opens the file, which would create it.
@@ -33,9 +34,13 @@ async function columnsOf(table: string): Promise<string[]> {
     .map((row) => row.name);
 }
 
+const reportColumns = await columnsOf("reports");
+if (reportColumns.includes("final_priority")) {
+  await db.run(sql`alter table reports drop column final_priority`);
+}
+
 // A blob column left: a run to finish. (The images' table may predate
 // attachments: then there are none to move.)
-const reportColumns = await columnsOf("reports");
 const withReplays = reportColumns.includes("events_gzip");
 const withImages = (await columnsOf("report_attachments")).includes("data");
 if (!withReplays && !withImages) {

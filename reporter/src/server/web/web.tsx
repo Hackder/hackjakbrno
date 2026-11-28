@@ -27,6 +27,7 @@ import {
   updateDocument,
   findReport,
   similarReports,
+  alvaoTicketPriority,
   listAttachments,
   listReports,
   listUsers,
@@ -35,17 +36,18 @@ import {
   readReportEventsGzip,
   saveSettings,
   savedEndpoint,
-  setFinalPriority,
   settings,
 } from "../state.ts";
 import {
   SYSTEM_IDS,
+  type SettingValue,
   type SystemId,
   fieldsOf,
+  groupsOf,
+  optionFields,
   systemFormSchema,
 } from "../settings.ts";
 import { classifySample } from "../triage/classify.ts";
-import { PRIORITIES } from "../triage/decision.ts";
 import { exhaustiveCheck } from "../utils.ts";
 import { type AppEnv, authGate, canManageDevice, mountAuth } from "./auth.tsx";
 import { busyActions } from "./busy.ts";
@@ -154,17 +156,23 @@ async function View({
       });
       return <ReportsPage account={shown} filter={filter} {...list} />;
     }
-    case "report":
+    case "report": {
+      const report = await findReport(view.page.id);
       return (
         <ReportPage
-          sessionId={sessionId}
           account={shown}
-          report={await findReport(view.page.id)}
+          report={report}
+          alvaoPriority={
+            report === null || report.ticketId === null
+              ? undefined
+              : await alvaoTicketPriority(report.ticketId)
+          }
           similar={await similarReports(view.page.id)}
           attachments={await listAttachments(view.page.id)}
           alvaoWebUrl={(await settings()).alvao.webUrl}
         />
       );
+    }
     case "metrics":
       return (
         <MetricsPage
@@ -592,6 +600,31 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     return context.body(null, 204);
   });
 
+  // Puts back the defaults of an option not in use (`?group=&option=`):
+  // what it had stored goes. The chosen option's are not cleared here.
+  app.post("/actions/settings/clear-option", async (context) => {
+    const system = systemOf(context);
+    const group = context.req.query("group") ?? "";
+    const option = context.req.query("option") ?? "";
+    const choice = Object.entries(
+      groupsOf(system).find(([name]) => name === group)?.[1].fields ?? {},
+    ).find(([, field]) => field.kind === "choice");
+    const fields = optionFields({ system, group, option });
+    const values: Record<string, SettingValue> = (await settings())[system];
+    if (
+      choice === undefined ||
+      fields.length === 0 ||
+      values[choice[0]] === option
+    ) {
+      throw new HTTPException(400, { message: "Nelze smazat." });
+    }
+    await saveSettings(
+      system,
+      Object.fromEntries(fields.map(([name, field]) => [name, field.default])),
+    );
+    return context.body(null, 204);
+  });
+
   // Runs the saved model on a sample report; the result shows on this tab.
   app.post("/actions/settings/test-model", async (context) => {
     const session = await viewSessionOf(context.req);
@@ -601,21 +634,6 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
         view.page.modelTest = result;
       }
     });
-    return context.body(null, 204);
-  });
-
-  /** ONIS sets a report's final priority ("none" takes it back); a form. */
-  app.post("/actions/set-final-priority", async (context) => {
-    const form = z
-      .object({
-        report: z.coerce.number().int().positive(),
-        priority: z.enum([...PRIORITIES, "none"]),
-      })
-      .safeParse(await readSignals(context.req));
-    if (form.success) {
-      const { report, priority } = form.data;
-      await setFinalPriority(report, priority === "none" ? null : priority);
-    }
     return context.body(null, 204);
   });
 

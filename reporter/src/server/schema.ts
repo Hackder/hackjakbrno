@@ -66,9 +66,6 @@ export const reports = sqliteTable(
      */
     priorityPush: text("priority_push", { enum: ["pushed", "leftToOnis"] }),
 
-    /** The priority ONIS set; null until they do. */
-    finalPriority: text("final_priority", { enum: PRIORITIES }),
-
     /** In IRIS's similar-report search (src/server/similarity.ts) yet. */
     similarityIndexed: integer("similarity_indexed", { mode: "boolean" })
       .notNull()

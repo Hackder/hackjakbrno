@@ -10,7 +10,7 @@ import type { Classification } from "../triage/classify.ts";
 import { PRIORITIES } from "../triage/decision.ts";
 import { exhaustiveCheck } from "../utils.ts";
 import { Badge } from "./components/badge.tsx";
-import { Button, Select } from "./components/form.tsx";
+import { Button } from "./components/form.tsx";
 import { Icon } from "./components/icon.tsx";
 import {
   EmptyState,
@@ -25,7 +25,6 @@ import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { percent, Shares } from "./components/shares.tsx";
 import { Thumbnails } from "./components/thumbnails.tsx";
 import { LivePage } from "./layout.tsx";
-import { busy } from "./post.ts";
 import { Replay } from "./replay.tsx";
 import type { ReportsFilter } from "./session.ts";
 
@@ -195,18 +194,10 @@ function ReportBadges({ report }: { report: Report }) {
 }
 
 /**
- * The report's priority, quiet on purpose: ONIS's final one (filled) once
- * set, else the model's suggestion (outlined) or where it stands. Nothing
- * for a report from before triage.
+ * The model's priority suggestion (outlined, quiet on purpose) or where it
+ * stands. Nothing for a report from before triage.
  */
 function PriorityBadge({ report }: { report: Report }) {
-  if (report.finalPriority !== null) {
-    return (
-      <Badge variant="neutral" icon="check" title="Priorita stanovená ONIS">
-        {report.finalPriority}
-      </Badge>
-    );
-  }
   switch (report.triageStatus) {
     case null:
       return null;
@@ -225,7 +216,7 @@ function PriorityBadge({ report }: { report: Report }) {
         <Badge
           variant="outline"
           icon="prohibit"
-          title="Model nebyl dostupný; prioritu stanoví ONIS ručně."
+          title="Model nebyl dostupný; prioritu stanoví ONIS v ALVAO."
         >
           Bez návrhu
         </Badge>
@@ -235,7 +226,7 @@ function PriorityBadge({ report }: { report: Report }) {
         <Badge
           variant="outline"
           icon="sparkle"
-          title="Návrh modelu; konečnou prioritu stanoví ONIS."
+          title="Návrh modelu; konečnou prioritu stanoví ONIS v ALVAO."
         >
           {`${report.suggestedPriority} · návrh`}
         </Badge>
@@ -422,7 +413,7 @@ function triageNote(report: Report): string {
     case "pending":
       return "Model hlášení posuzuje…";
     case "unavailable":
-      return "Model nebyl dostupný; prioritu stanoví ONIS ručně.";
+      return "Model nebyl dostupný; prioritu stanoví ONIS v ALVAO.";
     case "done":
       return "Model návrh nevrátil.";
     default:
@@ -431,17 +422,17 @@ function triageNote(report: Report): string {
 }
 
 /**
- * The report's priority: the model's suggestion and, below it, ONIS's
- * final priority (a choice and "Uložit"; "Nestanoveno" takes it back).
+ * The report's priority: the model's suggestion and, beside it, the
+ * ticket's priority in ALVAO, where ONIS sets the final one.
  */
 function PriorityPanel({
-  sessionId,
   report,
+  alvaoPriority,
 }: {
-  sessionId: string;
   report: Report;
+  /** Null: ALVAO failed; undefined: no ticket yet or no answer yet. */
+  alvaoPriority: string | null | undefined;
 }) {
-  const saving = busy("final-priority", String(report.id));
   const {
     triageStatus,
     suggestedPriority,
@@ -457,7 +448,18 @@ function PriorityPanel({
   return (
     <Panel>
       <div class="flex flex-col gap-3 p-4 sm:p-5">
-        <h2 class="text-sm font-medium">Priorita</h2>
+        <div class="flex items-baseline justify-between gap-3">
+          <h2 class="text-sm font-medium">Priorita</h2>
+          {alvaoPriority === null && (
+            <span class="text-fg-3 text-xs">ALVAO nedostupné</span>
+          )}
+          {alvaoPriority !== null && alvaoPriority !== undefined && (
+            <span class="text-sm" title="Priorita tiketu v ALVAO">
+              <span class="text-fg-3 text-xs">V ALVAO </span>
+              <span class="font-medium">{alvaoPriority}</span>
+            </span>
+          )}
+        </div>
         {suggested ? (
           <ProbabilityPanel
             priority={suggestedPriority}
@@ -469,37 +471,6 @@ function PriorityPanel({
         ) : (
           <p class="text-fg-2 text-xs">{triageNote(report)}</p>
         )}
-        <form
-          class="mt-2 flex flex-col gap-1.5 border-t pt-4"
-          data-on:submit={saving.submit("/actions/set-final-priority")}
-        >
-          <input type="hidden" name="sessionid" value={sessionId} />
-          <input type="hidden" name="report" value={String(report.id)} />
-          <div class="flex items-end gap-2">
-            <div class="min-w-0 flex-1">
-              <Select
-                label="Konečná priorita (ONIS)"
-                name="priority"
-                value={report.finalPriority ?? "none"}
-                options={[
-                  ["none", "Nestanoveno"],
-                  ...PRIORITIES.map((level): [string, string] => [
-                    level,
-                    level,
-                  ]),
-                ]}
-              />
-            </div>
-            <Button
-              submit
-              label="Uložit"
-              variant="secondary"
-              busy={saving}
-              class="h-9"
-            />
-          </div>
-          <p class="text-fg-3 text-2xs">Dočasně, než bude napojeno ALVAO.</p>
-        </form>
       </div>
     </Panel>
   );
@@ -599,16 +570,17 @@ function Fact({ label, children }: PropsWithChildren<{ label: string }>) {
 }
 
 export function ReportPage({
-  sessionId,
   account,
   report,
+  alvaoPriority,
   similar,
   attachments,
   alvaoWebUrl,
 }: {
-  sessionId: string;
   account: Account | null;
   report: Report | null;
+  /** The ticket's priority in ALVAO (PriorityPanel). */
+  alvaoPriority: string | null | undefined;
   /** Null: the similar-report search is off or IRIS did not answer. */
   similar: SimilarReport[] | null;
   /** The images the user attached to it. */
@@ -725,7 +697,7 @@ export function ReportPage({
                 )}
               </dl>
             </Panel>
-            <PriorityPanel sessionId={sessionId} report={report} />
+            <PriorityPanel report={report} alvaoPriority={alvaoPriority} />
           </div>
           {similar !== null && (
             <div class="mt-8">

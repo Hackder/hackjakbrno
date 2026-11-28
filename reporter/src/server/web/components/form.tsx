@@ -1,8 +1,10 @@
 import type { PropsWithChildren } from "hono/jsx";
+import type { JSX } from "hono/jsx/jsx-runtime";
 import { cn } from "../../utils.ts";
 import type { Busy } from "../post.ts";
 import { BusyIcon, BusyLabel } from "./busy.tsx";
 import { Icon, type IconKind } from "./icon.tsx";
+import { SEGMENT, Segmented } from "./segmented.tsx";
 
 // The portal's form controls: one component per kind, so every form looks
 // the same. Fields are a <label> around their control, with an optional hint
@@ -137,7 +139,8 @@ const CONTROL =
 /**
  * A one-line field. A morph changes its value only when the rendered
  * `value` does, so a re-render keeps what the user is typing; a new `id`
- * makes it a new, empty element.
+ * makes it a new, empty element. `trailing` (a small button) sits inside
+ * its right end, centred.
  */
 export function TextField({
   name,
@@ -148,31 +151,40 @@ export function TextField({
   autocomplete,
   autofocus = false,
   placeholder,
+  trailing,
   ...field
 }: FieldProps & {
   name: string;
   value: string;
   type?: "text" | "url" | "password" | "number";
-  id?: string;
-  required?: boolean;
+  id?: string | undefined;
+  required?: boolean | undefined;
   autocomplete?: string;
   autofocus?: boolean;
   placeholder?: string;
+  trailing?: JSX.Element | undefined;
 }) {
   return (
     <Field {...field}>
-      <input
-        id={id}
-        type={type}
-        name={name}
-        value={value}
-        required={required}
-        autocomplete={autocomplete}
-        autofocus={autofocus}
-        placeholder={placeholder}
-        aria-invalid={field.error !== undefined}
-        class={cn(CONTROL, "h-9")}
-      />
+      <span class="relative block">
+        <input
+          id={id}
+          type={type}
+          name={name}
+          value={value}
+          required={required}
+          autocomplete={autocomplete}
+          autofocus={autofocus}
+          placeholder={placeholder}
+          aria-invalid={field.error !== undefined}
+          class={cn(CONTROL, "h-9", trailing !== undefined && "pr-20")}
+        />
+        {trailing !== undefined && (
+          <span class="absolute inset-y-0 right-1 flex items-center">
+            {trailing}
+          </span>
+        )}
+      </span>
     </Field>
   );
 }
@@ -240,39 +252,128 @@ export function Select({
 /**
  * An on/off setting as one row: its label and hint on the left, a checkbox
  * drawn as a switch on the right, which a form sends ("on") only when it is
- * on. A morph changes it only when the rendered `checked` does, so a
- * re-render keeps the user's flip like <TextField>.
+ * on. Its own fields (`children`) sit under the row and show only while it
+ * is on (input.css); hidden, they are still sent. A morph changes it only
+ * when the rendered `checked` does, so a re-render keeps the user's flip
+ * like <TextField>.
  */
 export function SwitchField({
   label,
   hint,
   name,
   checked,
-}: {
+  children,
+}: PropsWithChildren<{
   label: string;
   hint?: string | undefined;
   name: string;
   checked: boolean;
+}>) {
+  return (
+    <div data-switch class="flex flex-col gap-4">
+      <label class="flex min-w-0 cursor-pointer items-center justify-between gap-4">
+        <RowLabel label={label} hint={hint} />
+        <span class="relative flex shrink-0">
+          <input
+            type="checkbox"
+            name={name}
+            checked={checked}
+            class="peer absolute inset-0 m-0 cursor-pointer opacity-0"
+          />
+          <span
+            aria-hidden="true"
+            class="bg-line-strong peer-checked:bg-accent peer-hover:brightness-95 peer-focus-visible:ring-accent/25 pointer-events-none h-5 w-9 rounded-full transition-colors duration-150 peer-focus-visible:ring-3 after:mt-0.5 after:ml-0.5 after:block after:size-4 after:rounded-full after:bg-white after:shadow-[0_1px_2px_rgb(26_34_43/0.2)] after:transition-transform after:duration-150 peer-checked:after:translate-x-4 motion-reduce:after:transition-none"
+          />
+        </span>
+      </label>
+      {children !== undefined && <div data-when-on>{children}</div>}
+    </div>
+  );
+}
+
+/** A row's name and hint, left of its control (a switch, a choice). */
+function RowLabel({
+  label,
+  hint,
+}: {
+  label: string;
+  hint?: string | undefined;
 }) {
   return (
-    <label class="flex min-w-0 cursor-pointer items-center justify-between gap-4">
-      <span class="flex min-w-0 flex-col gap-1">
-        <span class="text-xs font-medium">{label}</span>
-        {hint !== undefined && <span class="text-fg-3 text-2xs">{hint}</span>}
-      </span>
-      <span class="relative flex shrink-0">
-        <input
-          type="checkbox"
-          name={name}
-          checked={checked}
-          class="peer absolute inset-0 m-0 cursor-pointer opacity-0"
-        />
-        <span
-          aria-hidden="true"
-          class="bg-line-strong peer-checked:bg-accent peer-hover:brightness-95 peer-focus-visible:ring-accent/25 pointer-events-none h-5 w-9 rounded-full transition-colors duration-150 peer-focus-visible:ring-3 after:mt-0.5 after:ml-0.5 after:block after:size-4 after:rounded-full after:bg-white after:shadow-[0_1px_2px_rgb(26_34_43/0.2)] after:transition-transform after:duration-150 peer-checked:after:translate-x-4 motion-reduce:after:transition-none"
-        />
-      </span>
-    </label>
+    <span class="flex min-w-0 flex-col gap-1">
+      <span class="text-xs font-medium">{label}</span>
+      {hint !== undefined && <span class="text-fg-3 text-2xs">{hint}</span>}
+    </span>
+  );
+}
+
+/** One option of a <ChoiceField>. */
+export interface ChoiceOption {
+  value: string;
+  label: string;
+  /** Its own fields: shown while it is chosen. */
+  content?: JSX.Element | undefined;
+  /** Shown while it is not chosen (e.g. clearing what it has stored). */
+  idle?: JSX.Element | undefined;
+}
+
+/**
+ * One of a few exclusive options (at most three) as one row: label and
+ * hint on the left, a segmented control of radios on the right. Under it
+ * only the chosen option's fields (input.css); the others' are hidden but
+ * still sent, so switching back and forth loses nothing. A morph keeps the
+ * user's pick like <SwitchField>.
+ */
+export function ChoiceField({
+  label,
+  hint,
+  name,
+  value,
+  options,
+}: {
+  label: string;
+  hint?: string | undefined;
+  name: string;
+  value: string;
+  options: ChoiceOption[];
+}) {
+  return (
+    <div data-choice class="flex flex-col gap-4">
+      <div class="flex min-w-0 items-center justify-between gap-4">
+        <RowLabel label={label} hint={hint} />
+        <Segmented label={label}>
+          {options.map((option, index) => (
+            <label key={option.value} class={SEGMENT}>
+              <input
+                type="radio"
+                name={name}
+                value={option.value}
+                checked={option.value === value}
+                data-index={String(index)}
+                class="sr-only"
+              />
+              {option.label}
+            </label>
+          ))}
+        </Segmented>
+      </div>
+      {options.map(
+        (option, index) =>
+          option.content !== undefined && (
+            <div key={option.value} data-panel={String(index)}>
+              {option.content}
+            </div>
+          ),
+      )}
+      {options.map(
+        (option, index) =>
+          option.idle !== undefined && (
+            <div key={option.value} data-idle={String(index)}>
+              {option.idle}
+            </div>
+          ),
+      )}
+    </div>
   );
 }
 

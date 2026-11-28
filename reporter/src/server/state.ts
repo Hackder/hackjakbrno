@@ -12,6 +12,8 @@ import {
   inArray,
   isNotNull,
   isNull,
+  like,
+  notInArray,
   sql,
 } from "drizzle-orm";
 import type { MetricBatch } from "../shared/metrics.ts";
@@ -29,7 +31,12 @@ import type {
   DocumentFormat,
 } from "../shared/manuals.ts";
 import { type Result, err, jsonParse, ok } from "../shared/std.ts";
-import { createTicket, pushAttachments, pushPriority } from "./alvao.tsx";
+import {
+  createTicket,
+  pushAttachments,
+  pushPriority,
+  ticketPriority,
+} from "./alvao.tsx";
 import { revokeUserDevices } from "./auth/devices.ts";
 import { hashPassword } from "./auth/password.ts";
 import { db } from "./db.ts";
@@ -63,15 +70,11 @@ import {
 import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
 import { titleWith } from "./triage/title.ts";
-import {
-  type Priority,
-  type Probabilities,
-  ProbabilitiesSchema,
-} from "./triage/decision.ts";
+import { type Probabilities, ProbabilitiesSchema } from "./triage/decision.ts";
 
 // The app's shared state (the reports, the settings, the portal's users, the manuals) and its only writer. Everything else reads it through the
 // functions below or asks for a change through the writers (`saveReport`,
-// `setFinalPriority`, ...); every change notifies the listeners, which are
+// `saveSettings`, ...); every change notifies the listeners, which are
 // the tabs' /updates streams, so each open portal tab re-renders. The
 // database is the truth: pages read it on every render.
 
@@ -367,6 +370,7 @@ async function pushSuggestion(id: number): Promise<void> {
     .update(reports)
     .set({ priorityPush: pushed ? "pushed" : "leftToOnis" })
     .where(eq(reports.id, id));
+  ticketPriorities.delete(ticketId);
   notify();
 }
 
@@ -601,11 +605,10 @@ async function generateTitle(id: number, input: ReportInput): Promise<void> {
   try {
     const endpoint = await savedEndpoint();
     const started = performance.now();
-    const result = await titleWith(
-      endpoint,
-      input.message,
-      extractContext(input),
-    );
+    const result = await titleWith(endpoint, {
+      text: input.message,
+      screen: extractContext(input).screen,
+    });
     const ms = Math.round(performance.now() - started);
     if (!result.ok) {
       console.error(`Title #${id}: ${endpoint.model}: ${result.error}`);
@@ -622,18 +625,6 @@ async function generateTitle(id: number, input: ReportInput): Promise<void> {
   } catch (error) {
     console.error(`Title #${id} failed`, error);
   }
-}
-
-/** ONIS's priority for a report; null takes it back. */
-export async function setFinalPriority(
-  id: number,
-  priority: Priority | null,
-): Promise<void> {
-  await db
-    .update(reports)
-    .set({ finalPriority: priority })
-    .where(eq(reports.id, id));
-  notify();
 }
 
 type ReportRow = typeof reports.$inferSelect;
@@ -746,6 +737,49 @@ export async function similarReports(
     const row = rows.find((each) => each.id === hitId);
     return row === undefined ? [] : [{ ...hit, report: toReport(row) }];
   });
+}
+
+/** How long a ticket's priority read from ALVAO is shown before reading again. */
+const TICKET_PRIORITY_TTL_MS = 30_000;
+/** How long a page waits for ALVAO's answer before it renders without it. */
+const TICKET_PRIORITY_WAIT_MS = 300;
+/** The last read of each ticket's priority; null: ALVAO failed. */
+const ticketPriorities = new Map<
+  number,
+  { readAt: number; priority: Promise<string | null> }
+>();
+
+/**
+ * The priority of ticket `ticketId` in ALVAO, for the report detail: null
+ * when ALVAO fails, undefined while it has not answered (the page renders
+ * without it, and again once it has: the answer notifies). Read at most
+ * once in TICKET_PRIORITY_TTL_MS per ticket, so the live pages' re-renders
+ * do not each call ALVAO; our own push reads it again.
+ */
+export async function alvaoTicketPriority(
+  ticketId: number,
+): Promise<string | null | undefined> {
+  const now = performance.now();
+  let read = ticketPriorities.get(ticketId);
+  if (read === undefined || now - read.readAt > TICKET_PRIORITY_TTL_MS) {
+    const priority = (async () => {
+      try {
+        return await ticketPriority(await settings(), ticketId);
+      } catch (error) {
+        console.warn(
+          `Ticket ${String(ticketId)}: no priority from ALVAO: ${String(error)}`,
+        );
+        return null;
+      }
+    })();
+    read = { readAt: now, priority };
+    ticketPriorities.set(ticketId, read);
+    void priority.then(notify);
+  }
+  return Promise.race([
+    read.priority,
+    sleep(TICKET_PRIORITY_WAIT_MS, undefined),
+  ]);
 }
 
 /**
@@ -914,8 +948,11 @@ export async function saveSettings(
   values: Record<string, SettingValue>,
 ): Promise<void> {
   const fields = new Map(fieldsOf(system));
+  // The system's current values, given ones replaced, all written: what is
+  // read from an old key is stored under its field's before the key goes.
+  const merged = { ...(await settings())[system], ...values };
   await db.transaction(async (tx) => {
-    for (const [name, value] of Object.entries(values)) {
+    for (const [name, value] of Object.entries(merged)) {
       const key = `${system}.${name}`;
       if (value === fields.get(name)?.default) {
         await tx.delete(settingsTable).where(eq(settingsTable.key, key));
@@ -927,8 +964,22 @@ export async function saveSettings(
           .onConflictDoUpdate({ target: settingsTable.key, set: row });
       }
     }
+    // Keys no field has any more go (e.g. `storage.s3`, the toggle before
+    // the storage choice, which settingsFrom still reads until then).
+    await tx.delete(settingsTable).where(
+      and(
+        like(settingsTable.key, `${system}.%`),
+        notInArray(
+          settingsTable.key,
+          [...fields.keys()].map((name) => `${system}.${name}`),
+        ),
+      ),
+    );
   });
   cachedSettings = null;
+  if (system === "alvao") {
+    ticketPriorities.clear();
+  }
   notify();
   if (system === "alvao" || system === "iris") {
     void retryForever();

@@ -6,7 +6,7 @@ import {
 } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
 import type { Settings } from "./settings.ts";
-import type { Priority } from "./triage/decision.ts";
+import { PRIORITIES, type Priority } from "./triage/decision.ts";
 
 // ALVAO Service Desk, the hospital's helpdesk: every report becomes a
 // ticket there, created through its REST API v1.4 by an application
@@ -27,8 +27,8 @@ const ALVAO_PRIORITY = {
   Střední: "Medium",
   Nízká: "Low",
 } as const satisfies Record<Priority, string>;
-/** A ticket created without a priority gets this one. */
-const DEFAULT_PRIORITY = "Medium";
+/** A ticket created without a priority gets ALVAO's Medium. */
+const DEFAULT_PRIORITY = "Střední" satisfies Priority;
 
 const PersonSchema = z.object({ id: z.number().int() });
 const TicketSchema = z.object({ id: z.number().int(), priority: z.string() });
@@ -230,6 +230,24 @@ export async function createTicket(
 }
 
 /**
+ * The priority of ticket `ticketId` in ALVAO: one of ONIS's levels, else
+ * ALVAO's own name for it (Planning, which ONIS does not use).
+ */
+export async function ticketPriority(
+  { alvao }: Settings,
+  ticketId: number,
+): Promise<string> {
+  const { priority } = await call(
+    alvao,
+    `/tickets/${String(ticketId)}`,
+    TicketSchema,
+  );
+  return (
+    PRIORITIES.find((level) => ALVAO_PRIORITY[level] === priority) ?? priority
+  );
+}
+
+/**
  * Sets the priority of ticket `ticketId` to the model's suggestion, unless
  * a person has changed it in ALVAO since: that is when it is neither the
  * default it was created with nor the suggestion (pushed earlier), and then
@@ -240,22 +258,20 @@ export async function createTicket(
  * not yet tried against the hospital's ALVAO.
  */
 export async function pushPriority(
-  { alvao }: Settings,
+  settings: Settings,
   ticketId: number,
   priority: Priority,
 ): Promise<boolean> {
-  const path = `/tickets/${String(ticketId)}`;
-  const wanted = ALVAO_PRIORITY[priority];
-  const { priority: current } = await call(alvao, path, TicketSchema);
-  if (current === wanted) {
+  const current = await ticketPriority(settings, ticketId);
+  if (current === priority) {
     return true;
   }
   if (current !== DEFAULT_PRIORITY) {
     return false;
   }
-  await call(alvao, path, z.undefined(), {
+  await call(settings.alvao, `/tickets/${String(ticketId)}`, z.undefined(), {
     method: "PATCH",
-    body: { priority: wanted },
+    body: { priority: ALVAO_PRIORITY[priority] },
   });
   return true;
 }

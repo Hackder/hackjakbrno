@@ -39,7 +39,12 @@ function useMenuWidth(dock: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     let menu: Element | null = null;
     const sizes = new ResizeObserver(([entry]) => {
-      const width = entry?.target.getBoundingClientRect().width ?? 0;
+      // A crashed page unmounts the menu; the dock keeps its last width.
+      const menu = entry?.target;
+      const width = menu?.getBoundingClientRect().width ?? 0;
+      if (menu?.isConnected !== true || width === 0) {
+        return;
+      }
       dock.current?.style.setProperty("width", `${String(width)}px`);
     });
     function follow() {

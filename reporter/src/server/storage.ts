@@ -74,7 +74,7 @@ const DEFAULT_FOLDER = join(
 
 /** The store the settings choose; read the settings at use time. */
 export function objectStore(storage: Settings["storage"]): ObjectStore {
-  return storage.s3
+  return storage.backend === "s3"
     ? s3Store(storage)
     : folderStore(storage.folder === "" ? DEFAULT_FOLDER : storage.folder);
 }

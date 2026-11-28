@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import type { Result } from "../../shared/std.ts";
 import { type Device, deviceLabel } from "../auth/devices.ts";
 import { MIN_PASSWORD_LENGTH } from "../auth/password.ts";
@@ -17,6 +18,7 @@ import { cn, exhaustiveCheck } from "../utils.ts";
 import { Avatar, Badge } from "./components/badge.tsx";
 import {
   Button,
+  ChoiceField,
   Select,
   SwitchField,
   TextArea,
@@ -34,6 +36,7 @@ import {
   Section,
 } from "./components/panel.tsx";
 import { Confirm, Dialog } from "./components/popover.tsx";
+import { SecretField } from "./components/secret.tsx";
 import { LivePage, ROLE_LABELS, RoleBadge } from "./layout.tsx";
 import { busy } from "./post.ts";
 import { ProbabilityPanel } from "./reports.tsx";
@@ -78,7 +81,10 @@ export function SettingsView({
   const sections = [
     ...(settings === null
       ? []
-      : SYSTEM_IDS.map((id) => ({ id, label: SYSTEMS[id].title }))),
+      : SYSTEM_IDS.map((id) => {
+          const system: { title: string; navTitle?: string } = SYSTEMS[id];
+          return { id, label: system.navTitle ?? system.title };
+        })),
     gate?.users != null && { id: "users", label: "Uživatelé" },
     gate === null
       ? { id: "access", label: "Přístup" }
@@ -87,8 +93,8 @@ export function SettingsView({
   return (
     <LivePage account={gate === null ? null : account} nav="settings">
       <PageHeader title="Nastavení" />
-      {/* The sections' links: a row under the title, a column beside the
-          sections on a wide screen; both within the page's width. */}
+      {/* The sections' links: rows under the title, a column beside the
+          sections on a wide screen; both wrap rather than scroll. */}
       <div
         class={cn(
           "grid gap-x-10 gap-y-6",
@@ -98,13 +104,13 @@ export function SettingsView({
         {sections.length > 1 && (
           <nav
             aria-label="Části nastavení"
-            class="-mx-2 flex gap-1 overflow-x-auto lg:sticky lg:top-22 lg:flex-col lg:self-start"
+            class="-mx-2 flex flex-wrap gap-1 lg:sticky lg:top-22 lg:flex-col lg:flex-nowrap lg:self-start"
           >
             {sections.map((section) => (
               <a
                 key={section.id}
                 href={`#${section.id}`}
-                class="text-fg-2 hover:bg-subtle hover:text-fg rounded-md px-2 py-1.5 text-xs whitespace-nowrap transition-colors duration-150"
+                class="text-fg-2 hover:bg-subtle hover:text-fg rounded-md px-2 py-1.5 text-xs whitespace-nowrap transition-colors duration-150 lg:whitespace-normal"
               >
                 {section.label}
               </a>
@@ -150,11 +156,10 @@ export function SettingsView({
 }
 
 /**
- * One system's settings: its groups, each under a subheading, their fields
- * two to a row (long text and toggles across, a toggle's own fields under
- * it), and one Uložit for all. A secret is never rendered, only its last
- * four characters; its field starts empty, and empties again after a save.
- * The model's card also has "Otestovat" and the test's result.
+ * One system's settings: its groups, each under a subheading, and one
+ * Uložit for all. A secret is never rendered, only its last four
+ * characters; its field starts empty, and empties again after a save. The
+ * model's card also has "Otestovat" and the test's result.
  */
 function SystemSettings({
   id,
@@ -176,34 +181,24 @@ function SystemSettings({
   return (
     <Section id={id} title={title} description={description}>
       <Panel>
-        <form data-on:submit={saving.submit(`/actions/settings?system=${id}`)}>
+        {/* The server validates: hidden fields (an option not chosen, a
+            switch that is off) would block the browser's own check. */}
+        <form
+          novalidate
+          data-on:submit={saving.submit(`/actions/settings?system=${id}`)}
+        >
           <input type="hidden" name="sessionid" value={sessionId} />
           <div>
             {groupsOf(id).map(([key, group]) => (
               <PanelGroup key={key} title={group.title}>
-                <div class="grid items-start gap-4 sm:grid-cols-2">
-                  {Object.entries(group.fields).map(([name, field]) => (
-                    <div
-                      key={name}
-                      class={cn(
-                        (field.kind === "prose" || field.kind === "toggle") &&
-                          "sm:col-span-2",
-                        // Tied to its toggle's row above it.
-                        "toggle" in field &&
-                          "border-line -mt-1 border-l-2 pl-4 sm:col-span-2 sm:max-w-lg",
-                      )}
-                    >
-                      <SettingField
-                        system={id}
-                        name={name}
-                        field={field}
-                        value={values[name] ?? field.default}
-                        error={errors[name]}
-                        savedAt={savedKey(state)}
-                      />
-                    </div>
-                  ))}
-                </div>
+                <GroupFields
+                  system={id}
+                  group={key}
+                  fields={Object.entries(group.fields)}
+                  values={values}
+                  errors={errors}
+                  savedAt={savedKey(state)}
+                />
               </PanelGroup>
             ))}
             {modelTest !== undefined && (
@@ -252,6 +247,114 @@ function SystemSettings({
       </Panel>
     </Section>
   );
+}
+
+/**
+ * A group's fields, two to a row (long text and toggles across). A group
+ * led by a toggle has its other fields under the toggle's row, shown while
+ * it is on; one led by a choice, each option's fields under the choice,
+ * shown while it is chosen, and for an option not in use that has
+ * something stored, a note that clears it. Hidden fields are still sent
+ * and saved, so nothing is lost by switching.
+ */
+function GroupFields({
+  system,
+  group,
+  fields,
+  values,
+  errors,
+  savedAt,
+}: {
+  system: SystemId;
+  group: string;
+  fields: [string, FieldDefinition][];
+  values: Record<string, SettingValue>;
+  errors: Partial<Record<string, string>>;
+  savedAt: number;
+}) {
+  function grid(entries: [string, FieldDefinition][]) {
+    return (
+      <div class="grid items-start gap-4 sm:grid-cols-2">
+        {entries.map(([name, field]) => (
+          <div
+            key={name}
+            class={cn(
+              (field.kind === "prose" || field.kind === "toggle") &&
+                "sm:col-span-2",
+            )}
+          >
+            <SettingField
+              system={system}
+              name={name}
+              field={field}
+              value={values[name] ?? field.default}
+              error={errors[name]}
+              savedAt={savedAt}
+            />
+          </div>
+        ))}
+      </div>
+    );
+  }
+  const [lead, ...rest] = fields;
+  if (lead?.[1].kind === "toggle" && rest.length > 0) {
+    const [name, field] = lead;
+    return (
+      <SwitchField
+        label={field.label}
+        name={name}
+        checked={(values[name] ?? field.default) === true}
+        hint={field.hint}
+      >
+        {grid(rest)}
+      </SwitchField>
+    );
+  }
+  if (lead?.[1].kind === "choice") {
+    const [name, field] = lead;
+    const chosen = String(values[name] ?? field.default);
+    return (
+      <ChoiceField
+        label={field.label}
+        hint={field.hint}
+        name={name}
+        value={chosen}
+        options={Object.entries(field.options).map(([option, label]) => {
+          const own = rest.filter(([, each]) => each.option === option);
+          const stored = own.some(
+            ([each, definition]) =>
+              (values[each] ?? definition.default) !== definition.default,
+          );
+          const clearing = busy("clear-option", system, group, option);
+          return {
+            value: option,
+            label,
+            content: own.length > 0 ? grid(own) : undefined,
+            idle:
+              stored && option !== chosen ? (
+                <div class="bg-page text-fg-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md py-1 pr-1 pl-3 text-xs">
+                  {`Údaje pro „${label}“ zůstávají uložené, nepoužívají se.`}
+                  <Confirm
+                    id={`clear-option-${system}-${group}-${option}`}
+                    label="Smazat uložené údaje"
+                    title={`Smazat uložené údaje pro „${label}“?`}
+                    description="Pole této možnosti se vrátí na výchozí hodnoty. Zvolená možnost se nezmění."
+                    confirmLabel="Smazat"
+                    busy={clearing}
+                    action={clearing.post("/actions/settings/clear-option", [
+                      ["system", system],
+                      ["group", group],
+                      ["option", option],
+                    ])}
+                  />
+                </div>
+              ) : undefined,
+          };
+        })}
+      />
+    );
+  }
+  return grid(fields);
 }
 
 /** One setting's control, by its kind; a duration in its unit. */
@@ -330,46 +433,28 @@ function SettingField({
           error={error}
         />
       );
+    case "choice":
+      return assert.fail("a choice leads its group (settings.ts)");
     case "secret": {
       const stored = String(value);
       const removing = busy("remove-secret", system, name);
       return (
-        <div class="flex items-start gap-2">
-          <div class="min-w-0 flex-1">
-            <TextField
-              id={`${system}-${name}-${String(savedAt)}`}
-              label={label}
-              name={name}
-              type="password"
-              value=""
-              autocomplete="off"
-              placeholder={stored === "" ? "" : "Nová hodnota"}
-              hint={
-                stored === ""
-                  ? `Nic není uloženo. ${hint}`
-                  : `Uloženo, končí …${stored.slice(-4)}. Prázdné pole ho ponechá.`
-              }
-              error={error}
-            />
-          </div>
-          {stored !== "" && (
-            <div class="pt-6.5">
-              <Confirm
-                id={`confirm-remove-${system}-${name}`}
-                label="Odebrat"
-                variant="ghost-danger"
-                title={`Odebrat uložené pole „${label}“?`}
-                description="Spojení, které ho vyžaduje, přestane fungovat."
-                confirmLabel="Odebrat"
-                busy={removing}
-                action={removing.post("/actions/settings/remove-secret", [
-                  ["system", system],
-                  ["field", name],
-                ])}
-              />
-            </div>
-          )}
-        </div>
+        <SecretField
+          id={`${system}-${name}-${String(savedAt)}`}
+          label={label}
+          name={name}
+          hint={hint}
+          error={error}
+          saved={stored === "" ? null : stored.slice(-4)}
+          clear={{
+            busy: removing,
+            action: removing.post("/actions/settings/remove-secret", [
+              ["system", system],
+              ["field", name],
+            ]),
+            description: "Spojení, které ho vyžaduje, přestane fungovat.",
+          }}
+        />
       );
     }
     default:
@@ -500,14 +585,12 @@ function Users({
                               options={ROLE_OPTIONS}
                               error={errors.role}
                             />
-                            <TextField
+                            <SecretField
                               id={`${key}-password-${savedKey(state)}`}
-                              label="Nové heslo"
+                              label="Heslo"
                               name="password"
-                              type="password"
-                              value=""
+                              saved=""
                               autocomplete="new-password"
-                              hint="Prázdné ponechá současné."
                               error={errors.password}
                             />
                           </div>

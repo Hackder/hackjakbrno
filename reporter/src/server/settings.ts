@@ -16,6 +16,8 @@ import { SYSTEM_PROMPT } from "./triage/prompt.ts";
 interface FieldBase {
   label: string;
   hint: string;
+  /** In a group led by a choice: the option this field belongs to. */
+  option?: string;
 }
 
 /** A string; "" is allowed only when `optional`. */
@@ -23,8 +25,6 @@ interface StringField extends FieldBase {
   kind: "text" | "url";
   default: string;
   optional?: boolean;
-  /** The group's toggle it belongs to: shown under it. */
-  toggle?: string;
 }
 
 /** Write-only: never shown, only its end; "" in the form keeps it. */
@@ -61,15 +61,32 @@ interface ToggleField extends FieldBase {
   default: boolean;
 }
 
+/**
+ * One of a few exclusive options (value -> label, in order, at most
+ * three), each with its own fields (`option`): only the chosen option's
+ * are shown and used; the others' stay stored until cleared.
+ */
+interface ChoiceField extends FieldBase {
+  kind: "choice";
+  options: Record<string, string>;
+  default: string;
+}
+
 export type FieldDefinition =
   | ToggleField
+  | ChoiceField
   | StringField
   | SecretField
   | ProseField
   | NumberField
   | DurationField;
 
-/** A part of a system's card: a subheading (if any) over its fields. */
+/**
+ * A part of a system's card: a subheading (if any) over its fields. A
+ * group may be led by its first field: a toggle, whose other fields show
+ * while it is on, or a choice, whose other fields each belong to one of
+ * its options.
+ */
 interface GroupDefinition {
   title?: string;
   fields: Record<string, FieldDefinition>;
@@ -77,6 +94,8 @@ interface GroupDefinition {
 
 interface SystemDefinition {
   title: string;
+  /** The section link in the side navigation, where the title is too long. */
+  navTitle?: string;
   description: string;
   groups: Record<string, GroupDefinition>;
 }
@@ -269,7 +288,6 @@ export const SYSTEMS = {
             label: "Adresa whisper-server",
             hint: "Inference URL whisper.cpp serveru.",
             default: "http://127.0.0.1:8178/inference",
-            toggle: "whisper",
           },
         },
       },
@@ -294,70 +312,68 @@ export const SYSTEMS = {
   // A local folder by default; S3 where the hospital runs one.
   storage: {
     title: "Úložiště záznamů a příloh",
+    navTitle: "Úložiště",
     description:
       "Kam se ukládají záznamy hlášení a přiložené obrázky; databáze drží jen jejich klíče. Přepnutí úložiště existující soubory nepřesune: nejdřív zkopírujte složku do bucketu (klíče jsou v obou stejné, např. aws s3 sync data/objects s3://bucket/prefix), pak přepněte.",
     groups: {
-      folder: {
-        title: "Místní složka",
+      backend: {
         fields: {
+          backend: {
+            kind: "choice",
+            label: "Kam ukládat",
+            hint: "Místní složka, nebo bucket kompatibilní s S3 (AWS, MinIO, Ceph).",
+            options: { folder: "Složka na serveru", s3: "S3" },
+            default: "folder",
+          },
           folder: {
             kind: "text",
             label: "Složka",
             hint: "Cesta ke složce na serveru. Prázdné: složka objects vedle databáze (data/objects).",
             default: "",
             optional: true,
-          },
-        },
-      },
-      s3: {
-        title: "S3",
-        fields: {
-          s3: {
-            kind: "toggle",
-            label: "Ukládat do S3",
-            hint: "Místo místní složky do bucketu kompatibilního s S3 (AWS, MinIO, Ceph).",
-            default: false,
+            option: "folder",
           },
           endpoint: {
             kind: "url",
             label: "Adresa S3",
+            option: "s3",
             hint: "Např. https://s3.eu-central-1.amazonaws.com nebo http://minio:9000; bucket se připojí do cesty.",
             default: "http://127.0.0.1:9000",
-            toggle: "s3",
           },
           region: {
             kind: "text",
             label: "Region",
+            option: "s3",
             hint: "MinIO a Ceph berou us-east-1.",
             default: "us-east-1",
-            toggle: "s3",
           },
           bucket: {
             kind: "text",
             label: "Bucket",
+            option: "s3",
             hint: "Musí už existovat.",
             default: "reporter",
-            toggle: "s3",
           },
           prefix: {
             kind: "text",
             label: "Prefix klíčů",
+            option: "s3",
             hint: "Volitelná složka v bucketu, např. reporter. Prázdné: kořen bucketu.",
             default: "",
             optional: true,
-            toggle: "s3",
           },
           accessKeyId: {
             kind: "text",
             label: "Access key ID",
+            option: "s3",
             hint: "Účet s právy číst, zapisovat a mazat v bucketu.",
             default: "",
             optional: true,
-            toggle: "s3",
           },
           secretAccessKey: {
             kind: "secret",
             label: "Secret access key",
+            option: "s3",
             hint: "Tajný klíč toho účtu.",
             default: "",
           },
@@ -365,6 +381,7 @@ export const SYSTEMS = {
             kind: "duration",
             unit: "s",
             label: "Časový limit volání",
+            option: "s3",
             hint: "Jak dlouho čekat na jednu odpověď S3; déle se hlášení neuloží a rozšíření ho nabídne odeslat znovu.",
             default: 30_000,
             min: 1,
@@ -377,6 +394,7 @@ export const SYSTEMS = {
   // Off by default: IRIS runs only where someone started it (reporter/iris/).
   iris: {
     title: "Podobná hlášení (InterSystems IRIS)",
+    navTitle: "Podobná hlášení",
     description:
       "Vyhledávání podobných hlášení podle významu textu v InterSystems IRIS. Hlášení se uloží vždy hned; když IRIS neodpovídá, podobná hlášení se jen nezobrazí a doplní se později.",
     groups: {
@@ -393,14 +411,12 @@ export const SYSTEMS = {
             label: "Adresa IRIS",
             hint: "Webový port IRIS, např. http://127.0.0.1:52790.",
             default: "http://127.0.0.1:52790",
-            toggle: "enabled",
           },
           user: {
             kind: "text",
             label: "Uživatel",
             hint: "Účet IRIS (HTTP Basic).",
             default: "_SYSTEM",
-            toggle: "enabled",
           },
           password: {
             kind: "secret",
@@ -441,7 +457,9 @@ type ValueOf<F> = F extends { kind: "toggle" }
   ? boolean
   : F extends { kind: "number" | "duration" }
     ? number
-    : string;
+    : F extends { kind: "choice"; options: infer O }
+      ? keyof O & string
+      : string;
 
 /** Every setting, by system and field, typed by its kind. */
 export type Settings = {
@@ -473,6 +491,67 @@ for (const system of SYSTEM_IDS) {
     names.length,
     `a field name is unique within system ${system}: it is the stored key`,
   );
+  for (const [name, group] of groupsOf(system)) {
+    const [lead, ...rest] = Object.values(group.fields);
+    const options = lead?.kind === "choice" ? lead.options : {};
+    assert(
+      Object.keys(options).length <= 3,
+      `${system}.${name}: the page shows a choice's fields by position, for up to three options`,
+    );
+    for (const field of [lead, ...rest]) {
+      assert(
+        field?.kind !== "choice" || field === lead,
+        `${system}.${name}: a choice leads its group`,
+      );
+      assert(
+        lead?.kind === "choice"
+          ? field === lead || Object.hasOwn(options, field?.option ?? "")
+          : field?.option === undefined,
+        `${system}.${name}: the fields of a group led by a choice belong to one of its options, others to none`,
+      );
+    }
+  }
+}
+
+/** The fields of one option of the choice leading a group. */
+export function optionFields({
+  system,
+  group,
+  option,
+}: {
+  system: SystemId;
+  group: string;
+  option: string;
+}): [string, FieldDefinition][] {
+  const fields = groupsOf(system).find(([name]) => name === group)?.[1].fields;
+  return Object.entries(fields ?? {}).filter(
+    ([, field]) => field.option === option,
+  );
+}
+
+/** Whether a value is one of a choice's options. */
+function isOption(field: ChoiceField, value: string): boolean {
+  return Object.hasOwn(field.options, value);
+}
+
+// A stored value of the field's kind.
+function storedSchema(field: FieldDefinition): z.ZodType<SettingValue> {
+  switch (field.kind) {
+    case "toggle":
+      return z.boolean();
+    case "number":
+    case "duration":
+      return z.number();
+    case "choice":
+      return z.string().refine((value) => isOption(field, value));
+    case "text":
+    case "url":
+    case "secret":
+    case "prose":
+      return z.string();
+    default:
+      return exhaustiveCheck(field);
+  }
 }
 
 /**
@@ -480,15 +559,20 @@ for (const system of SYSTEM_IDS) {
  * missing or not of its field's kind is the default.
  */
 export function settingsFrom(stored: Map<string, string>): Settings {
+  // Saved before the storage choice: the toggle `storage.s3`.
+  const legacyS3 =
+    stored.get("storage.s3") === "true" && !stored.has("storage.backend");
+  const saved = legacyS3
+    ? new Map([...stored, ["storage.backend", JSON.stringify("s3")]])
+    : stored;
   const systems = SYSTEM_IDS.map((system) => [
     system,
     Object.fromEntries(
       fieldsOf(system).map(([name, field]) => {
-        const json = jsonParse(stored.get(`${system}.${name}`) ?? "null");
-        const numeric = field.kind === "number" || field.kind === "duration";
-        const scalar = numeric ? z.number() : z.string();
-        const kind = field.kind === "toggle" ? z.boolean() : scalar;
-        const value = kind.safeParse(json.ok ? json.value : null);
+        const json = jsonParse(saved.get(`${system}.${name}`) ?? "null");
+        const value = storedSchema(field).safeParse(
+          json.ok ? json.value : null,
+        );
         return [name, value.success ? value.data : field.default];
       }),
     ),
@@ -511,6 +595,10 @@ function fieldSchema(field: FieldDefinition): z.ZodType<SettingValue> {
         .literal("on")
         .optional()
         .transform((value) => value !== undefined);
+    case "choice":
+      return z
+        .string()
+        .refine((value) => isOption(field, value), "Vyberte jednu z možností.");
     case "secret":
       return z.string().trim();
     case "text":

@@ -170,7 +170,7 @@ extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
   (each step stores its result and notifies; the retry pass redoes b, c, d)
 portal report detail --similarReports--> state.ts --search--> IRIS
 portal tab <--SSE /updates (whole page, morphed)-- updates.ts
-portal: POST /actions/set-final-priority --> setFinalPriority --> state.ts
+portal report detail --alvaoTicketPriority--> state.ts --ticketPriority (GET)--> ALVAO
 
 extension --POST /api/transcribe (one part)--> api.ts --transcribe.ts--> whisper-server
           <--{ text }-- (the audio is forwarded, never stored)
@@ -195,12 +195,15 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   (`triage/examples.ts`, chat turns, not in the editable prompt) in another
   order, averaged and temperature-scaled per model id
   (`triage/calibration.ts`); a cost matrix turns it into the suggestion
-  (`triage/decision.ts`). ONIS sets the final priority in the report
-  detail; the probabilities are shown there only (internal, D7) and logged.
-  The suggestion becomes the ALVAO ticket's priority (`alvao.tsx` maps the
-  levels); ONIS sets the final priority in ALVAO. Reading it back from ALVAO for the eval is the next
-  step (not built); until then the portal's final-priority control stays as
-  a stopgap.
+  (`triage/decision.ts`). The probabilities are shown on the report detail
+  only (internal, D7) and logged. The suggestion becomes the ALVAO
+  ticket's priority (`alvao.tsx` maps the levels); ONIS sets the final
+  priority in ALVAO only (the portal is ALVAO's companion, not a tracker).
+  The report detail shows the ticket's priority beside the suggestion,
+  read from ALVAO (`alvaoTicketPriority` in `state.ts`: one read per
+  ticket per 30 s, so live re-renders do not call ALVAO; the page waits
+  300 ms at most and re-renders when the answer comes; "ALVAO nedostupné"
+  when it fails). Reading it back for the eval is not built.
   `pnpm test` runs the unit tests (`node --test`); `pnpm eval:triage
   <tickets.csv> [--split dev|test|all] [--base-url] [--model]
   [--api-key-env VAR] [--variants K] [--temperature T] [--fit]` scores the
@@ -228,7 +231,14 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   prompt, the triage timings, the ALVAO connection, the tickets' fields,
   the dictation engines and Whisper's URL, the object storage) is declared once in `src/server/settings.ts` (`SYSTEMS`:
   system → group → field: kind, Czech label and hint, default; kinds toggle,
-  text, url, secret, prose, number, duration). Nastavení renders one card
+  choice, text, url, secret, prose, number, duration). A group may be led
+  by its first field: a toggle, whose other fields show only while it is
+  on, or a choice (exclusive options, e.g. `storage.backend`: "folder" |
+  "s3"), whose other fields each belong to one option (`option`) and show
+  only while it is chosen; hidden fields are still sent and kept, and an
+  unused option's stored values go only by its "Smazat uložené údaje"
+  (`/actions/settings/clear-option`). Every secret is one `<SecretField>`.
+  Nastavení renders one card
   and form per system (model, ALVAO, dictation), its groups under small
   subheadings (`<PanelGroup>`), from it (admin-only,
   `/actions/settings?system=`), validates with the

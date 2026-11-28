@@ -235,6 +235,44 @@
   }
 }
 
+/*
+ * `chosen:` the chosen segment of a <Segmented>: a pressed button, the
+ * current page's link, or a label around a checked radio.
+ */
+@custom-variant chosen (&:is([aria-pressed="true"], [aria-current="page"], :has(> input:checked)));
+
+/*
+ * A switch's or a choice's own fields (<SwitchField>, <ChoiceField> in
+ * components/form.tsx). A switch's show while it is on. A choice's options
+ * each have a panel (`data-panel`, shown while the option is chosen) and
+ * maybe a note (`data-idle`, shown while it is not), matched to its radio
+ * (`data-index`) by position. A panel with an invalid field always shows,
+ * so the error is seen. Shown, they fade in; nothing changes size.
+ */
+[data-switch]:not(:has(> label :checked))
+  > [data-when-on]:not(:has([aria-invalid="true"])),
+[data-choice]:not(:has([data-index="0"]:checked))
+  [data-panel="0"]:not(:has([aria-invalid="true"])),
+[data-choice]:not(:has([data-index="1"]:checked))
+  [data-panel="1"]:not(:has([aria-invalid="true"])),
+[data-choice]:not(:has([data-index="2"]:checked))
+  [data-panel="2"]:not(:has([aria-invalid="true"])),
+[data-choice]:has([data-index="0"]:checked) [data-idle="0"],
+[data-choice]:has([data-index="1"]:checked) [data-idle="1"],
+[data-choice]:has([data-index="2"]:checked) [data-idle="2"] {
+  display: none;
+}
+[data-when-on],
+[data-panel],
+[data-idle] {
+  transition:
+    opacity 150ms var(--ease-out),
+    display 150ms allow-discrete;
+  @starting-style {
+    opacity: 0;
+  }
+}
+
 /* rrweb's replayed page and cursor, in our colours. */
 .replayer-wrapper > iframe {
   display: block;

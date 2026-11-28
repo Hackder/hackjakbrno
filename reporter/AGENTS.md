@@ -46,6 +46,13 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   per event with the context copied on, plain columns for SQL/Grafana.
   `saveMetrics` does not notify; `/metrics` shows the state at load.
 
+- Severity model settings: `modelSettings(): Promise<ModelSettings>` in
+  `src/server/state.ts` returns `{ baseUrl, apiKey, model, severityPrompt,
+  updatedAt }` for an OpenAI-compatible API (`apiKey` "" = none), the
+  defaults (and the default prompt) until saved. Call it at use time, it
+  reads the database (one row, `model_settings`), so a save in Nastavení
+  applies at once. Edited only on the settings page.
+
 - `src/shared/report.ts` (`ReportInputSchema`) is the contract; `api.ts`
   validates it and exports `type Api` for the extension's `hc<Api>()`.
 - `saveReport` in `state.ts` is the one place a report is ingested (add
@@ -63,10 +70,11 @@ src/shared/std.ts        Result and jsonParse
 src/server/main.ts       process start: .env, devices, serve, shutdown
 src/server/env.ts        the only process.env reader; generates .env
 src/server/api.ts        the extension's API (CORS for chrome-extension://)
-src/server/state.ts      reports: the only writer (saveReport), the reads
+src/server/state.ts      shared state's only writer and its reads: reports,
+                         metrics, the severity model's settings
 src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
                          search; src/shared/manuals.ts is their contract
-src/server/db.ts, schema.ts   libSQL + Drizzle; reports and devices tables
+src/server/db.ts, schema.ts   libSQL + Drizzle; the tables
 src/server/datastar.tsx  signal parsing and SSE helpers
 src/server/compress.ts   brotli/gzip middleware; per-stream SSE compression
 src/server/assets.ts     content-hashed static URLs and Cache-Control
@@ -89,7 +97,10 @@ the tab's `/updates` stream (busy spinners end there too, `web/busy.ts`). A
 page that throws while rendering is logged and the stream keeps the last
 good page. The password gate denies by default (`PUBLIC_ROUTES` in
 `web/auth.tsx`); the API is mounted before it, since the extension has no
-portal login. Icons only via `<Icon>`; no string `style`. UI text is Czech.
+portal login. Icons only via `<Icon>`; buttons and fields via
+`web/components/form.tsx`; no string `style`. UI text is Czech. A form
+posts its fields with `busy(...).submit` (`data-on:submit`, a hidden
+`sessionid` field); `readSignals` reads them as signals.
 
 ## Extension
 

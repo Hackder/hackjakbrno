@@ -1,12 +1,13 @@
 import { type Device, deviceLabel } from "../auth/devices.ts";
-import { cn } from "../utils.ts";
-import { BusyIcon, BusyLabel } from "./components/busy.tsx";
+import type { ModelSettings } from "../state.ts";
+import { Button, TextArea, TextField } from "./components/form.tsx";
 import { Icon, type IconKind } from "./components/icon.tsx";
 import { LivePage } from "./layout.tsx";
 import { busy } from "./post.ts";
+import type { ModelFormState } from "./session.ts";
 
-// The settings page (/settings): the browsers signed in to this app, when
-// the password gate is on. Like every page it is one function of state,
+// The settings page (/settings): the severity model's settings, and the
+// browsers signed in to this app when the password gate is on. Like every page it is one function of state,
 // rendered on load and again on every change over the tab's /updates
 // stream, so a device signing in elsewhere shows up here at once.
 
@@ -16,7 +17,17 @@ export interface DevicesView {
   currentDeviceId: string;
 }
 
-export function SettingsView({ gate }: { gate: DevicesView | null }) {
+export function SettingsView({
+  sessionId,
+  model,
+  modelForm,
+  gate,
+}: {
+  sessionId: string;
+  model: ModelSettings;
+  modelForm: ModelFormState;
+  gate: DevicesView | null;
+}) {
   return (
     <LivePage class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
       <header class="space-y-3">
@@ -29,6 +40,11 @@ export function SettingsView({ gate }: { gate: DevicesView | null }) {
         </a>
         <h1 class="text-2xl font-semibold tracking-tight">Nastavení</h1>
       </header>
+      <ModelSettingsForm
+        sessionId={sessionId}
+        model={model}
+        modelForm={modelForm}
+      />
       {gate === null ? (
         <section aria-labelledby="access-title" class="space-y-2">
           <h2 id="access-title" class="text-lg font-semibold">
@@ -50,8 +66,102 @@ export function SettingsView({ gate }: { gate: DevicesView | null }) {
   );
 }
 
-const ROW_BUTTON =
-  "border-input bg-background hover:bg-accent hover:text-accent-foreground inline-flex h-8 shrink-0 items-center justify-center rounded-md border px-3 text-sm font-medium transition-colors";
+/**
+ * The severity model's settings. The stored API key is never rendered, only
+ * its last four characters; its field starts empty, and stays so after a
+ * save (a new `id` per save replaces it).
+ */
+function ModelSettingsForm({
+  sessionId,
+  model,
+  modelForm,
+}: {
+  sessionId: string;
+  model: ModelSettings;
+  modelForm: ModelFormState;
+}) {
+  const saving = busy("save-model");
+  const removingKey = busy("remove-model-key");
+  const errors = modelForm.kind === "invalid" ? modelForm.errors : {};
+  return (
+    <section id="model" aria-labelledby="model-title">
+      <h2 id="model-title" class="text-lg font-semibold">
+        Model závažnosti
+      </h2>
+      <p class="text-muted-foreground mt-1 text-sm">
+        Model, který posuzuje závažnost příchozích hlášení, přes rozhraní
+        kompatibilní s OpenAI.
+      </p>
+      <form
+        class="mt-4 max-w-3xl space-y-5"
+        data-on:submit={saving.submit("/actions/model-settings")}
+      >
+        <input type="hidden" name="sessionid" value={sessionId} />
+        <TextField
+          label="Adresa API"
+          name="baseUrl"
+          type="url"
+          required
+          value={model.baseUrl}
+          hint="Např. https://api.openai.com/v1 nebo adresa modelu v nemocnici."
+          error={errors.baseUrl}
+        />
+        <TextField
+          label="Model"
+          name="model"
+          required
+          value={model.model}
+          error={errors.model}
+        />
+        <div>
+          <TextField
+            id={`model-api-key-${model.updatedAt?.epochMilliseconds ?? 0}`}
+            label="API klíč"
+            name="apiKey"
+            type="password"
+            value=""
+            autocomplete="off"
+            hint={
+              model.apiKey === ""
+                ? "Žádný klíč není uložen; místní modely ho často nepotřebují."
+                : `Uložen klíč končící …${model.apiKey.slice(-4)}. Prázdné pole ho ponechá.`
+            }
+            error={errors.apiKey}
+          />
+          {model.apiKey !== "" && (
+            <div class="mt-2">
+              <Button
+                label="Odebrat klíč"
+                variant="outline"
+                busy={removingKey}
+                click={removingKey.post("/actions/remove-model-api-key")}
+              />
+            </div>
+          )}
+        </div>
+        <TextArea
+          label="Prompt pro závažnost"
+          name="severityPrompt"
+          rows={14}
+          value={model.severityPrompt}
+          hint="Systémový prompt modelu. Smažte ho a uložte, a vrátí se výchozí."
+          error={errors.severityPrompt}
+        />
+        <div class="flex flex-wrap items-center gap-3">
+          <Button submit label="Uložit" variant="primary" busy={saving} />
+          {modelForm.kind === "saved" && (
+            <output class="text-muted-foreground text-sm">Uloženo.</output>
+          )}
+          {modelForm.kind === "invalid" && (
+            <p class="text-destructive text-sm" role="alert">
+              Neuloženo: opravte označená pole.
+            </p>
+          )}
+        </div>
+      </form>
+    </section>
+  );
+}
 
 /** A phone or a computer, by the user agent; only for the row's icon. */
 function deviceIcon(userAgent: string): IconKind {
@@ -129,42 +239,30 @@ function Devices({ gate }: { gate: DevicesView }) {
                   </span>
                 </p>
               </div>
-              {current ? (
-                <button
-                  type="button"
-                  class={cn(ROW_BUTTON, "gap-1.5")}
-                  data-on:click={pending.post("/actions/sign-out")}
-                  data-attr:aria-busy={pending.aria}
-                >
-                  <BusyIcon icon="sign-out" class="text-sm" />
-                  Odhlásit
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  class={ROW_BUTTON}
-                  data-on:click={pending.post("/actions/revoke-device", [
-                    ["device", device.id],
-                  ])}
-                  data-attr:aria-busy={pending.aria}
-                >
-                  <BusyLabel label="Odhlásit" />
-                </button>
-              )}
+              <Button
+                label="Odhlásit"
+                variant="outline"
+                busy={pending}
+                click={
+                  current
+                    ? pending.post("/actions/sign-out")
+                    : pending.post("/actions/revoke-device", [
+                        ["device", device.id],
+                      ])
+                }
+              />
             </li>
           );
         })}
       </ul>
       {others > 0 && (
         <div class="flex justify-end pt-4">
-          <button
-            type="button"
-            class={ROW_BUTTON}
-            data-on:click={revokingOthers.post("/actions/revoke-other-devices")}
-            data-attr:aria-busy={revokingOthers.aria}
-          >
-            <BusyLabel label="Odhlásit všechna ostatní" />
-          </button>
+          <Button
+            label="Odhlásit všechna ostatní"
+            variant="outline"
+            busy={revokingOthers}
+            click={revokingOthers.post("/actions/revoke-other-devices")}
+          />
         </div>
       )}
     </section>

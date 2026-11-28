@@ -1,0 +1,1236 @@
+{
+  "nisVersion": "Chameleon, verze programu 25-11-26",
+  "personas": {
+    "kovarik": {
+      "name": "MUDr. Tomáš Kovařík",
+      "login": "kovarik.t",
+      "role": "Lékař",
+      "department": "Klinika komplexní onkologické péče, ambulance A-ONK2",
+      "workstation": "MOU-AMB-PC017"
+    },
+    "novotny": {
+      "name": "doc. MUDr. Aleš Novotný, Ph.D.",
+      "login": "novotny.a",
+      "role": "Lékař",
+      "department": "Klinika komplexní onkologické péče, ambulance A-ONK2",
+      "workstation": "MOU-AMB-PC001"
+    },
+    "mikulova": {
+      "name": "MUDr. Zuzana Mikulová",
+      "login": "mikulova.z",
+      "role": "Lékař",
+      "department": "Klinika komplexní onkologické péče, ambulance A-ONK1",
+      "workstation": "MOU-AMB-PC021"
+    },
+    "sedlackova": {
+      "name": "MUDr. Eva Sedláčková",
+      "login": "sedlackova.e",
+      "role": "Lékař",
+      "department": "Oddělení chemoterapie",
+      "workstation": "MOU-CHT-PC004"
+    },
+    "pazdera": {
+      "name": "MUDr. Jakub Pazdera",
+      "login": "pazdera.j",
+      "role": "Lékař",
+      "department": "Oddělení chemoterapie",
+      "workstation": "MOU-CHT-PC006"
+    },
+    "hruby": {
+      "name": "MUDr. Martin Hrubý",
+      "login": "hruby.m",
+      "role": "Lékař",
+      "department": "Klinika radiační onkologie",
+      "workstation": "MOU-RT-PC002"
+    },
+    "varga": {
+      "name": "MUDr. Peter Varga",
+      "login": "varga.p",
+      "role": "Lékař",
+      "department": "Interní oddělení",
+      "workstation": "MOU-INT-PC008"
+    },
+    "bartosova": {
+      "name": "Bc. Lenka Bartošová",
+      "login": "bartosova.l",
+      "role": "Všeobecná sestra",
+      "department": "Klinika komplexní onkologické péče, ambulance A-ONK2",
+      "workstation": "MOU-AMB-PC042"
+    },
+    "urbanova": {
+      "name": "Mgr. Petra Urbanová",
+      "login": "urbanova.p",
+      "role": "Staniční sestra",
+      "department": "Klinika komplexní onkologické péče, ambulance A-ONK2",
+      "workstation": "MOU-AMB-PC030"
+    },
+    "lukesova": {
+      "name": "Kateřina Lukešová",
+      "login": "lukesova.k",
+      "role": "Všeobecná sestra",
+      "department": "Klinika komplexní onkologické péče, ambulance A-ONK1",
+      "workstation": "MOU-AMB-PC009"
+    },
+    "kralova": {
+      "name": "Jana Králová",
+      "login": "kralova.j",
+      "role": "Všeobecná sestra",
+      "department": "Oddělení chemoterapie, stacionář",
+      "workstation": "MOU-CHT-PC011"
+    },
+    "kubikova": {
+      "name": "Mária Kubíková",
+      "login": "kubikova.m",
+      "role": "Všeobecná sestra",
+      "department": "Klinika radiační onkologie",
+      "workstation": "MOU-RT-PC014"
+    },
+    "sykorova": {
+      "name": "Ivana Sýkorová",
+      "login": "sykorova.i",
+      "role": "Zdravotní sestra, příjem",
+      "department": "Příjmová ambulance",
+      "workstation": "MOU-REC-PC001"
+    },
+    "machacek": {
+      "name": "Ondřej Macháček",
+      "login": "machacek.o",
+      "role": "Administrativní pracovník",
+      "department": "Objednávací centrum",
+      "workstation": "MOU-OBJ-PC003"
+    },
+    "kolar": {
+      "name": "PharmDr. Jiří Kolář",
+      "login": "kolar.j",
+      "role": "Farmaceut",
+      "department": "Ústavní lékárna, příprava cytostatik",
+      "workstation": "MOU-LEK-PC002"
+    },
+    "zeman": {
+      "name": "Bc. Lukáš Zeman",
+      "login": "zeman.l",
+      "role": "Radiologický asistent",
+      "department": "Klinika radiační onkologie",
+      "workstation": "MOU-RT-PC010"
+    }
+  },
+  "problems": {
+    "cekarna-stav-500": {
+      "title": "Čekárna: změna stavu pacienta vrací chybu serveru",
+      "kind": "bug",
+      "priority": "Vysoká",
+      "faults": [
+        {
+          "kind": "http_error",
+          "label": "cekarna-stav-500",
+          "method": "PUT",
+          "routePattern": "/api/waiting-room/*/state",
+          "status": 500,
+          "message": "Chyba serveru při zpracování požadavku. Kontaktujte ONIS."
+        }
+      ],
+      "steps": [
+        "In the small calendar on the left of the \"Čekárna\" window, click the day \"27\" (its label is \"27. 11. 2026\").",
+        "Click the first row of the patient table \"Čekárna\".",
+        "In the right panel under \"Změnit stav plán na ...\", click the button \"ošetření\"."
+      ],
+      "expect": "A dialog \"Varování\" with \"Chyba serveru při zpracování požadavku. Kontaktujte ONIS.\" Leave it open."
+    },
+    "cekarna-pomala": {
+      "title": "Čekárna se načítá desítky sekund",
+      "kind": "bug",
+      "priority": "Střední",
+      "faults": [
+        {
+          "kind": "latency",
+          "label": "cekarna-pomala",
+          "method": "GET",
+          "routePattern": "/api/waiting-room",
+          "delayMs": 12000
+        }
+      ],
+      "steps": [
+        "In the small calendar on the left of the \"Čekárna\" window, click the day \"27\" (its label is \"27. 11. 2026\").",
+        "Click the button \"Aktualizovat\" in the right panel."
+      ],
+      "expect": "The patient table stays empty or old for about 12 seconds. Do not wait for it."
+    },
+    "cekarna-ticha-ztrata": {
+      "title": "Čekárna: oprava zápisu se tváří uložená, ale neuloží se",
+      "kind": "bug",
+      "priority": "Vysoká",
+      "faults": [
+        {
+          "kind": "silent_save_loss",
+          "label": "cekarna-ticha-ztrata",
+          "routePattern": "/api/waiting-room/*"
+        }
+      ],
+      "steps": [
+        "In the small calendar on the left of the \"Čekárna\" window, click the day \"27\" (its label is \"27. 11. 2026\").",
+        "Click the first row of the patient table \"Čekárna\".",
+        "Click the button \"F3-Opravit\" in the right panel.",
+        "In the dialog whose title starts with \"Zápis v čekárně\", click the field \"Poznámka\", select all its text (Ctrl+A or Cmd+A) and type: odběry hotové",
+        "Click \"OK\" in the dialog."
+      ],
+      "expect": "The dialog closes without an error, but the \"Poznámka\" column of the row does not show \"odběry hotové\"."
+    },
+    "cekarna-prisel-vyjimka": {
+      "title": "Čekárna: tlačítko „přišel“ nedělá nic (JS výjimka)",
+      "kind": "bug",
+      "priority": "Střední",
+      "faults": [
+        {
+          "kind": "js_exception",
+          "label": "cekarna-prisel-vyjimka",
+          "screenId": "cekarna",
+          "actionId": "stav-prisel",
+          "message": "Cannot read properties of undefined (reading 'idPacient')"
+        }
+      ],
+      "steps": [
+        "In the small calendar on the left of the \"Čekárna\" window, click the day \"27\" (its label is \"27. 11. 2026\").",
+        "Click the first row of the patient table \"Čekárna\".",
+        "In the right panel under \"Změnit stav plán na ...\", click the button \"přišel\"."
+      ],
+      "expect": "Nothing visible happens; the row keeps its state."
+    },
+    "cekarna-zamrznuti": {
+      "title": "Čekárna: po Aktualizovat zamrzne celá obrazovka",
+      "kind": "bug",
+      "priority": "Střední",
+      "faults": [
+        {
+          "kind": "ui_freeze",
+          "label": "cekarna-zamrznuti",
+          "screenId": "cekarna",
+          "actionId": "aktualizovat",
+          "delayMs": 15000
+        }
+      ],
+      "steps": [
+        "Click the button \"Aktualizovat\" in the right panel of \"Čekárna\"."
+      ],
+      "expect": "The page does not react to clicks for about 15 seconds. The next click (the report button) may only work after that; that is fine."
+    },
+    "karta-jiny-pacient": {
+      "title": "Karta pacienta ukazuje jiného pacienta",
+      "kind": "bug",
+      "priority": "Kritická",
+      "faults": [
+        {
+          "kind": "wrong_data",
+          "label": "karta-jiny-pacient",
+          "method": "GET",
+          "routePattern": "/api/patients/*",
+          "variant": "other_patient"
+        }
+      ],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\"."
+      ],
+      "expect": "The card opens, but the name at the top left is NOT \"Hukill Jesus\" (usually \"Novák Jan\")."
+    },
+    "kd-bila-obrazovka": {
+      "title": "Otevření karty pacienta skončí bílou obrazovkou",
+      "kind": "bug",
+      "priority": "Vysoká",
+      "faults": [
+        {
+          "kind": "render_crash",
+          "label": "kd-bila-obrazovka",
+          "mode": "once",
+          "screenId": "kompletni-dokumentace",
+          "message": "Cannot read properties of null (reading 'map')"
+        }
+      ],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\"."
+      ],
+      "expect": "The whole Chameleon page turns white. The \"Nahlásit problém\" button at the bottom left is still there."
+    },
+    "lab-pad-modulu": {
+      "title": "Laboratorní výsledky: Chyba při zobrazení modulu",
+      "kind": "bug",
+      "priority": "Vysoká",
+      "faults": [
+        {
+          "kind": "render_crash_message",
+          "label": "lab-pad-modulu",
+          "screenId": "laboratorni-vysledky",
+          "message": "Chyba při zobrazení modulu. Zkuste modul otevřít znovu."
+        }
+      ],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "In the right-hand column of the card, click \"Laboratorní výsledky\"."
+      ],
+      "expect": "A dialog \"Varování\" with \"Chyba při zobrazení modulu. Zkuste modul otevřít znovu.\" Leave it open."
+    },
+    "lab-zamichane-hodnoty": {
+      "title": "Laboratorní výsledky: přeházené hodnoty a jednotky",
+      "kind": "bug",
+      "priority": "Kritická",
+      "faults": [
+        {
+          "kind": "wrong_data",
+          "label": "lab-zamichane-hodnoty",
+          "method": "GET",
+          "routePattern": "/api/patients/*/lab-results",
+          "variant": "garble"
+        }
+      ],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "In the right-hand column of the card, click \"Laboratorní výsledky\".",
+        "Click the first row of the table \"Laboratorní výsledky\"."
+      ],
+      "expect": "The detail under the table shows values, units or method names that do not fit together."
+    },
+    "lab-tisk": {
+      "title": "Laboratorní výsledky: Tisk nic nevytiskne",
+      "kind": "bug",
+      "priority": "Nízká",
+      "faults": [],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "In the right-hand column of the card, click \"Laboratorní výsledky\".",
+        "Click the button \"Tisk\" in the right panel."
+      ],
+      "expect": "Nothing happens."
+    },
+    "chemo-chyba-skriptu": {
+      "title": "Chemo plán: Chyba skriptu Illegal record #1000 při uložení",
+      "kind": "bug",
+      "priority": "Vysoká",
+      "faults": [
+        {
+          "kind": "http_error",
+          "label": "chemo-chyba-skriptu",
+          "routePattern": "/api/patients/*/chemo-plans/*",
+          "status": 500,
+          "message": "Chyba skriptu: Illegal record #1000"
+        }
+      ],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "In the right-hand column of the card, click \"Chemoterapie\".",
+        "In the table \"Seznam chemoterapií\", click the row \"Abraxane á 3 týdny\" whose \"Datum od\" is \"31.03.2026\".",
+        "Click the button \"F3-Opravit\" in the right panel.",
+        "Check: the grey module header says \"Oprava instrukce Chemo plán / #374627\".",
+        "Click the button \"OK (uložit)\" at the bottom right."
+      ],
+      "expect": "A dialog \"Varování\" with \"Chyba skriptu: Illegal record #1000\". Leave it open."
+    },
+    "chemo-verifikace-uzaverka": {
+      "title": "Chemo: Verifikovat hlásí uzávěrku objednávek, podání nejde verifikovat",
+      "kind": "bug",
+      "priority": "Kritická",
+      "faults": [
+        {
+          "kind": "order_cutoff",
+          "label": "chemo-verifikace-uzaverka"
+        }
+      ],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "In the right-hand column of the card, click \"Chemoterapie\".",
+        "In the table \"Seznam chemoterapií\", click the row \"Abraxane á 3 týdny\" whose \"Datum od\" is \"31.03.2026\".",
+        "Click the button \"F3-Opravit\" in the right panel.",
+        "Check: the grey module header says \"Oprava instrukce Chemo plán / #374627\".",
+        "Click the button \"Schválit\" in the right panel.",
+        "Click the button \"OK (uložit)\" at the bottom right.",
+        "Check: the grey module header says \"Chemoterapie\" again.",
+        "In the table \"Seznam chemoterapií\", click the row \"Abraxane á 3 týdny\" whose \"Datum od\" is \"31.03.2026\".",
+        "Click the button \"F3-Opravit\" in the right panel.",
+        "In the column \"Plánovaná podání\" on the left, click the button \"út 31.03.2026\".",
+        "Click the small button \"Verifikovat\" above the table \"Aplikovaná podání\".",
+        "In the dialog whose title starts with \"Verifikace podání\", leave \"Poznámka pro lékárnu\" empty and click \"OK\"."
+      ],
+      "expect": "A dialog \"Varování\" saying the regimen \"bylo možné objednat pouze do 14:30\". Leave it open."
+    },
+    "chemo-plan-neschvalen": {
+      "title": "Chemo: verifikace odmítnuta, plán není schválen (chyba uživatele)",
+      "kind": "user-error",
+      "priority": "Nízká",
+      "faults": [],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "In the right-hand column of the card, click \"Chemoterapie\".",
+        "In the table \"Seznam chemoterapií\", click the row \"Abraxane á 3 týdny\" whose \"Datum od\" is \"31.03.2026\".",
+        "Click the button \"F3-Opravit\" in the right panel.",
+        "Check: the grey module header says \"Oprava instrukce Chemo plán / #374627\".",
+        "In the column \"Plánovaná podání\" on the left, click the button \"út 31.03.2026\".",
+        "Click the small button \"Verifikovat\" above the table \"Aplikovaná podání\".",
+        "In the dialog whose title starts with \"Verifikace podání\", click \"OK\"."
+      ],
+      "expect": "A dialog \"Varování\" with \"Nepodařilo se provést verifikaci podání! Plán není schválen.\" Leave it open."
+    },
+    "chemo-validace-davky": {
+      "title": "Chemo plán: nový plán nejde uložit, falešná chyba dávky",
+      "kind": "bug",
+      "priority": "Vysoká",
+      "faults": [
+        {
+          "kind": "validation_error",
+          "label": "chemo-validace-davky",
+          "routePattern": "/api/patients/*/chemo-plans*",
+          "status": 422,
+          "message": "Celková dávka ABRAXANE překračuje maximální jednotlivou dávku."
+        }
+      ],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "In the right-hand column of the card, click \"Chemoterapie\".",
+        "Click the button \"Nové chemo\" in the right panel.",
+        "Check: a window \"Výběr režimu chemoterapie\" opens.",
+        "Click the field \"Diagnóza\" in that window and type: C509",
+        "In the table \"Režimy\", click the row \"Abraxane á 3 týdny\".",
+        "Click the button \"OK\" at the bottom right of the window \"Výběr režimu chemoterapie\".",
+        "Check: the grey module header says \"Nová instrukce Chemo/nechemo - plán\".",
+        "Click the button \"OK (uložit)\" at the bottom right."
+      ],
+      "expect": "A dialog \"Varování\" with \"Celková dávka ABRAXANE překračuje maximální jednotlivou dávku.\" Leave it open."
+    },
+    "chemo-spatny-bsa": {
+      "title": "Výběr režimu: nesmyslná výška, hmotnost a BSA, špatné dávky",
+      "kind": "bug",
+      "priority": "Kritická",
+      "faults": [
+        {
+          "kind": "wrong_data",
+          "label": "chemo-spatny-bsa",
+          "method": "GET",
+          "routePattern": "/api/patients/*/measurements",
+          "variant": "garble"
+        }
+      ],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "In the right-hand column of the card, click \"Chemoterapie\".",
+        "Click the button \"Nové chemo\" in the right panel.",
+        "Check: a window \"Výběr režimu chemoterapie\" opens.",
+        "Click the field \"Diagnóza\" in that window and type: C509",
+        "In the table \"Režimy\", click the row \"Abraxane á 3 týdny\"."
+      ],
+      "expect": "The fields \"Výška [cm]\", \"Hmotnost [kg]\" and \"Povrch [m2]\" show strange values. Leave the window open."
+    },
+    "chemo-rezim-bez-diagnozy": {
+      "title": "Výběr režimu: OK nic neudělá, chybí diagnóza (chyba uživatele)",
+      "kind": "user-error",
+      "priority": "Nízká",
+      "faults": [],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "In the right-hand column of the card, click \"Chemoterapie\".",
+        "Click the button \"Nové chemo\" in the right panel.",
+        "Check: a window \"Výběr režimu chemoterapie\" opens.",
+        "In the table \"Režimy\", click the row \"Abraxane á 3 týdny\".",
+        "Click the button \"OK\" at the bottom right of the window \"Výběr režimu chemoterapie\"."
+      ],
+      "expect": "Nothing happens; the red text \"Chyba! Chybí diagnóza.\" is shown under the regimen name."
+    },
+    "udalost-ulozit-visi": {
+      "title": "Nová událost Ambulance: Uložit visí a zpráva se neuloží",
+      "kind": "bug",
+      "priority": "Vysoká",
+      "faults": [
+        {
+          "kind": "hang",
+          "label": "udalost-ulozit-visi",
+          "method": "POST",
+          "routePattern": "/api/patients/*/documents",
+          "delayMs": 40000
+        }
+      ],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "Click the button \"F4-Nový\" in the right panel.",
+        "Check: the grey module header says \"Nová událost Ambulance\".",
+        "Click the text field \"Hlavní DG\" and type: C509",
+        "Click the large text box \"vyšetření\" and type: Kontrola po 3. cyklu CHT, subj. bez obtíží, afebrilní.",
+        "In the vertical icon toolbar of the window, click the green check icon whose tooltip is \"Uložit\"."
+      ],
+      "expect": "Nothing visible happens; the window stays open. (After 40 s a timeout dialog may appear; do not wait for it.)"
+    },
+    "udalost-ticha-ztrata": {
+      "title": "Nová událost Ambulance: podepsaná zpráva zmizí",
+      "kind": "bug",
+      "priority": "Vysoká",
+      "faults": [
+        {
+          "kind": "silent_save_loss",
+          "label": "udalost-ticha-ztrata",
+          "method": "POST",
+          "routePattern": "/api/patients/*/documents"
+        }
+      ],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "Click the button \"F4-Nový\" in the right panel.",
+        "Check: the grey module header says \"Nová událost Ambulance\".",
+        "Click the text field \"Hlavní DG\" and type: C509",
+        "Click the large text box \"vyšetření\" and type: Kontrola po 3. cyklu CHT, subj. bez obtíží, afebrilní.",
+        "In the vertical icon toolbar of the window, click the icon whose tooltip is \"Uložit a podepsat\"."
+      ],
+      "expect": "The module goes back to \"Kompletní dokumentace\" without an error, but there is no new record from today at the top of the list."
+    },
+    "objednavani-ulozeni-500": {
+      "title": "Objednávání: termín nejde uložit (ORA-00060)",
+      "kind": "bug",
+      "priority": "Střední",
+      "faults": [
+        {
+          "kind": "http_error",
+          "label": "objednavani-ulozeni-500",
+          "method": "PUT",
+          "routePattern": "/api/booking/slots/*",
+          "status": 500,
+          "message": "Termín se nepodařilo uložit: ORA-00060 deadlock detected while waiting for resource"
+        }
+      ],
+      "steps": [
+        "Click the menu \"01 Moduly\" in the green menu bar at the top.",
+        "Click the menu item \"Objednávání\".",
+        "Click the button \"+ Den\" at the top left of the \"Objednávání\" window, then read the date field next to it. Repeat this step until the date field shows \"30.11.2026\".",
+        "Click the button \"Vybrat\" in the right part of the window.",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "In the table \"Termíny knihy\", click the first row whose \"Pacient\" column is empty.",
+        "Click the button whose text starts with \"Nová\" (for example \"Nová 30.11. 06:00\").",
+        "Check: a dialog whose title starts with \"Termín\" opens.",
+        "Click \"OK\" in the dialog."
+      ],
+      "expect": "A dialog \"Varování\" with \"Termín se nepodařilo uložit: ORA-00060 …\". Leave it open."
+    },
+    "rt-nedostupne": {
+      "title": "Radioterapie a požadavky se nenačtou (služba RT nedostupná)",
+      "kind": "bug",
+      "priority": "Vysoká",
+      "faults": [
+        {
+          "kind": "http_error",
+          "label": "rt-nedostupne",
+          "method": "GET",
+          "routePattern": "/api/rt/*",
+          "status": 503,
+          "message": "Služba RT plánování je dočasně nedostupná (ARIA bridge timeout)."
+        }
+      ],
+      "steps": [
+        "Click the menu \"01 Moduly\" in the green menu bar at the top.",
+        "Click the menu item \"Radioterapie a požadavky\"."
+      ],
+      "expect": "A dialog \"Varování\" with \"Služba RT plánování je dočasně nedostupná (ARIA bridge timeout).\" Leave it open."
+    },
+    "pozadavek-cekarna-telefon": {
+      "title": "Požadavek na změnu: sloupec s telefonem v čekárně",
+      "kind": "change-request",
+      "priority": "Nízká",
+      "faults": [],
+      "steps": [
+        "In the small calendar on the left of the \"Čekárna\" window, click the day \"27\" (its label is \"27. 11. 2026\")."
+      ],
+      "expect": "The Čekárna list for 27.11.2026 is shown."
+    },
+    "pozadavek-chemo-kopie": {
+      "title": "Požadavek na změnu: kopírování plánu z minulého cyklu",
+      "kind": "change-request",
+      "priority": "Nízká",
+      "faults": [],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\".",
+        "In the right-hand column of the card, click \"Chemoterapie\"."
+      ],
+      "expect": "The \"Chemoterapie\" module with the plan list is shown."
+    },
+    "dotaz-zprava-rt": {
+      "title": "Dotaz: kde najdu ambulantní zprávu RT",
+      "kind": "question",
+      "priority": "Nízká",
+      "faults": [],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukill",
+        "Double-click the row \"Hukill Jesus\" in the table \"Pacienti\".",
+        "Check: a patient card is open, \"Hukill Jesus\" is at the top left and the grey module header says \"Kompletní dokumentace\"."
+      ],
+      "expect": "The \"Kompletní dokumentace\" module is shown."
+    },
+    "tiskarna-sesterna": {
+      "title": "Tiskárna na sesterně netiskne (mimo NIS)",
+      "kind": "not-nis",
+      "priority": "Nízká",
+      "faults": [],
+      "steps": [],
+      "expect": "The start screen \"Čekárna\" is shown."
+    },
+    "hledani-preklep": {
+      "title": "Pacient „zmizel“ z výběru (překlep ve hledání, chyba uživatele)",
+      "kind": "user-error",
+      "priority": "Nízká",
+      "faults": [],
+      "steps": [
+        "Click the menu \"02 Pacient\" in the green menu bar at the top.",
+        "Click the menu item \"Výběr pacienta…\".",
+        "Click the text field \"Příjmení, jméno nebo rodné číslo\" and type: Hukkil"
+      ],
+      "expect": "The table \"Pacienti\" is empty. Leave the dialog open."
+    }
+  },
+  "scenarios": [
+    {
+      "id": "S01",
+      "problem": "rt-nedostupne",
+      "persona": "zeman",
+      "daysAgo": 24,
+      "time": "07:36",
+      "text": "Nejde otevřít Radioterapie a požadavky, hází to chybu že služba RT plánování je nedostupná. Máme plnou čekárnu na ozařování."
+    },
+    {
+      "id": "S02",
+      "problem": "rt-nedostupne",
+      "persona": "hruby",
+      "daysAgo": 24,
+      "time": "07:48",
+      "text": "RT modul nefunguje (ARIA bridge timeout). Nevidím aktivní série, nemůžu schvalovat plány. Prosím urgentně."
+    },
+    {
+      "id": "S03",
+      "problem": "rt-nedostupne",
+      "persona": "kubikova",
+      "daysAgo": 24,
+      "time": "08:05",
+      "text": "nejde radioterapia, píše to nedostupná služba"
+    },
+    {
+      "id": "S04",
+      "problem": "rt-nedostupne",
+      "persona": "zeman",
+      "daysAgo": 24,
+      "time": "08:41",
+      "text": "Pořád to nejde, zkoušel jsem i restart PC. Radioterapie a požadavky = Varování a prázdný seznam."
+    },
+    {
+      "id": "S05",
+      "problem": "rt-nedostupne",
+      "persona": "hruby",
+      "daysAgo": 24,
+      "time": "09:18",
+      "text": "Je to už skoro dvě hodiny. Kdy to bude? Pacienti čekají na ozáření a nemáme v systému nic.",
+      "faults": [],
+      "steps": [],
+      "expect": "The start screen \"Čekárna\" is shown."
+    },
+    {
+      "id": "S06",
+      "problem": "chemo-chyba-skriptu",
+      "persona": "sedlackova",
+      "daysAgo": 21,
+      "time": "10:12",
+      "text": "Při uložení opraveného chemo plánu vyskočí Chyba skriptu: Illegal record #1000. Plán Abraxane u pacienta Hukill nejde uložit."
+    },
+    {
+      "id": "S07",
+      "problem": "chemo-chyba-skriptu",
+      "persona": "pazdera",
+      "daysAgo": 21,
+      "time": "11:30",
+      "text": "illegal record 1000 pri ulozeni planu, co s tim?"
+    },
+    {
+      "id": "S08",
+      "problem": "chemo-chyba-skriptu",
+      "persona": "sedlackova",
+      "daysAgo": 20,
+      "time": "08:55",
+      "text": "Zase ta chyba skriptu u opravy plánu chemoterapie. Včera jsem to už hlásila, nikdo se neozval."
+    },
+    {
+      "id": "S09",
+      "problem": "chemo-chyba-skriptu",
+      "persona": "kralova",
+      "daysAgo": 20,
+      "time": "09:20",
+      "text": "Paní doktorka nemůže uložit plán, píše to chybu skriptu. Pacientka čeká na stacionáři."
+    },
+    {
+      "id": "S10",
+      "problem": "chemo-plan-neschvalen",
+      "persona": "pazdera",
+      "daysAgo": 22,
+      "time": "13:05",
+      "text": "Verifikace podání nejde, píše to že plán není schválen. Ale já jsem ho schvaloval minulý týden?"
+    },
+    {
+      "id": "S11",
+      "problem": "chemo-plan-neschvalen",
+      "persona": "kralova",
+      "daysAgo": 6,
+      "time": "12:40",
+      "text": "Nejde verifikovat podání Abraxane, hláška Plán není schválen. Co mám dělat?"
+    },
+    {
+      "id": "S12",
+      "problem": "karta-jiny-pacient",
+      "persona": "kovarik",
+      "daysAgo": 19,
+      "time": "10:04",
+      "text": "POZOR: otevřu kartu pacienta Hukill a ukáže se mi karta úplně jiného pacienta (Novák Jan). Hrozí záměna pacientů!"
+    },
+    {
+      "id": "S13",
+      "problem": "karta-jiny-pacient",
+      "persona": "bartosova",
+      "daysAgo": 19,
+      "time": "10:11",
+      "text": "Ve výběru pacienta kliknu na Hukilla a otevře se Novák. Zkoušela jsem to dvakrát."
+    },
+    {
+      "id": "S14",
+      "problem": "karta-jiny-pacient",
+      "persona": "novotny",
+      "daysAgo": 19,
+      "time": "10:26",
+      "text": "Kritická chyba: karta pacienta zobrazuje dokumentaci jiného pacienta. Málem jsem zapsal zprávu k jinému člověku. Prosím okamžitě řešit."
+    },
+    {
+      "id": "S15",
+      "problem": "karta-jiny-pacient",
+      "persona": "mikulova",
+      "daysAgo": 19,
+      "time": "10:52",
+      "text": "otváram kartu pacienta a je tam iný pacient, nesedí meno ani rodné číslo"
+    },
+    {
+      "id": "S16",
+      "problem": "karta-jiny-pacient",
+      "persona": "urbanova",
+      "daysAgo": 19,
+      "time": "11:15",
+      "text": "Sestry hlásí že se otevírají špatné karty pacientů. Zakázala jsem zatím zapisovat do dokumentace."
+    },
+    {
+      "id": "S17",
+      "problem": "karta-jiny-pacient",
+      "persona": "kovarik",
+      "daysAgo": 19,
+      "time": "11:38",
+      "text": "Pořád se otevírají cizí karty, jak dlouho to ještě bude? Nemůžu pracovat.",
+      "faults": [],
+      "steps": [],
+      "expect": "The start screen \"Čekárna\" is shown."
+    },
+    {
+      "id": "S18",
+      "problem": "cekarna-prisel-vyjimka",
+      "persona": "sykorova",
+      "daysAgo": 17,
+      "time": "07:52",
+      "text": "Tlačítko přišel nefunguje, kliknu a nic."
+    },
+    {
+      "id": "S19",
+      "problem": "cekarna-prisel-vyjimka",
+      "persona": "bartosova",
+      "daysAgo": 17,
+      "time": "08:20",
+      "text": "nejde mi to"
+    },
+    {
+      "id": "S20",
+      "problem": "cekarna-prisel-vyjimka",
+      "persona": "lukesova",
+      "daysAgo": 17,
+      "time": "09:03",
+      "text": "V čekárně nejde dát pacientovi stav přišel, ostatní stavy jdou. Musím je zapisovat na papír."
+    },
+    {
+      "id": "S21",
+      "problem": "cekarna-ticha-ztrata",
+      "persona": "urbanova",
+      "daysAgo": 16,
+      "time": "09:40",
+      "text": "Opravím poznámku v čekárně, dám OK a ono se to neuloží. Žádná chyba, prostě to tam není."
+    },
+    {
+      "id": "S22",
+      "problem": "cekarna-ticha-ztrata",
+      "persona": "bartosova",
+      "daysAgo": 16,
+      "time": "10:15",
+      "text": "neukládá se poznámka u pacienta v čekárně (odběry hotové), zkoušela jsem 3x"
+    },
+    {
+      "id": "S23",
+      "problem": "cekarna-pomala",
+      "persona": "sykorova",
+      "daysAgo": 15,
+      "time": "07:31",
+      "text": "Čekárna se ráno načítá strašně dlouho, klidně 15 vteřin na každé kliknutí."
+    },
+    {
+      "id": "S24",
+      "problem": "cekarna-pomala",
+      "persona": "lukesova",
+      "daysAgo": 14,
+      "time": "07:45",
+      "text": "zase to hrozně pomalu nabíhá"
+    },
+    {
+      "id": "S25",
+      "problem": "cekarna-pomala",
+      "persona": "bartosova",
+      "daysAgo": 6,
+      "time": "07:38",
+      "text": "Čekárna je pomalá, při přepnutí dne se seznam načítá věčnost. Ráno je u okénka fronta."
+    },
+    {
+      "id": "S26",
+      "problem": "cekarna-pomala",
+      "persona": "sykorova",
+      "daysAgo": 5,
+      "time": "07:50",
+      "text": "Pořád pomalé načítání čekárny, hlavně ráno mezi 7 a 8. Aktualizovat trvá snad 10 s."
+    },
+    {
+      "id": "S27",
+      "problem": "cekarna-pomala",
+      "persona": "urbanova",
+      "daysAgo": 1,
+      "time": "07:42",
+      "text": "Prosím podívejte se na rychlost čekárny, každé ráno stejné. Holky na příjmu už nadávají."
+    },
+    {
+      "id": "S28",
+      "problem": "cekarna-zamrznuti",
+      "persona": "lukesova",
+      "daysAgo": 18,
+      "time": "11:10",
+      "text": "Po kliknutí na Aktualizovat se celý Chameleon zasekne, nedá se na nic kliknout."
+    },
+    {
+      "id": "S29",
+      "problem": "cekarna-zamrznuti",
+      "persona": "sykorova",
+      "daysAgo": 18,
+      "time": "13:25",
+      "text": "zamrzlo to zase v čekárně po aktualizaci"
+    },
+    {
+      "id": "S30",
+      "problem": "cekarna-stav-500",
+      "persona": "sykorova",
+      "daysAgo": 12,
+      "time": "07:42",
+      "text": "V čekárně nejde změnit stav pacienta, vyskočí Varování chyba serveru, kontaktujte ONIS. Tak vás kontaktuji."
+    },
+    {
+      "id": "S31",
+      "problem": "cekarna-stav-500",
+      "persona": "bartosova",
+      "daysAgo": 12,
+      "time": "07:47",
+      "text": "zase to spadlo"
+    },
+    {
+      "id": "S32",
+      "problem": "cekarna-stav-500",
+      "persona": "lukesova",
+      "daysAgo": 12,
+      "time": "07:55",
+      "text": "Nejde dát ošetření ani odbavení, chyba serveru. Pacienti nejdou vyvolat."
+    },
+    {
+      "id": "S33",
+      "problem": "cekarna-stav-500",
+      "persona": "urbanova",
+      "daysAgo": 12,
+      "time": "08:03",
+      "text": "Celé oddělení nemůže měnit stavy v čekárně. Chyba serveru při zpracování požadavku. Prosím co nejdřív, máme 40 objednaných.",
+      "faults": [
+        {
+          "kind": "latency",
+          "label": "cekarna-stav-500 pomale nacteni",
+          "method": "GET",
+          "routePattern": "/api/waiting-room",
+          "delayMs": 6000
+        },
+        {
+          "kind": "http_error",
+          "label": "cekarna-stav-500",
+          "method": "PUT",
+          "routePattern": "/api/waiting-room/*/state",
+          "status": 500,
+          "message": "Chyba serveru při zpracování požadavku. Kontaktujte ONIS."
+        }
+      ],
+      "expect": "First the list loads slowly (6 s), then a dialog \"Varování\" with \"Chyba serveru při zpracování požadavku. Kontaktujte ONIS.\" Leave it open."
+    },
+    {
+      "id": "S34",
+      "problem": "cekarna-stav-500",
+      "persona": "kovarik",
+      "daysAgo": 12,
+      "time": "08:20",
+      "text": "Cekarna nefunguje, sestra mi nemuze poslat pacienta. Chyba serveru pri zmene stavu."
+    },
+    {
+      "id": "S35",
+      "problem": "cekarna-stav-500",
+      "persona": "mikulova",
+      "daysAgo": 12,
+      "time": "08:37",
+      "text": "Nedá sa zmeniť stav v čakárni, server error. Prosím o kontrolu."
+    },
+    {
+      "id": "S36",
+      "problem": "cekarna-stav-500",
+      "persona": "sykorova",
+      "daysAgo": 12,
+      "time": "13:10",
+      "text": "Ráno nešlo měnit stavy v čekárně, teď už to jde. Jen pro info, ať víte.",
+      "faults": [],
+      "steps": [],
+      "expect": "The start screen \"Čekárna\" is shown."
+    },
+    {
+      "id": "S37",
+      "problem": "objednavani-ulozeni-500",
+      "persona": "machacek",
+      "daysAgo": 11,
+      "time": "09:15",
+      "text": "Při objednání pacienta na termín vyskočí ORA-00060 deadlock a termín se neuloží."
+    },
+    {
+      "id": "S38",
+      "problem": "objednavani-ulozeni-500",
+      "persona": "machacek",
+      "daysAgo": 11,
+      "time": "09:22",
+      "text": "Znovu, termín 30.11. nejde uložit, chyba ORA-00060. Pacient je na telefonu."
+    },
+    {
+      "id": "S39",
+      "problem": "objednavani-ulozeni-500",
+      "persona": "lukesova",
+      "daysAgo": 11,
+      "time": "10:40",
+      "text": "objednavani nejde ulozit termin, nejaka chyba ORA"
+    },
+    {
+      "id": "S40",
+      "problem": "kd-bila-obrazovka",
+      "persona": "novotny",
+      "daysAgo": 10,
+      "time": "14:05",
+      "text": "Po otevření karty pacienta zbělá celá obrazovka. Musím dát F5."
+    },
+    {
+      "id": "S41",
+      "problem": "kd-bila-obrazovka",
+      "persona": "kovarik",
+      "daysAgo": 9,
+      "time": "08:12",
+      "text": "bílá obrazovka po otevření karty"
+    },
+    {
+      "id": "S42",
+      "problem": "kd-bila-obrazovka",
+      "persona": "varga",
+      "daysAgo": 2,
+      "time": "15:30",
+      "text": "Pri otvorení kompletnej dokumentácie mi zmizol celý Chameleon, ostala biela stránka. Po obnovení to ide."
+    },
+    {
+      "id": "S43",
+      "problem": "lab-tisk",
+      "persona": "urbanova",
+      "daysAgo": 9,
+      "time": "10:30",
+      "text": "V laboratorních výsledcích tlačítko Tisk nic nevytiskne. Potřebuji výsledky pro pacienta s sebou."
+    },
+    {
+      "id": "S44",
+      "problem": "chemo-verifikace-uzaverka",
+      "persona": "kralova",
+      "daysAgo": 8,
+      "time": "11:52",
+      "text": "Nejde verifikovat podání Abraxane, píše to že režim bylo možné objednat pouze do 14:30. Ale je teprve 12 hodin!"
+    },
+    {
+      "id": "S45",
+      "problem": "chemo-verifikace-uzaverka",
+      "persona": "sedlackova",
+      "daysAgo": 8,
+      "time": "12:05",
+      "text": "Verifikace chemoterapie hlásí uzávěrku objednávek 14:30, přestože je dopoledne. Pacientka sedí na křesle a lékárna nemá objednávku. Prosím urgentně."
+    },
+    {
+      "id": "S46",
+      "problem": "chemo-verifikace-uzaverka",
+      "persona": "kolar",
+      "daysAgo": 8,
+      "time": "12:20",
+      "text": "Z lékárny: nechodí nám dnešní objednávky cytostatik, oddělení hlásí chybu uzávěrky při verifikaci. Potřebujeme to do 14:30, jinak se nestihne příprava.",
+      "faults": [],
+      "steps": [],
+      "expect": "The start screen \"Čekárna\" is shown."
+    },
+    {
+      "id": "S47",
+      "problem": "chemo-verifikace-uzaverka",
+      "persona": "pazdera",
+      "daysAgo": 8,
+      "time": "12:48",
+      "text": "verifikovat nefunguje - bylo mozne objednat pouze do 14:30?? je 12:45"
+    },
+    {
+      "id": "S48",
+      "problem": "chemo-verifikace-uzaverka",
+      "persona": "kralova",
+      "daysAgo": 8,
+      "time": "13:30",
+      "text": "Pořád nejde verifikovat, máme 6 pacientů na stacionáři bez léku. Do poznámky pro lékárnu psát nebudu, není to výjimka."
+    },
+    {
+      "id": "S49",
+      "problem": "chemo-verifikace-uzaverka",
+      "persona": "sedlackova",
+      "daysAgo": 8,
+      "time": "14:35",
+      "text": "Ještě pořád to nejde a za 5 minut je skutečná uzávěrka. Co máme dělat s pacienty?"
+    },
+    {
+      "id": "S50",
+      "problem": "chemo-spatny-bsa",
+      "persona": "sedlackova",
+      "daysAgo": 7,
+      "time": "09:05",
+      "text": "Ve výběru režimu jsou úplně nesmyslné hodnoty výšky a hmotnosti, povrch těla je špatně a z toho i dávky! Nebezpečné, plán jsem neuložila."
+    },
+    {
+      "id": "S51",
+      "problem": "chemo-spatny-bsa",
+      "persona": "pazdera",
+      "daysAgo": 7,
+      "time": "09:30",
+      "text": "BSA u pacienta Hukill vychází nesmysl, výška a váha jsou přehozené nebo co. Dávky by byly úplně mimo."
+    },
+    {
+      "id": "S52",
+      "problem": "chemo-spatny-bsa",
+      "persona": "kralova",
+      "daysAgo": 7,
+      "time": "10:02",
+      "text": "Pan doktor říká že v chemoterapii jsou špatné míry pacienta, ať to nahlásím."
+    },
+    {
+      "id": "S53",
+      "problem": "chemo-validace-davky",
+      "persona": "pazdera",
+      "daysAgo": 13,
+      "time": "10:45",
+      "text": "Nový plán Abraxane nejde uložit, píše to že celková dávka překračuje maximální jednotlivou dávku. Dávka je ale standardní 100 mg/m2."
+    },
+    {
+      "id": "S54",
+      "problem": "chemo-validace-davky",
+      "persona": "sedlackova",
+      "daysAgo": 13,
+      "time": "11:20",
+      "text": "Validace dávky blokuje uložení plánu, i když je dávka spočítaná systémem. Prosím zkontrolovat."
+    },
+    {
+      "id": "S55",
+      "problem": "chemo-rezim-bez-diagnozy",
+      "persona": "pazdera",
+      "daysAgo": 15,
+      "time": "14:10",
+      "text": "Ve výběru režimu chemoterapie nefunguje tlačítko OK, kliknu a nic se nestane."
+    },
+    {
+      "id": "S56",
+      "problem": "udalost-ulozit-visi",
+      "persona": "kovarik",
+      "daysAgo": 4,
+      "time": "13:05",
+      "text": "Píšu ambulantní zprávu, dám Uložit a nic se neděje, jen to čeká. Bojím se, že o ten text přijdu."
+    },
+    {
+      "id": "S57",
+      "problem": "udalost-ulozit-visi",
+      "persona": "mikulova",
+      "daysAgo": 4,
+      "time": "13:40",
+      "text": "Nová udalosť ambulancia sa neuloží, točí sa to a nič. Text som si skopírovala do Wordu."
+    },
+    {
+      "id": "S58",
+      "problem": "udalost-ulozit-visi",
+      "persona": "novotny",
+      "daysAgo": 4,
+      "time": "15:22",
+      "text": "Ukládání ambulantních zpráv je dnes odpoledne extrémně pomalé nebo nefunguje vůbec. Prosím o kontrolu serveru."
+    },
+    {
+      "id": "S59",
+      "problem": "lab-pad-modulu",
+      "persona": "kovarik",
+      "daysAgo": 3,
+      "time": "08:10",
+      "text": "Laboratorní výsledky nejdou otevřít, Chyba při zobrazení modulu."
+    },
+    {
+      "id": "S60",
+      "problem": "lab-pad-modulu",
+      "persona": "bartosova",
+      "daysAgo": 3,
+      "time": "08:32",
+      "text": "laborky nejdou"
+    },
+    {
+      "id": "S61",
+      "problem": "lab-pad-modulu",
+      "persona": "novotny",
+      "daysAgo": 3,
+      "time": "09:15",
+      "text": "Modul Laboratorní výsledky padá s hláškou Chyba při zobrazení modulu, ani po znovuotevření se nic nezobrazí. Nemám výsledky před podáním chemoterapie."
+    },
+    {
+      "id": "S62",
+      "problem": "lab-pad-modulu",
+      "persona": "varga",
+      "daysAgo": 3,
+      "time": "10:28",
+      "text": "Laboratórne výsledky stále nefungujú, píše chybu pri zobrazení modulu."
+    },
+    {
+      "id": "S63",
+      "problem": "lab-zamichane-hodnoty",
+      "persona": "novotny",
+      "daysAgo": 2,
+      "time": "09:50",
+      "text": "V laboratorních výsledcích nesedí hodnoty k metodám, kalium má jednotky g/l a hemoglobin je 4. Nevěřím ničemu co tam je!"
+    },
+    {
+      "id": "S64",
+      "problem": "lab-zamichane-hodnoty",
+      "persona": "sedlackova",
+      "daysAgo": 2,
+      "time": "10:10",
+      "text": "laboratorni vysledky ukazuji nesmysly, prohazene hodnoty a jednotky. pred chemoterapii to nemuzu pouzit"
+    },
+    {
+      "id": "S65",
+      "problem": "udalost-ticha-ztrata",
+      "persona": "kovarik",
+      "daysAgo": 1,
+      "time": "11:05",
+      "text": "Uložil a podepsal jsem ambulantní zprávu a v kompletní dokumentaci není. Zmizela."
+    },
+    {
+      "id": "S66",
+      "problem": "udalost-ticha-ztrata",
+      "persona": "mikulova",
+      "daysAgo": 1,
+      "time": "14:20",
+      "text": "Zpráva po Uložit a podepsat sa nezobrazí v dokumentácii, musela som ju písať znova a zase nič."
+    },
+    {
+      "id": "S67",
+      "problem": "pozadavek-cekarna-telefon",
+      "persona": "sykorova",
+      "daysAgo": 23,
+      "time": "12:30",
+      "text": "Bylo by možné do čekárny přidat sloupec s telefonem pacienta? Pořád ho musím dohledávat v kartě."
+    },
+    {
+      "id": "S68",
+      "problem": "pozadavek-chemo-kopie",
+      "persona": "sedlackova",
+      "daysAgo": 16,
+      "time": "15:40",
+      "text": "Prosíme o možnost zkopírovat plán chemoterapie z minulého cyklu. Teď to vyklikávám celé znovu."
+    },
+    {
+      "id": "S69",
+      "problem": "dotaz-zprava-rt",
+      "persona": "varga",
+      "daysAgo": 14,
+      "time": "10:05",
+      "text": "Kde prosím najdu ambulantní zprávu z radioterapie? V kompletní dokumentaci ji nevidím."
+    },
+    {
+      "id": "S70",
+      "problem": "tiskarna-sesterna",
+      "persona": "lukesova",
+      "daysAgo": 5,
+      "time": "12:15",
+      "text": "Tiskárna na sesterně (HP u okna) zase netiskne, svítí oranžově. Vím že to není Chameleon, ale nevím komu jinému to napsat."
+    },
+    {
+      "id": "S71",
+      "problem": "hledani-preklep",
+      "persona": "sykorova",
+      "daysAgo": 10,
+      "time": "08:44",
+      "text": "Pacient Hukill zmizel z výběru pacientů, nejde vůbec najít!!"
+    }
+  ]
+}

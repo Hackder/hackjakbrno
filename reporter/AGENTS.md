@@ -356,8 +356,19 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   (`priorityPush` "leftToOnis", logged, not retried). When ALVAO fails the
   error is logged and the report waits for a retry pass: at server start
   and every retry interval (setting, 5 min; a save of the ALVAO
-  settings runs a pass at once), tickets then pushes, oldest first, ending
-  at the first failure (temporary; BACKLOG.md has the proper version).
+  settings runs a pass at once), tickets then pushes, oldest first; a
+  failure is logged and the pass goes on. Each report without a ticket
+  backs off on its own (`ticketAttempts`, `ticketAttemptAtMs`: every pass,
+  then 1, 3, 7… intervals, at most an hour; a save of the ALVAO settings
+  clears it). Filing is idempotent: the attempt is counted before the POST,
+  the ticket carries the report's reference (its replay key's UUID), and
+  a later attempt first looks for it (`GET /tickets?$filter=contains(
+  descriptionHtml,'…')`), so a call that timed out after ALVAO created the
+  ticket never files a second (temporary; BACKLOG.md has the proper
+  version). After sending, the extension asks `GET /api/report/:id/ticket`,
+  which waits (setting Čekání rozšíření na číslo tiketu, 8 s) for the ticket
+  and answers its tag ("T71SD"), or null once an attempt failed or the wait
+  ran out; the confirmation then shows our report number.
   The ALVAO defaults point at the fake ALVAO (`pnpm --filter @hack/alvao
   dev`); with its web URL set, the report detail links to the ticket.
 

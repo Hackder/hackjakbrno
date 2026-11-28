@@ -5,8 +5,9 @@ import { createTicket } from "./alvao.tsx";
 import { settingsFrom } from "./settings.ts";
 
 // ALVAO as far as createTicket calls it: a requester search knowing three
-// people, fuzzy (a part of the name or login), and ticket creation recording
-// the request.
+// people, fuzzy (a part of the name or login), ticket creation recording
+// the request (failing after it when `timeOutNext`, like a timeout after
+// ALVAO took it), and the ticket search by description text.
 const PEOPLE = [
   { id: 1, name: "Petr Křápek", login: "U5092" },
   { id: 4, name: "Eva Svobodová", login: "" },
@@ -17,6 +18,7 @@ const CreatedSchema = z.object({
   descriptionHtml: z.string(),
 });
 let created: z.infer<typeof CreatedSchema>[] = [];
+let timeOutNext = false;
 globalThis.fetch = (input, init) => {
   // alvao.tsx fetches by URL string and posts JSON text.
   const url = new URL(z.string().parse(input));
@@ -32,7 +34,22 @@ globalThis.fetch = (input, init) => {
     );
     return Promise.resolve(Response.json(found));
   }
+  const contains = /^contains\(descriptionHtml,'(.*)'\)$/u.exec(
+    url.searchParams.get("$filter") ?? "",
+  )?.[1];
+  if (contains !== undefined) {
+    const value = created.flatMap((ticket, at) =>
+      ticket.descriptionHtml.includes(contains)
+        ? [{ id: at + 1, priority: "Medium" }]
+        : [],
+    );
+    return Promise.resolve(Response.json({ value }));
+  }
   created.push(CreatedSchema.parse(JSON.parse(z.string().parse(init?.body))));
+  if (timeOutNext) {
+    timeOutNext = false;
+    return Promise.reject(new DOMException("timed out", "TimeoutError"));
+  }
   return Promise.resolve(
     Response.json({ id: created.length, priority: "Medium" }),
   );
@@ -50,6 +67,7 @@ const report = {
   createdAt: Temporal.Instant.from("2026-11-28T09:15:00Z"),
   title: null,
   suggestedPriority: null,
+  reference: "9b2f6c1e-0000-4000-8000-000000000001",
 };
 
 await test("createTicket files as the NIS user, else the default requester", async () => {
@@ -115,4 +133,16 @@ await test("createTicket fails, to be retried, when ALVAO knows no requester at 
     createTicket(unknown, 5, { ...report, nisUser: "U9999" }),
     /no requester "Nikdo"/u,
   );
+});
+
+await test("createTicket files one ticket when a call times out after ALVAO took it", async () => {
+  created = [];
+  timeOutNext = true;
+  await assert.rejects(createTicket(settings, 8, report), /timed out/u);
+  // The retry finds the ticket by the report's reference, creates none.
+  assert.equal(await createTicket(settings, 8, { ...report, retry: true }), 1);
+  assert.equal(created.length, 1);
+  // Another report's retry, with no ticket of its own yet, creates it.
+  const other = { ...report, reference: "other", retry: true };
+  assert.equal(await createTicket(settings, 9, other), 2);
 });

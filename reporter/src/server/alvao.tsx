@@ -161,6 +161,13 @@ export interface TicketReport extends Omit<
   hint?: HintResponse | null;
   attachmentCount?: number;
   similar?: SimilarTicket[];
+  /**
+   * Unique to the report, written into the ticket: an earlier call that
+   * failed after ALVAO created the ticket left it there to be found.
+   */
+  reference: string;
+  /** An earlier call was made: look for its ticket before creating one. */
+  retry?: boolean;
 }
 
 interface DescriptionProps {
@@ -316,19 +323,38 @@ function Description({ id, report, portalUrl }: DescriptionProps) {
           </ul>
         </>
       )}
+      <p>
+        <small>Značka hlášení: {report.reference}</small>
+      </p>
     </>
   );
 }
 
 /**
  * Creates the ticket of report `id`, with the model's suggestion as its
- * priority when there is one (else ALVAO's default); returns its id.
+ * priority when there is one (else ALVAO's default); returns its id. On a
+ * retry, a ticket an earlier call created (its reference in the
+ * description) is returned instead: one ticket per report. GET /tickets
+ * with an OData $filter, as the fake ALVAO takes it; not yet tried against
+ * the hospital's ALVAO.
  */
 export async function createTicket(
   { alvao }: Settings,
   id: number,
   report: TicketReport,
 ): Promise<number> {
+  if (report.retry === true) {
+    const literal = encodeURIComponent(report.reference.replaceAll("'", "''"));
+    const { value } = await call(
+      alvao,
+      `/tickets?$filter=contains(descriptionHtml,'${literal}')&$top=1`,
+      z.object({ value: z.array(TicketSchema) }),
+    );
+    const existing = value[0];
+    if (existing !== undefined) {
+      return existing.id;
+    }
+  }
   // The requester: the person whose login is the NIS user who sent the
   // report (exactly: a login is a code, never a fuzzy first hit), else (none
   // sent, or ALVAO knows no such login) the default requester of the

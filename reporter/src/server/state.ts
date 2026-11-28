@@ -247,7 +247,9 @@ const SIMILAR_TICKET_WAIT_MS = 1500;
 // filed, with the suggestion as its priority if there is one already, and
 // stores the ticket's id. A suggestion stored meanwhile is pushed after.
 // Throws when ALVAO fails; the report then stays without a ticket until a
-// retry pass.
+// retry pass. The attempt is counted before the call, so the next one looks
+// for a ticket this one may have created (createTicket) and never files a
+// second.
 async function fileTicket(id: number): Promise<void> {
   if (filing.has(id)) {
     return;
@@ -265,6 +267,14 @@ async function fileTicket(id: number): Promise<void> {
       db.$count(reportAttachments, eq(reportAttachments.reportId, id)),
       Promise.race([similarReports(id), sleep(SIMILAR_TICKET_WAIT_MS, null)]),
     ]);
+    await db
+      .update(reports)
+      .set({
+        ticketAttempts: row.ticketAttempts + 1,
+        ticketAttemptAtMs: Temporal.Now.instant().epochMilliseconds,
+      })
+      .where(eq(reports.id, id));
+    const retry = row.ticketAttempts > 0;
     const ticketId = await createTicket(await settings(), id, {
       ...toReport(row),
       events,
@@ -275,12 +285,19 @@ async function fileTicket(id: number): Promise<void> {
           ...report,
           sameError: reason === "exact",
         })),
+      // The replay's object key is unique to the report: its UUID.
+      reference:
+        /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/u.exec(row.replayKey)?.[0] ??
+        row.replayKey,
+      retry,
     });
+    // A ticket found on a retry may lack the suggestion: pushSuggestion
+    // checks it.
     await db
       .update(reports)
       .set({
         ticketId,
-        priorityPush: row.suggestedPriority === null ? null : "pushed",
+        priorityPush: row.suggestedPriority === null || retry ? null : "pushed",
       })
       .where(eq(reports.id, id));
     notify();
@@ -296,6 +313,8 @@ async function fileTicketLogged(id: number): Promise<void> {
     await fileTicket(id);
   } catch (error) {
     console.error(`Report ${String(id)}: no ALVAO ticket`, error);
+    // Wakes waitForTicket: no ticket is coming now.
+    notify();
   }
 }
 
@@ -414,18 +433,37 @@ async function pushSuggestionLogged(id: number): Promise<void> {
   }
 }
 
+/** The longest a report waits between two attempts at its ticket. */
+const MAX_TICKET_BACKOFF_MS = 60 * 60_000;
+
 // Files the reports without a ticket, then pushes the suggestions and the
-// attachments not on their tickets yet; oldest first, one at a time. The pass ends at the
-// first failure: ALVAO is probably still down.
+// attachments not on their tickets yet; oldest first, one at a time. A
+// failure is logged and the pass goes on, so one report ALVAO refuses never
+// holds up the others. Each report backs off on its own: after n attempts
+// it waits 2^(n-1) - 1 retry intervals (every pass, then 1, 3, 7...), at
+// most an hour; a save of the ALVAO settings clears the wait.
 // TEMPORARY: everything at start and every retry interval; see
 // BACKLOG.md ("Retries of external calls") for the proper version.
 async function retryTickets(): Promise<void> {
+  const { retryIntervalMs } = (await settings()).alvao;
+  const now = Temporal.Now.instant().epochMilliseconds;
   const pending = await db
-    .select({ id: reports.id })
+    .select({
+      id: reports.id,
+      attempts: reports.ticketAttempts,
+      attemptAtMs: reports.ticketAttemptAtMs,
+    })
     .from(reports)
     .where(isNull(reports.ticketId))
     .orderBy(asc(reports.id));
-  for (const { id } of pending) {
+  for (const { id, attempts, attemptAtMs } of pending) {
+    const backoffMs = Math.min(
+      retryIntervalMs * (2 ** Math.max(0, attempts - 1) - 1),
+      MAX_TICKET_BACKOFF_MS,
+    );
+    if (attemptAtMs !== null && attemptAtMs + backoffMs > now) {
+      continue;
+    }
     try {
       await fileTicket(id);
     } catch (error) {
@@ -433,7 +471,6 @@ async function retryTickets(): Promise<void> {
         `Report ${String(id)}: no ALVAO ticket, retrying later`,
         error,
       );
-      return;
     }
   }
   const unpushed = await db
@@ -455,7 +492,6 @@ async function retryTickets(): Promise<void> {
         `Report ${String(id)}: priority not on its ALVAO ticket, retrying later`,
         error,
       );
-      return;
     }
   }
   const withoutAttachments = await db
@@ -473,7 +509,6 @@ async function retryTickets(): Promise<void> {
         `Report ${String(id)}: attachments not on its ALVAO ticket, retrying later`,
         error,
       );
-      return;
     }
   }
 }
@@ -834,10 +869,21 @@ export async function waitForTicket(id: number): Promise<number | null> {
         wake = resolve;
       });
       const [row] = await db
-        .select({ ticketId: reports.ticketId })
+        .select({
+          ticketId: reports.ticketId,
+          ticketAttempts: reports.ticketAttempts,
+        })
         .from(reports)
         .where(eq(reports.id, id));
-      if (row === undefined || row.ticketId !== null || timeout.aborted) {
+      // Done too once an attempt failed: the next is minutes away.
+      const failed =
+        row !== undefined && row.ticketAttempts > 0 && !filing.has(id);
+      if (
+        row === undefined ||
+        row.ticketId !== null ||
+        failed ||
+        timeout.aborted
+      ) {
         return row?.ticketId ?? null;
       }
       await woken;
@@ -1380,6 +1426,12 @@ export async function saveSettings(
   cachedSettings = null;
   if (system === "alvao") {
     ticketPriorities.clear();
+    // The connection may be fixed now: every report without a ticket is
+    // tried in the pass below, whatever its backoff.
+    await db
+      .update(reports)
+      .set({ ticketAttemptAtMs: null })
+      .where(isNull(reports.ticketId));
   }
   notify();
   if (system === "alvao" || system === "search") {

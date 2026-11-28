@@ -26,7 +26,8 @@ import { ticketListPage, ticketPage } from "./page.ts";
 // REST API v1.4 that the reporter calls, in the same JSON shapes, and a
 // page that lists the tickets for the demo.
 
-const PORT = 5191;
+// oxlint-disable-next-line no-restricted-properties -- a scratch port for tests
+const PORT = Number(process.env.ALVAO_PORT ?? 5191);
 /** The application account the reporter signs in with (HTTP Basic). */
 const ACCOUNT = { username: "reporter", password: "reporter" };
 
@@ -212,6 +213,42 @@ const api = new Hono()
       const ticket = findTicket(ticketId) ?? notFound("Ticket");
       context.header("Location", `/tickets/${String(ticketId)}`);
       return context.json(ticketJson(ticket), 201);
+    },
+  )
+  // OData query options, the part the reporter uses: $filter with one
+  // contains(name|descriptionHtml,'text') ('' escapes a quote), and $top.
+  .get(
+    "/tickets",
+    sValidator(
+      "query",
+      z.object({
+        $filter: z.string().optional(),
+        $top: z.coerce.number().int().positive().optional(),
+      }),
+      rejectInvalid,
+    ),
+    (context) => {
+      const { $filter, $top } = context.req.valid("query");
+      const contains =
+        $filter === undefined
+          ? undefined
+          : (/^contains\((name|descriptionHtml),'(.*)'\)$/su.exec($filter) ??
+            undefined);
+      if ($filter !== undefined && contains === undefined) {
+        throw new HTTPException(400, { message: "Unsupported $filter." });
+      }
+      const [, field, text = ""] = contains ?? [];
+      const tickets = listTickets()
+        .filter(
+          (ticket) =>
+            field === undefined ||
+            (field === "name" ? ticket.name : ticket.descriptionHtml).includes(
+              text.replaceAll("''", "'"),
+            ),
+        )
+        .slice(0, $top)
+        .map(ticketJson);
+      return context.json({ "@odata.count": tickets.length, value: tickets });
     },
   )
   .get(

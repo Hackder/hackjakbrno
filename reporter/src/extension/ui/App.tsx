@@ -633,7 +633,6 @@ function ReportForm({
         </label>
         <Dictation field={textarea} />
         <ImageList draft={draft} sending={sending} error={imageError} />
-        <Attachments draft={draft} />
         <Hint
           suggestion={suggestion}
           read={readByHint(draft)}
@@ -681,67 +680,6 @@ function readByHint({ pageTitle, pageUrl, message, recording }: Draft) {
     errors > 0 ? `Chyby systému: ${String(errors)}×` : "",
     message.trim() === "" ? "" : "Váš popis",
   ].filter((item) => item !== "");
-}
-
-/** Seconds as "42 s" or "3 min 05 s". */
-function duration(seconds: number): string {
-  const minutes = Math.floor(seconds / 60);
-  const rest = seconds % 60;
-  return minutes === 0
-    ? `${String(rest)} s`
-    : `${String(minutes)} min ${String(rest).padStart(2, "0")} s`;
-}
-
-interface AttachmentsProps {
-  draft: Draft;
-}
-
-function Attachments({ draft }: AttachmentsProps) {
-  const { recording } = draft;
-  const errors = [
-    recording.failedRequests > 0
-      ? `neúspěšné požadavky ${String(recording.failedRequests)}×`
-      : "",
-    recording.consoleErrors > 0
-      ? `konzole ${String(recording.consoleErrors)}×`
-      : "",
-  ].filter((part) => part !== "");
-  return (
-    <section class="attach">
-      <h3>Automaticky se přiloží</h3>
-      <ul>
-        <li>
-          <Icon name="check" size={16} />
-          Záznam obrazovky
-          <span class="meta">
-            {recording.events.length > 0
-              ? `${duration(recording.seconds)}, nahrává se dál`
-              : "není k dispozici"}
-          </span>
-        </li>
-        <li>
-          <Icon name="check" size={16} />
-          Chyby systému
-          {errors.length > 0 ? (
-            errors.map((error) => (
-              <span key={error} class="chip">
-                {error}
-              </span>
-            ))
-          ) : (
-            <span class="meta">žádné nezachyceny</span>
-          )}
-        </li>
-        <li>
-          <Icon name="check" size={16} />
-          Stránka
-          <span class="meta">
-            {draft.pageTitle === "" ? draft.pageUrl : draft.pageTitle}
-          </span>
-        </li>
-      </ul>
-    </section>
-  );
 }
 
 interface ConfirmDiscardProps {

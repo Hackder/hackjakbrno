@@ -33,7 +33,6 @@ import {
 /** The recorder's buffer and what the report form tells the user about it. */
 export interface Recording {
   events: ReportInput["events"];
-  seconds: number;
   failedRequests: number;
   consoleErrors: number;
 }
@@ -63,18 +62,8 @@ export async function collectRecording(): Promise<Recording> {
     window.addEventListener("message", onMessage);
     window.postMessage(collectRequest(requestId));
   });
-  // The segments' spans added up (a held buffer may have dropped some
-  // between them); each starts with rrweb's Meta event (type 4).
-  let ms = 0;
-  for (const [index, event] of events.entries()) {
-    const previous = events[index - 1];
-    if (previous !== undefined && event.type !== 4) {
-      ms += event.timestamp - previous.timestamp;
-    }
-  }
   return {
     events,
-    seconds: Math.round(ms / 1000),
     failedRequests: events.filter(
       (event) => FailedRequestSchema.safeParse(event).success,
     ).length,

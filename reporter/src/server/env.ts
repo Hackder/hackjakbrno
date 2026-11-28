@@ -44,7 +44,7 @@ export const envSchema = z.object({
     })
     .optional()
     .describe(
-      "Login: scrypt hash of the one password; paste the line `pnpm auth:hash` prints. Unset leaves the portal open to anyone who can reach it",
+      "Login: scrypt hash of the built-in `admin` account's password; paste the line `pnpm auth:hash` prints. Unset leaves the portal open to anyone who can reach it",
     ),
   TRUST_PROXY_HOPS: z.coerce
     .number()

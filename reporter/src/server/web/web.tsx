@@ -5,7 +5,7 @@ import { etag } from "hono/etag";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
 import { staticCacheControl } from "../assets.ts";
-import { isSignedIn, listDevices } from "../auth/devices.ts";
+import { listDevices, signedInDevice } from "../auth/devices.ts";
 import { gzipCompress } from "../compress.ts";
 import { datastarSse, readSignals } from "../datastar.tsx";
 import { db } from "../db.ts";
@@ -14,15 +14,19 @@ import { env } from "../env.ts";
 import { api } from "../api.ts";
 import { reports } from "../schema.ts";
 import {
+  type Account,
+  BUILT_IN_ADMIN,
+  findAccount,
   findReport,
   listReports,
+  listUsers,
   metricsByMinute,
   modelSettings,
   readReportEventsGzip,
   saveModelSettings,
 } from "../state.ts";
 import { exhaustiveCheck } from "../utils.ts";
-import { type AppEnv, authGate, mountAuth } from "./auth.tsx";
+import { type AppEnv, authGate, canManageDevice, mountAuth } from "./auth.tsx";
 import { busyActions } from "./busy.ts";
 import { ReloadTab } from "./connection.tsx";
 import { Layout } from "./layout.tsx";
@@ -30,12 +34,13 @@ import { METRICS_MINUTES, MetricsPage } from "./metrics.tsx";
 import { ReportPage, ReportsPage } from "./reports.tsx";
 import { SettingsView, SignedOutView } from "./settings.tsx";
 import {
-  type ModelFormState,
   type Page,
   type ViewState,
-  mutateView,
+  invalidForm,
   openView,
+  savedForm,
   sessionOf,
+  setForm,
   viewSessionOf,
 } from "./session.ts";
 import { streamUpdates } from "./updates.ts";
@@ -82,7 +87,8 @@ const FIXED_URL_CACHE = "public, max-age=86400";
 
 /**
  * The tab's page, or the signed-out page once its device is gone.
- * `deviceId` is null while the password gate is off.
+ * `deviceId` is null while the password gate is off. The account is read
+ * on every render, so a new name or role shows at once.
  */
 async function View({
   sessionId,
@@ -94,31 +100,58 @@ async function View({
   deviceId: string | null;
 }) {
   const now = Temporal.Now.instant();
-  if (deviceId !== null && !isSignedIn(deviceId, now)) {
+  let account: Account | null = BUILT_IN_ADMIN;
+  if (deviceId !== null) {
+    const device = signedInDevice(deviceId, now);
+    account = device === null ? null : await findAccount(device.userId);
+  }
+  if (account === null) {
     return <SignedOutView />;
   }
+  // Who is signed in, for the header; none while the gate is off.
+  const shown = deviceId === null ? null : account;
   switch (view.page.kind) {
     case "reports":
-      return <ReportsPage reports={await listReports()} />;
+      return <ReportsPage account={shown} reports={await listReports()} />;
     case "report":
-      return <ReportPage report={await findReport(view.page.id)} />;
+      return (
+        <ReportPage account={shown} report={await findReport(view.page.id)} />
+      );
     case "metrics":
       return (
-        <MetricsPage instances={await metricsByMinute(now, METRICS_MINUTES)} />
+        <MetricsPage
+          account={shown}
+          instances={await metricsByMinute(now, METRICS_MINUTES)}
+        />
       );
-    case "settings":
+    case "settings": {
+      const admin = account.role === "admin";
+      const users = await listUsers();
       return (
         <SettingsView
           sessionId={sessionId}
-          model={await modelSettings()}
-          modelForm={view.page.modelForm}
+          account={account}
+          forms={view.page.forms}
+          model={admin ? await modelSettings() : null}
           gate={
             deviceId === null
               ? null
-              : { devices: listDevices(now), currentDeviceId: deviceId }
+              : {
+                  currentDeviceId: deviceId,
+                  users: admin ? users : null,
+                  devices: listDevices(now)
+                    .filter((device) => canManageDevice(account, device))
+                    .map((device) => ({
+                      device,
+                      owner:
+                        users.find((user) => user.userId === device.userId)
+                          ?.displayName ?? BUILT_IN_ADMIN.displayName,
+                    })),
+                }
           }
         />
       );
+    }
     default:
       return exhaustiveCheck(view.page);
   }
@@ -312,7 +345,7 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     async (context) =>
       await pageResponse(
         context,
-        { kind: "settings", modelForm: { kind: "editing" } },
+        { kind: "settings", forms: {} },
         deviceIdOf(context, gate),
       ),
   );
@@ -327,7 +360,8 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
           <View sessionId={sessionId} view={view} deviceId={deviceId} />
         ),
         signedIn: () =>
-          deviceId === null || isSignedIn(deviceId, Temporal.Now.instant()),
+          deviceId === null ||
+          signedInDevice(deviceId, Temporal.Now.instant()) !== null,
         reload: () => <ReloadTab />,
       });
     });
@@ -349,24 +383,15 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     const form = ModelSettingsFormSchema.safeParse(
       await readSignals(context.req),
     );
-    let modelForm: ModelFormState = { kind: "saved" };
     if (form.success) {
       const { apiKey, ...rest } = form.data;
       await saveModelSettings(apiKey === "" ? rest : form.data);
-    } else {
-      modelForm = {
-        kind: "invalid",
-        errors: Object.fromEntries(
-          form.error.issues.map((issue) => [
-            String(issue.path[0]),
-            issue.message,
-          ]),
-        ),
-      };
     }
-    mutateView(session, (view) => {
-      view.page = { kind: "settings", modelForm };
-    });
+    setForm(
+      session,
+      "model",
+      form.success ? savedForm() : invalidForm(form.error),
+    );
     return context.body(null, 204);
   });
 

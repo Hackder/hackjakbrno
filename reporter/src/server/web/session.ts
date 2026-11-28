@@ -15,14 +15,44 @@ export type Page =
   | { kind: "reports" }
   | { kind: "report"; id: number }
   | { kind: "metrics" }
-  | { kind: "settings"; modelForm: ModelFormState };
+  /** By form: "model", "new-user", `user-${id}`; missing ones are untouched. */
+  | { kind: "settings"; forms: Partial<Record<string, FormState>> };
 
-/** The model settings form's outcome on this tab: shown until the next. */
-export type ModelFormState =
-  | { kind: "editing" }
-  | { kind: "saved" }
+/** A settings form's outcome on this tab: shown until the next. */
+export type FormState =
+  /** `at` (epoch ms) keys what a save empties, e.g. a password field. */
+  | { kind: "saved"; at: number }
   /** Messages by field name. */
   | { kind: "invalid"; errors: Record<string, string> };
+
+/** A saved form's state, now. */
+export function savedForm(): FormState {
+  return { kind: "saved", at: Temporal.Now.instant().epochMilliseconds };
+}
+
+/** A rejected form's state: the first message of each field. */
+export function invalidForm(error: z.ZodError): FormState {
+  return {
+    kind: "invalid",
+    errors: Object.fromEntries(
+      error.issues
+        .toReversed()
+        .map((issue) => [String(issue.path[0]), issue.message]),
+    ),
+  };
+}
+
+/** Records a settings form's outcome on the tab it came from. */
+export function setForm(
+  session: ViewSession,
+  key: string,
+  state: FormState,
+): void {
+  mutateView(session, (view) => {
+    const forms = view.page.kind === "settings" ? view.page.forms : {};
+    view.page = { kind: "settings", forms: { ...forms, [key]: state } };
+  });
+}
 
 /** What one tab shows. Add a page's UI state (an open form, a filter) here. */
 export interface ViewState {

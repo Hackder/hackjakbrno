@@ -13,8 +13,9 @@ live report list, report detail with the replay). Follow the root
   and `static/` changes restart it and hot-reload open tabs), Tailwind and
   the extension in watch mode.
 - The first start writes `.env` with every variable of `src/server/env.ts`
-  commented out. Without `AUTH_PASSWORD_HASH` the portal is open;
-  `pnpm auth:hash` prints the line that sets one shared password.
+  commented out. Without `AUTH_PASSWORD_HASH` the portal is open (everyone
+  acts as admin); `pnpm auth:hash` prints the line that sets the password
+  of the built-in account `admin`, which then adds users in Nastavení.
 - `pnpm start`: production (schema push, minified CSS, no watch).
 - Dictation's Whisper engine needs whisper.cpp's `whisper-server` on
   `WHISPER_URL` (default `http://127.0.0.1:5191/inference`); everything else,
@@ -112,7 +113,8 @@ state; actions are `POST /actions/*` answering 204, the change arrives over
 the tab's `/updates` stream (busy spinners end there too, `web/busy.ts`). A
 page that throws while rendering is logged and the stream keeps the last
 good page. The password gate denies by default (`PUBLIC_ROUTES` in
-`web/auth.tsx`); the API is mounted before it, since the extension has no
+`web/auth.tsx`) and answers 403 on `ADMIN_ROUTES` to anyone but an admin
+(roles viewer/admin, users in `state.ts`; a device belongs to a user); the API is mounted before it, since the extension has no
 portal login. Icons only via `<Icon>`; buttons and fields via
 `web/components/form.tsx`; no string `style`. UI text is Czech. A form
 posts its fields with `busy(...).submit` (`data-on:submit`, a hidden

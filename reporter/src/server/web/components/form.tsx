@@ -16,6 +16,8 @@ const BUTTON = {
 /**
  * A button running an action under its busy state (src/server/web/post.ts):
  * `click` is its `data-on:click`; a submit button runs its form's instead.
+ * Without `busy` it is a plain button (the login page's, which has no
+ * scripts). `class` sizes it.
  */
 export function Button({
   label,
@@ -23,12 +25,14 @@ export function Button({
   busy,
   click,
   submit = false,
+  class: className,
 }: {
   label: string;
   variant: keyof typeof BUTTON;
-  busy: Busy;
+  busy?: Busy;
   click?: string;
   submit?: boolean;
+  class?: string;
 }) {
   return (
     <button
@@ -36,9 +40,10 @@ export function Button({
       class={cn(
         "inline-flex h-8 shrink-0 items-center justify-center rounded-md px-3 text-sm font-medium transition-colors",
         BUTTON[variant],
+        className,
       )}
       data-on:click={click}
-      data-attr:aria-busy={busy.aria}
+      data-attr:aria-busy={busy?.aria}
     >
       <BusyLabel label={label} />
     </button>
@@ -89,6 +94,7 @@ export function TextField({
   id,
   required = false,
   autocomplete,
+  autofocus = false,
   ...field
 }: FieldProps & {
   name: string;
@@ -97,6 +103,7 @@ export function TextField({
   id?: string;
   required?: boolean;
   autocomplete?: string;
+  autofocus?: boolean;
 }) {
   return (
     <Field {...field}>
@@ -107,6 +114,7 @@ export function TextField({
         value={value}
         required={required}
         autocomplete={autocomplete}
+        autofocus={autofocus}
         aria-invalid={field.error !== undefined}
         class={cn(CONTROL, "h-10")}
       />
@@ -131,6 +139,34 @@ export function TextArea({
       >
         {value}
       </textarea>
+    </Field>
+  );
+}
+
+/** A choice of `options` ([value, label]); keeps the user's pick like <TextField>. */
+export function Select({
+  name,
+  value,
+  options,
+  ...field
+}: FieldProps & {
+  name: string;
+  value: string;
+  options: [string, string][];
+}) {
+  return (
+    <Field {...field}>
+      <select
+        name={name}
+        aria-invalid={field.error !== undefined}
+        class={cn(CONTROL, "h-10")}
+      >
+        {options.map(([option, label]) => (
+          <option key={option} value={option} selected={option === value}>
+            {label}
+          </option>
+        ))}
+      </select>
     </Field>
   );
 }

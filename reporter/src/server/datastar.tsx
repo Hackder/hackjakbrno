@@ -36,6 +36,14 @@ export async function readSignals(
     }
     // Hono has already decoded the query string.
     raw = jsonParse(datastar);
+  } else if (
+    (req.header("content-type") ?? "").startsWith(
+      "application/x-www-form-urlencoded",
+    )
+  ) {
+    // A form's post (`busy(...).submit`): its fields are its signals, the
+    // view session id one of them.
+    return Object.fromEntries(new URLSearchParams(await req.text()));
   } else {
     raw = jsonParse(await req.text());
   }

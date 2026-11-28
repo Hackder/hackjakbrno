@@ -24,6 +24,12 @@ export interface Busy {
   aria: string;
   /** Its action, like `post`. */
   post: (path: string, query?: [string, string][]) => string;
+  /**
+   * For its form's `data-on:submit`: posts the form's fields instead of the
+   * signals (`readSignals` reads them as such), after the browser's own
+   * validation of them.
+   */
+  submit: (path: string) => string;
 }
 
 /**
@@ -47,5 +53,7 @@ export function busy(kind: string, ...ids: string[]): Busy {
     aria: `${quoted} in $busy && 'true'`,
     post: (path, query = []) =>
       `@busyPost(${quoted}, ${JSON.stringify(urlOf(path, query))})`,
+    submit: (path) =>
+      `@busyPost(${quoted}, ${JSON.stringify(path)}, { contentType: 'form' })`,
   };
 }

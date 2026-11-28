@@ -15,7 +15,8 @@ export const RrwebEventSchema = z.looseObject({
 });
 export type RrwebEvent = z.infer<typeof RrwebEventSchema>;
 
-// rrweb event types: 5 is a custom event (the recorder's network log), 6 a
+// rrweb event types: 5 is a custom event (the recorder's network log: an HTTP metric
+// event, see http-source.ts), 6 a
 // plugin event (the console plugin). Status 0 is a request without an
 // answer; an opaque (no-cors) fetch also logs 0 and counts as failed.
 export const FailedRequestSchema = z.object({

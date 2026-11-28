@@ -5,10 +5,10 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 
-// The one login password, opt-in. With AUTH_PASSWORD_HASH set (its scrypt
-// hash, from `pnpm auth:hash`) the portal is behind the login; without it
-// it is open to anyone who can reach it, and src/server/main.ts warns about
-// that in production. Changing the password is a restart with a new hash.
+// scrypt password hashes: the built-in admin's (AUTH_PASSWORD_HASH, from
+// `pnpm auth:hash`; with it the portal is behind the login, without it open
+// to anyone who can reach it, and src/server/main.ts warns about that in
+// production) and the users' (src/server/state.ts).
 // Free of the environment: `pnpm auth:hash` uses it, and must run while
 // .env still holds a bad hash.
 

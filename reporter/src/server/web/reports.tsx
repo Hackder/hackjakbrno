@@ -1,6 +1,6 @@
 import type { JSX } from "hono/jsx/jsx-runtime";
 import { deviceLabel } from "../auth/devices.ts";
-import type { Report } from "../state.ts";
+import type { Account, Report } from "../state.ts";
 import { Icon } from "./components/icon.tsx";
 import { LivePage } from "./layout.tsx";
 import { Replay } from "./replay.tsx";
@@ -47,10 +47,19 @@ function fullTime(instant: Temporal.Instant): string {
   });
 }
 
-export function ReportsPage({ reports }: { reports: Report[] }) {
+export function ReportsPage({
+  account,
+  reports,
+}: {
+  account: Account | null;
+  reports: Report[];
+}) {
   const now = Temporal.Now.instant();
   return (
-    <LivePage class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+    <LivePage
+      account={account}
+      class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10"
+    >
       <div class="flex items-baseline justify-between gap-4">
         <h1 class="text-2xl font-semibold tracking-tight">
           Nahlášené problémy
@@ -117,9 +126,18 @@ function Fact({ label, children }: FactProps) {
   );
 }
 
-export function ReportPage({ report }: { report: Report | null }) {
+export function ReportPage({
+  account,
+  report,
+}: {
+  account: Account | null;
+  report: Report | null;
+}) {
   return (
-    <LivePage class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+    <LivePage
+      account={account}
+      class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10"
+    >
       <a
         href="/"
         class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm transition-colors"

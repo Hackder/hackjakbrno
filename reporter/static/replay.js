@@ -75,7 +75,8 @@ function shortUrl(/** @type {string} */ url) {
 /**
  * What is worth finding in the recording: console errors (rrweb's console
  * plugin, uncaught errors included), failed requests (the extension's
- * `network` custom events: an error status, or no answer at all) and
+ * `network` custom events, HTTP metric events the extension marked not
+ * `ok`: an error status, or no answer at all) and
  * clicks (rrweb mouse interactions).
  * @param {rrweb.RecordedEvent[]} events
  * @param {number} start
@@ -98,8 +99,8 @@ function findMoments(events, start) {
       }
     } else if (event.type === 5 && data?.tag === "network") {
       const request = data.payload ?? {};
-      const status = Number(request.status) || 0;
-      if (status >= 400 || status === 0 || request.error) {
+      if (request.ok === false) {
+        const status = Number(request.status) || 0;
         moments.push({
           at,
           kind: "request",

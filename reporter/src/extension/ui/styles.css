@@ -792,3 +792,63 @@ mark {
   );
   pointer-events: none;
 }
+
+/* Dictation under the report's text box: button, engine switch, live text. */
+.dictation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: -8px;
+}
+.dictation__button[aria-pressed="true"] {
+  color: #b3261e;
+}
+.dictation__time {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.dictation__engines {
+  display: flex;
+  margin-left: auto;
+  font-size: 13px;
+}
+.dictation__engines label {
+  position: relative;
+  padding: 3px 10px;
+  border: 1px solid #a9b0c0;
+  background: #fff;
+  cursor: pointer;
+}
+.dictation__engines label + label {
+  margin-left: -1px;
+}
+.dictation__engines label:has(:checked) {
+  background: var(--lavender);
+}
+.dictation__engines label:has(:disabled) {
+  opacity: 0.7;
+  cursor: default;
+}
+.dictation__engines label:has(:focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--header);
+  outline-offset: 1px;
+}
+.dictation__engines input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.dictation__partial {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+  font-style: italic;
+  color: var(--muted);
+}
+.dictation__error {
+  margin: 0;
+  font-size: 13px;
+  color: #7a1f22;
+}

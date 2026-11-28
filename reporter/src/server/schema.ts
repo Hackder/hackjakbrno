@@ -1,4 +1,10 @@
-import { blob, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  blob,
+  index,
+  integer,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 // Instants are epoch milliseconds, which keeps `Date` out of the way.
 
@@ -20,17 +26,77 @@ export const reports = sqliteTable("reports", {
 });
 
 /**
+ * Passive metrics (src/shared/metrics.ts): one row per event, its batch's
+ * context copied onto it, plain columns so SQL (or Grafana on this file)
+ * can slice by any of them. `ok` is 0/1; the optional fields are NULL.
+ */
+export const metricEvents = sqliteTable(
+  "metric_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    receivedAtMs: integer("received_at_ms").notNull(),
+    clientId: text("client_id").notNull(),
+    extensionVersion: text("extension_version").notNull(),
+    userAgent: text("user_agent").notNull(),
+    instance: text("instance"),
+    pageUrl: text("page_url"),
+    pageTitle: text("page_title"),
+    atMs: integer("at_ms").notNull(),
+    source: text("source").notNull(),
+    name: text("name").notNull(),
+    ok: integer("ok", { mode: "boolean" }).notNull(),
+    durationMs: integer("duration_ms"),
+    status: integer("status"),
+    method: text("method"),
+    url: text("url"),
+    error: text("error"),
+  },
+  (table) => [index("metric_events_at_ms").on(table.atMs)],
+);
+
+/**
+ * Portal accounts, besides the built-in admin of AUTH_PASSWORD_HASH (which
+ * is not stored here; see src/server/state.ts). `username` is stored
+ * lowercased, so it is unique case-insensitively; `passwordHash` is scrypt
+ * (src/server/auth/password.ts).
+ */
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  username: text("username").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  role: text("role", { enum: ["viewer", "admin"] }).notNull(),
+  passwordHash: text("password_hash").notNull(),
+  createdAtMs: integer("created_at_ms").notNull(),
+});
+
+/**
  * Signed-in browsers ("device sessions", see src/server/auth/devices.ts),
  * not to be confused with the per-tab view sessions in
  * src/server/web/session.ts. Used only when the password gate is on. The
  * cookie holds a random token; only its SHA-256 is stored, so a leaked
- * database cannot be replayed as a login.
+ * database cannot be replayed as a login. `userId` is the signed-in user,
+ * NULL for the built-in admin.
  */
 export const devices = sqliteTable("devices", {
   id: text("id").primaryKey(),
+  userId: integer("user_id"),
   tokenHash: text("token_hash").notNull().unique(),
   createdAtMs: integer("created_at_ms").notNull(),
   lastSeenAtMs: integer("last_seen_at_ms").notNull(),
   lastIp: text("last_ip").notNull(),
   userAgent: text("user_agent").notNull(),
+});
+
+/**
+ * The severity model's settings (`modelSettings` in src/server/state.ts):
+ * one row, id 1, missing until the first save. Typed columns rather than a
+ * key-value table: the reader gets a typed row without parsing.
+ */
+export const modelSettings = sqliteTable("model_settings", {
+  id: integer("id").primaryKey(),
+  baseUrl: text("base_url").notNull(),
+  apiKey: text("api_key").notNull(),
+  model: text("model").notNull(),
+  severityPrompt: text("severity_prompt").notNull(),
+  updatedAtMs: integer("updated_at_ms").notNull(),
 });

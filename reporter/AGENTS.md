@@ -15,9 +15,22 @@ the replay). Follow the root
   and `static/` changes restart it and hot-reload open tabs), Tailwind and
   the extension in watch mode.
 - The first start writes `.env` with every variable of `src/server/env.ts`
-  commented out. Without `AUTH_PASSWORD_HASH` the portal is open;
-  `pnpm auth:hash` prints the line that sets one shared password.
+  commented out. Without `AUTH_PASSWORD_HASH` the portal is open (everyone
+  acts as admin); `pnpm auth:hash` prints the line that sets the password
+  of the built-in account `admin`, which then adds users in Nastavení.
 - `pnpm start`: production (schema push, minified CSS, no watch).
+- Dictation's Whisper engine needs whisper.cpp's `whisper-server` on
+  `WHISPER_URL` (default `http://127.0.0.1:5191/inference`); everything else,
+  the Google engine included, works without it. Once (`data/` is gitignored):
+  ```
+  brew install whisper.cpp ffmpeg
+  curl -L -o data/ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+  curl -L -o data/ggml-silero-v6.2.0.bin https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin
+  ```
+  Then, next to `dev`:
+  `whisper-server -m data/ggml-large-v3-turbo-q5_0.bin --vad -vm data/ggml-silero-v6.2.0.bin --convert --port 5191`.
+  `--vad` skips silence (otherwise Whisper makes up text for it);
+  `--convert` turns the browser's webm/opus into WAV with ffmpeg.
 
 ## Database
 
@@ -40,7 +53,24 @@ extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
                                                           | notify     ^ ticketId
 portal tab <--SSE /updates (whole page, morphed)-- updates.ts          |
                                               state.ts --createTicket--> ALVAO
+
+extension --POST /api/transcribe (one part)--> api.ts --transcribe.ts--> whisper-server
+          <--{ text }-- (the audio is forwarded, never stored)
+
+extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 ```
+
+- Passive metrics: `src/shared/metrics.ts` is the contract (a generic event
+  any source fills as far as it can, plus the batch's context); one row
+  per event with the context copied on, plain columns for SQL/Grafana.
+  `saveMetrics` does not notify; `/metrics` shows the state at load.
+
+- Severity model settings: `modelSettings(): Promise<ModelSettings>` in
+  `src/server/state.ts` returns `{ baseUrl, apiKey, model, severityPrompt,
+  updatedAt }` for an OpenAI-compatible API (`apiKey` "" = none), the
+  defaults (and the default prompt) until saved. Call it at use time, it
+  reads the database (one row, `model_settings`), so a save in Nastavení
+  applies at once. Edited only on the settings page.
 
 - `src/shared/report.ts` (`ReportInputSchema`) is the contract; `api.ts`
   validates it and exports `type Api` for the extension's `hc<Api>()`.
@@ -65,12 +95,14 @@ src/shared/std.ts        Result and jsonParse
 src/server/main.ts       process start: .env, devices, serve, shutdown
 src/server/env.ts        the only process.env reader; generates .env
 src/server/api.ts        the extension's API (CORS for chrome-extension://)
-src/server/state.ts      reports: the only writer (saveReport), the reads
+src/server/state.ts      shared state's only writer and its reads: reports,
+                         metrics, the severity model's settings, users
 src/server/alvao.tsx     ALVAO REST client: requester lookup, the ticket
                          (description, link to the replay)
+src/server/transcribe.ts dictation: audio to whisper-server, text back
 src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
                          search; src/shared/manuals.ts is their contract
-src/server/db.ts, schema.ts   libSQL + Drizzle; reports and devices tables
+src/server/db.ts, schema.ts   libSQL + Drizzle; the tables
 src/server/datastar.tsx  signal parsing and SSE helpers
 src/server/compress.ts   brotli/gzip middleware; per-stream SSE compression
 src/server/assets.ts     content-hashed static URLs and Cache-Control
@@ -78,6 +110,7 @@ src/server/dev-mode.tsx  dev overlay and hot reload (development only)
 src/server/auth/         device sessions, login limiter, scrypt password
 src/server/web/web.tsx   createApp: headers, API, gate, routes, actions
 src/server/web/reports.tsx  report list and report detail pages
+src/server/web/metrics.tsx  the "Provoz" page: last hour per instance
 src/server/web/replay.tsx   markup of <report-replay> (static/replay.js,
                          a Rocket component over vendored rrweb's Replayer)
 src/server/web/          layout, updates stream, view sessions, busy
@@ -91,8 +124,12 @@ state; actions are `POST /actions/*` answering 204, the change arrives over
 the tab's `/updates` stream (busy spinners end there too, `web/busy.ts`). A
 page that throws while rendering is logged and the stream keeps the last
 good page. The password gate denies by default (`PUBLIC_ROUTES` in
-`web/auth.tsx`); the API is mounted before it, since the extension has no
-portal login. Icons only via `<Icon>`; no string `style`. UI text is Czech.
+`web/auth.tsx`) and answers 403 on `ADMIN_ROUTES` to anyone but an admin
+(roles viewer/admin, users in `state.ts`; a device belongs to a user); the API is mounted before it, since the extension has no
+portal login. Icons only via `<Icon>`; buttons and fields via
+`web/components/form.tsx`; no string `style`. UI text is Czech. A form
+posts its fields with `busy(...).submit` (`data-on:submit`, a hidden
+`sessionid` field); `readSignals` reads them as signals.
 
 ## Extension
 
@@ -108,21 +145,37 @@ core/config.ts      the one config: NIS origins, server URL (match patterns
 core/store.ts       report state machine and its actions; the draft is
                     assembled in startReport() (auto-attached data: page,
                     recording) and submit()
-core/transport.ts   collects the recorder's buffer, sends the report
+core/transport.ts   collects the recorder's buffer, sends the report,
+                    forwards the recorder's metrics to the background
+core/http-source.ts the HTTP metric source: wraps fetch/XHR, one event per
+                    request, `name` grouped ("GET /api/patients/:id");
+                    another source is one more file of its shape
 core/messages.ts    zod schemas of both channels: window.postMessage
                     (recorder <-> UI script), runtime messages by `kind`
                     (UI script -> background)
 core/fonts.ts       registers the bundled Fira Sans on the page
+core/dictation.ts   the dictation engines behind the form's switch (Listener,
+                    Take, Engine, ENGINES); text goes into the report as it
+                    is recognised, until "Hotovo". dictation-whisper.ts
+                    records parts cut at pauses (20 s at most) and has the
+                    server transcribe each in order; dictation-google.ts is
+                    Chrome's Web Speech API (Google's servers), restarted
+                    when Chrome ends it. Both use the NIS page's microphone
+                    permission. Esc/Zrušit first drops a running dictation,
+                    then closes the window
 ui/                 Preact only: reads the store, calls its actions.
                     Window.tsx is Chameleon's window frame (tabs, drag,
                     resize, maximize, close, Esc; top-left anchored, only
                     the user moves or resizes it, no transitions), App.tsx
                     the two dock entries, the tabs, F1 and the report tab,
                     Docs.tsx the Návody tab (stays mounted while hidden, so
-                    it keeps its state), icons.tsx, styles.css
+                    it keeps its state), Dictation.tsx the dictation under
+                    the text box, useStoreState.ts, icons.tsx, styles.css
 entrypoints/recorder.content.ts    MAIN world, document_start: rrweb +
-                    console plugin, fetch/XHR logged as `network` custom
-                    events (logRequest), rolling buffer of two segments
+                    console plugin, rolling buffer of two segments; HTTP
+                    metric events go to the replay (`network` custom
+                    events) and, with the page's context, to a metrics
+                    buffer posted out every 10 s
 entrypoints/reporter.content.tsx   isolated world: the UI in a shadow root
 entrypoints/background.ts          one `switch` over message kinds; calls
                     the server through hc<Api>

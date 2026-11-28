@@ -5,23 +5,44 @@ import { etag } from "hono/etag";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
 import { staticCacheControl } from "../assets.ts";
-import { isSignedIn, listDevices } from "../auth/devices.ts";
+import { listDevices, signedInDevice } from "../auth/devices.ts";
 import { gzipCompress } from "../compress.ts";
-import { datastarSse } from "../datastar.tsx";
+import { datastarSse, readSignals } from "../datastar.tsx";
 import { db } from "../db.ts";
 import { devModeApp } from "../dev-mode.tsx";
 import { env } from "../env.ts";
 import { api } from "../api.ts";
 import { reports } from "../schema.ts";
-import { findReport, listReports, readReportEventsGzip } from "../state.ts";
+import {
+  type Account,
+  BUILT_IN_ADMIN,
+  findAccount,
+  findReport,
+  listReports,
+  listUsers,
+  metricsByMinute,
+  modelSettings,
+  readReportEventsGzip,
+  saveModelSettings,
+} from "../state.ts";
 import { exhaustiveCheck } from "../utils.ts";
-import { type AppEnv, authGate, mountAuth } from "./auth.tsx";
+import { type AppEnv, authGate, canManageDevice, mountAuth } from "./auth.tsx";
 import { busyActions } from "./busy.ts";
 import { ReloadTab } from "./connection.tsx";
 import { Layout } from "./layout.tsx";
+import { METRICS_MINUTES, MetricsPage } from "./metrics.tsx";
 import { ReportPage, ReportsPage } from "./reports.tsx";
 import { SettingsView, SignedOutView } from "./settings.tsx";
-import { type Page, type ViewState, openView, sessionOf } from "./session.ts";
+import {
+  type Page,
+  type ViewState,
+  invalidForm,
+  openView,
+  savedForm,
+  sessionOf,
+  setForm,
+  viewSessionOf,
+} from "./session.ts";
 import { streamUpdates } from "./updates.ts";
 
 // The web layer reads state and renders it; it changes nothing itself
@@ -66,34 +87,71 @@ const FIXED_URL_CACHE = "public, max-age=86400";
 
 /**
  * The tab's page, or the signed-out page once its device is gone.
- * `deviceId` is null while the password gate is off.
+ * `deviceId` is null while the password gate is off. The account is read
+ * on every render, so a new name or role shows at once.
  */
 async function View({
+  sessionId,
   view,
   deviceId,
 }: {
+  sessionId: string;
   view: ViewState;
   deviceId: string | null;
 }) {
   const now = Temporal.Now.instant();
-  if (deviceId !== null && !isSignedIn(deviceId, now)) {
+  let account: Account | null = BUILT_IN_ADMIN;
+  if (deviceId !== null) {
+    const device = signedInDevice(deviceId, now);
+    account = device === null ? null : await findAccount(device.userId);
+  }
+  if (account === null) {
     return <SignedOutView />;
   }
+  // Who is signed in, for the header; none while the gate is off.
+  const shown = deviceId === null ? null : account;
   switch (view.page.kind) {
     case "reports":
-      return <ReportsPage reports={await listReports()} />;
+      return <ReportsPage account={shown} reports={await listReports()} />;
     case "report":
-      return <ReportPage report={await findReport(view.page.id)} />;
-    case "settings":
+      return (
+        <ReportPage account={shown} report={await findReport(view.page.id)} />
+      );
+    case "metrics":
+      return (
+        <MetricsPage
+          account={shown}
+          instances={await metricsByMinute(now, METRICS_MINUTES)}
+        />
+      );
+    case "settings": {
+      const admin = account.role === "admin";
+      const users = await listUsers();
       return (
         <SettingsView
+          sessionId={sessionId}
+          account={account}
+          forms={view.page.forms}
+          model={admin ? await modelSettings() : null}
           gate={
             deviceId === null
               ? null
-              : { devices: listDevices(now), currentDeviceId: deviceId }
+              : {
+                  currentDeviceId: deviceId,
+                  users: admin ? users : null,
+                  devices: listDevices(now)
+                    .filter((device) => canManageDevice(account, device))
+                    .map((device) => ({
+                      device,
+                      owner:
+                        users.find((user) => user.userId === device.userId)
+                          ?.displayName ?? BUILT_IN_ADMIN.displayName,
+                    })),
+                }
           }
         />
       );
+    }
     default:
       return exhaustiveCheck(view.page);
   }
@@ -133,10 +191,25 @@ async function pageResponse(
   const session = openView({ page });
   return await context.html(
     <Layout sessionId={session.id} replay={page.kind === "report"}>
-      <View view={session.view} deviceId={deviceId} />
+      <View sessionId={session.id} view={session.view} deviceId={deviceId} />
     </Layout>,
   );
 }
+
+const ModelSettingsFormSchema = z.object({
+  baseUrl: z
+    .string()
+    .trim()
+    .pipe(
+      z.url({
+        protocol: /^https?$/,
+        error: "Zadejte adresu začínající http:// nebo https://.",
+      }),
+    ),
+  apiKey: z.string().trim(),
+  model: z.string().trim().min(1, "Zadejte název modelu."),
+  severityPrompt: z.string().trim(),
+});
 
 /** What the app is built with; src/server/main.ts passes the environment's. */
 export interface AppOptions {
@@ -259,11 +332,20 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     });
   });
   app.get(
+    "/metrics",
+    async (context) =>
+      await pageResponse(
+        context,
+        { kind: "metrics" },
+        deviceIdOf(context, gate),
+      ),
+  );
+  app.get(
     "/settings",
     async (context) =>
       await pageResponse(
         context,
-        { kind: "settings" },
+        { kind: "settings", forms: {} },
         deviceIdOf(context, gate),
       ),
   );
@@ -274,9 +356,12 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     const deviceId = deviceIdOf(context, gate);
     return datastarSse(context, async (sender) => {
       await streamUpdates(sessionId, sender, {
-        render: (view) => <View view={view} deviceId={deviceId} />,
+        render: (view) => (
+          <View sessionId={sessionId} view={view} deviceId={deviceId} />
+        ),
         signedIn: () =>
-          deviceId === null || isSignedIn(deviceId, Temporal.Now.instant()),
+          deviceId === null ||
+          signedInDevice(deviceId, Temporal.Now.instant()) !== null,
         reload: () => <ReloadTab />,
       });
     });
@@ -291,6 +376,29 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
   // busy control ends its busy state on the tab's stream when it is done,
   // and a retry of it (same request id) is not run again.
   app.use("/actions/*", busyActions());
+
+  // The severity model's settings form; an empty key keeps the stored one.
+  app.post("/actions/model-settings", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const form = ModelSettingsFormSchema.safeParse(
+      await readSignals(context.req),
+    );
+    if (form.success) {
+      const { apiKey, ...rest } = form.data;
+      await saveModelSettings(apiKey === "" ? rest : form.data);
+    }
+    setForm(
+      session,
+      "model",
+      form.success ? savedForm() : invalidForm(form.error),
+    );
+    return context.body(null, 204);
+  });
+
+  app.post("/actions/remove-model-api-key", async (context) => {
+    await saveModelSettings({ apiKey: "" });
+    return context.body(null, 204);
+  });
 
   if (passwordHash !== undefined) {
     mountAuth(app, passwordHash);

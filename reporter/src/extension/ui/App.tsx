@@ -1,31 +1,25 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 
 import { SEGMENT_MS } from "../core/config.ts";
 import {
+  cancelDictation,
   type Draft,
-  getState,
   hide,
   type ReportState,
   setDraft,
   show,
-  type State,
   submit,
-  subscribe,
   type Tab,
 } from "../core/store.ts";
+import { Dictation } from "./Dictation.tsx";
 import { Docs } from "./Docs.tsx";
 import { Icon } from "./icons.tsx";
+import { useStoreState } from "./useStoreState.ts";
 import { Window } from "./Window.tsx";
 
 // The look of Chameleon itself: two items in the empty footer of its left
 // menu, and one window with their two tabs in Chameleon's frame above them.
-
-function useStoreState(): State {
-  const [state, setState] = useState(getState());
-  useEffect(() => subscribe(() => setState(getState())), []);
-  return state;
-}
 
 /** Focuses the element once it is mounted. */
 function useFocusOnMount<T extends HTMLElement>() {
@@ -71,8 +65,12 @@ export function App() {
     };
   }, []);
 
-  // Closing hides the window and gives focus back to the entry of its tab.
+  // Closing drops a running dictation first. Then it hides the window and
+  // gives focus back to the entry of its tab.
   function close() {
+    if (cancelDictation()) {
+      return;
+    }
     hide();
     (tab === "docs" ? docsEntry : reportEntry).current?.focus();
   }
@@ -216,6 +214,7 @@ function ReportForm({ draft, sending, onClose }: ReportFormProps) {
             }
           />
         </label>
+        <Dictation field={textarea} />
         <Attachments draft={draft} />
       </div>
       <div class="actions">

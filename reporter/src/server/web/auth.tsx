@@ -3,6 +3,7 @@ import type { HttpBindings } from "@hono/node-server";
 import type { Context, Hono, HonoRequest, MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
 import {
   DEVICE_LIFETIME,
@@ -12,6 +13,7 @@ import {
   revokeDevice,
   revokeOtherDevices,
   signIn,
+  signedInDevice,
   touchDevice,
 } from "../auth/devices.ts";
 import {
@@ -21,20 +23,38 @@ import {
   recordSuccess,
   retryAfter,
 } from "../auth/limiter.ts";
-import { MAX_PASSWORD_LENGTH, checkPassword } from "../auth/password.ts";
-import { isDatastarRequest } from "../datastar.tsx";
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  checkPassword,
+} from "../auth/password.ts";
+import { isDatastarRequest, readSignals } from "../datastar.tsx";
 import { env } from "../env.ts";
+import {
+  type Account,
+  BUILT_IN_ADMIN,
+  createUser,
+  deleteUser,
+  findAccount,
+  findLogin,
+  updateUser,
+} from "../state.ts";
+import { Button, TextField } from "./components/form.tsx";
 import { SignedOutLayout } from "./layout.tsx";
+import { invalidForm, savedForm, setForm, viewSessionOf } from "./session.ts";
 
 // The opt-in password gate (src/server/auth/password.ts). When it is on, one
 // middleware, `authGate`, runs before every route: it turns away cross-site
 // writes, finds the request's device session from its cookie, and lets a
 // request without one through only to the few PUBLIC_ROUTES. The device
 // session itself lives in src/server/auth/devices.ts; this file is the HTTP side.
-// When it is off the gate lets everything through and nothing here is
+// A device belongs to an account (src/server/state.ts): a stored user, or
+// the built-in admin of AUTH_PASSWORD_HASH; the gate also turns away
+// everyone but admins from ADMIN_ROUTES. When the gate is off it lets everything
+// through, everyone acts as the built-in admin, and nothing here is
 // mounted.
 
-/** What the app's routes see: the client's address and its device. */
+/** What the app's routes see: the client's address, device and account. */
 export interface AppEnv {
   /** Node's request, for the connection's address (src/server/main.ts). */
   Bindings: HttpBindings;
@@ -44,6 +64,11 @@ export interface AppEnv {
      * route while the gate is off; `authGate` turns away the rest.
      */
     device: Device | null;
+    /**
+     * Whose the device is. Null on public routes; the built-in admin on
+     * every route while the gate is off.
+     */
+    account: Account | null;
   };
 }
 
@@ -66,6 +91,18 @@ export const PUBLIC_ROUTES = new Set([
 export function isPublic(method: string, path: string): boolean {
   return PUBLIC_ROUTES.has(`${method === "HEAD" ? "GET" : method} ${path}`);
 }
+
+/**
+ * What only admins may do (the settings page hides it from anyone else);
+ * the gate answers anyone else 403. Matched like PUBLIC_ROUTES.
+ */
+export const ADMIN_ROUTES = new Set([
+  "POST /actions/model-settings",
+  "POST /actions/remove-model-api-key",
+  "POST /actions/create-user",
+  "POST /actions/update-user",
+  "POST /actions/delete-user",
+]);
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -121,7 +158,12 @@ function seenFrom(context: Context<AppEnv>): Seen {
  * E2E, which run over plain http on localhost.
  */
 const SECURE_COOKIE = env.NODE_ENV === "production";
-const DEVICE_COOKIE = "device";
+/**
+ * Cookies ignore the port: without it in the name, every instance on the
+ * same host (a second server on another port, a test run) would overwrite
+ * or clear this one's sign-in.
+ */
+const DEVICE_COOKIE = `device-${env.PORT}`;
 
 function readDeviceCookie(context: Context): string | undefined {
   return SECURE_COOKIE
@@ -176,11 +218,13 @@ function turnAway(context: Context<AppEnv>): Response {
 /**
  * Runs before every route (deny by default) while the gate is `on`:
  * refuses cross-site writes, then requires a signed-in device on every
- * route but PUBLIC_ROUTES. Off, it lets everything through.
+ * route but PUBLIC_ROUTES, and an admin's on ADMIN_ROUTES. Off, it lets
+ * everything through: everyone is the built-in admin.
  */
 export function authGate(on: boolean): MiddlewareHandler<AppEnv> {
   return async (context, next) => {
     context.set("device", null);
+    context.set("account", on ? null : BUILT_IN_ADMIN);
     if (!on) {
       await next();
       return undefined;
@@ -195,9 +239,14 @@ export function authGate(on: boolean): MiddlewareHandler<AppEnv> {
     }
     const now = Temporal.Now.instant();
     const token = readDeviceCookie(context);
-    const device = token === undefined ? null : deviceForToken(token, now);
+    const found = token === undefined ? null : deviceForToken(token, now);
+    // A deleted user's devices are revoked with it; this only covers the
+    // moment in between.
+    const account = found === null ? null : await findAccount(found.userId);
+    const device = account === null ? null : found;
     const isPrivate = !isPublic(context.req.method, context.req.path);
     context.set("device", device);
+    context.set("account", account);
     if (token !== undefined && device !== null) {
       // Renewed before the handler runs: a streamed response has sent its
       // headers by the time it returns.
@@ -206,6 +255,12 @@ export function authGate(on: boolean): MiddlewareHandler<AppEnv> {
       }
     } else if (isPrivate) {
       return turnAway(context);
+    }
+    const isAdminRoute = ADMIN_ROUTES.has(
+      `${context.req.method} ${context.req.path}`,
+    );
+    if (isAdminRoute && account?.role !== "admin") {
+      return context.text("Jen pro administrátory.", 403);
     }
     await next();
     // What the gate guards is for this device alone: no shared cache may
@@ -227,6 +282,21 @@ function currentDevice(context: Context<AppEnv>): Device {
     "these routes exist only with the gate on, and it turns away requests without a device",
   );
   return device;
+}
+
+/** The account of a request to a private route. */
+function currentAccount(context: Context<AppEnv>): Account {
+  const account = context.get("account");
+  assert(
+    account !== null,
+    "the gate turns away requests without a device before any private route, and is the built-in admin while off",
+  );
+  return account;
+}
+
+/** Admins see and sign out every device, everyone else only their own. */
+export function canManageDevice(account: Account, device: Device): boolean {
+  return account.role === "admin" || account.userId === device.userId;
 }
 
 // ---------------------------------------------------------------------------
@@ -301,13 +371,60 @@ export function safeNext(raw: string | undefined): string {
 const LOGIN_BODY_LIMIT = MAX_PASSWORD_LENGTH * 9 + 4096;
 
 const loginForm = z.object({
+  username: z.string().trim().toLowerCase().catch(""),
   password: z.string().catch(""),
   next: z.string().catch("/"),
 });
 
+const PASSWORD_ERROR = `Heslo musí mít ${MIN_PASSWORD_LENGTH} až ${MAX_PASSWORD_LENGTH} znaků.`;
+
+function validPassword(password: string): boolean {
+  return (
+    password.length >= MIN_PASSWORD_LENGTH &&
+    password.length <= MAX_PASSWORD_LENGTH
+  );
+}
+
+/** The edit form of a user; an empty password keeps the current one. */
+const UserFormSchema = z.object({
+  displayName: z.string().trim().min(1, "Zadejte jméno.").max(200),
+  role: z.enum(["viewer", "admin"]),
+  password: z
+    .string()
+    .refine((password) => password === "" || validPassword(password), {
+      error: PASSWORD_ERROR,
+    }),
+});
+
+const NewUserFormSchema = UserFormSchema.extend({
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9._-]{1,64}$/, {
+      error:
+        "Jen písmena bez diakritiky, číslice, tečka, pomlčka a podtržítko.",
+    }),
+  password: z.string().refine(validPassword, { error: PASSWORD_ERROR }),
+});
+
+/** The user an action names in its `user` query parameter. */
+function userIdOf(context: Context<AppEnv>): number {
+  const id = z.coerce
+    .number()
+    .int()
+    .positive()
+    .safeParse(context.req.query("user"));
+  if (!id.success) {
+    throw new HTTPException(404, { message: "Uživatel neexistuje." });
+  }
+  return id.data;
+}
+
 /**
- * Mounts /login, checking passwords against `passwordHash`, and the device
- * actions of the settings page.
+ * Mounts /login, checking the built-in admin's password against
+ * `passwordHash` and the users' against theirs, the device actions of the
+ * settings page, and its user management.
  */
 export function mountAuth(app: Hono<AppEnv>, passwordHash: string): void {
   app.get("/login", (context) => {
@@ -315,7 +432,7 @@ export function mountAuth(app: Hono<AppEnv>, passwordHash: string): void {
     if (context.get("device") !== null) {
       return context.redirect(next, 302);
     }
-    return context.html(<LoginPage next={next} error={null} />);
+    return context.html(<LoginPage next={next} username="" error={null} />);
   });
 
   app.post(
@@ -330,6 +447,7 @@ export function mountAuth(app: Hono<AppEnv>, passwordHash: string): void {
     const next = safeNext(form.next);
     const ip = clientIp(context);
     const now = Temporal.Now.instant();
+    const page = { next, username: form.username };
 
     const wait = longerWait(
       retryAfter(perIp, ip, now),
@@ -339,7 +457,7 @@ export function mountAuth(app: Hono<AppEnv>, passwordHash: string): void {
       context.header("Retry-After", String(Math.ceil(wait.total("seconds"))));
       return context.html(
         <LoginPage
-          next={next}
+          {...page}
           error={`Příliš mnoho chybných hesel. Zkuste to znovu za ${waitText(wait)}.`}
         />,
         429,
@@ -348,15 +466,28 @@ export function mountAuth(app: Hono<AppEnv>, passwordHash: string): void {
 
     recordAttempt(perIp, ip, now);
     recordAttempt(everyone, EVERYONE, now);
-    if (!(await checkPassword(passwordHash, form.password))) {
-      console.warn("Wrong login password from", ip);
-      return context.html(<LoginPage next={next} error="Chybné heslo." />, 401);
+    const login =
+      form.username === BUILT_IN_ADMIN.username
+        ? { userId: null, passwordHash }
+        : await findLogin(form.username);
+    // An unknown name is checked against a hash too, so the time taken does
+    // not tell which names exist.
+    const correct = await checkPassword(
+      login?.passwordHash ?? passwordHash,
+      form.password,
+    );
+    if (login === null || !correct) {
+      console.warn("Wrong login from", ip);
+      return context.html(
+        <LoginPage {...page} error="Chybné jméno nebo heslo." />,
+        401,
+      );
     }
     recordSuccess(perIp, ip);
     recordSuccess(everyone, EVERYONE);
 
     const replacing = context.get("device");
-    const { token } = signIn(seenFrom(context), now, replacing);
+    const { token } = signIn(seenFrom(context), now, replacing, login.userId);
     writeDeviceCookie(context, token);
     return context.redirect(next, 303);
   });
@@ -374,14 +505,70 @@ export function mountAuth(app: Hono<AppEnv>, passwordHash: string): void {
 
   app.post("/actions/revoke-device", (context) => {
     const id = z.uuid().safeParse(context.req.query("device"));
-    if (id.success) {
-      revokeDevice(id.data);
+    const device = id.success
+      ? signedInDevice(id.data, Temporal.Now.instant())
+      : null;
+    if (device === null) {
+      return context.body(null, 204);
     }
+    if (!canManageDevice(currentAccount(context), device)) {
+      throw new HTTPException(403, { message: "Cizí zařízení." });
+    }
+    revokeDevice(device.id);
     return context.body(null, 204);
   });
 
   app.post("/actions/revoke-other-devices", (context) => {
-    revokeOtherDevices(currentDevice(context).id);
+    revokeOtherDevices(currentDevice(context));
+    return context.body(null, 204);
+  });
+
+  // Users: admins only. The outcome shows on the form of the tab that sent
+  // it; a new user's form is emptied by a save, as is an edit's password.
+  app.post("/actions/create-user", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const form = NewUserFormSchema.safeParse(await readSignals(context.req));
+    let state = savedForm();
+    if (!form.success) {
+      state = invalidForm(form.error);
+    } else if (!(await createUser(form.data))) {
+      state = {
+        kind: "invalid",
+        errors: { username: "Toto uživatelské jméno už existuje." },
+      };
+    }
+    setForm(session, "new-user", state);
+    return context.body(null, 204);
+  });
+
+  app.post("/actions/update-user", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const userId = userIdOf(context);
+    const form = UserFormSchema.safeParse(await readSignals(context.req));
+    let state = savedForm();
+    if (!form.success) {
+      state = invalidForm(form.error);
+    } else if (
+      currentAccount(context).userId === userId &&
+      form.data.role !== "admin"
+    ) {
+      state = {
+        kind: "invalid",
+        errors: { role: "Svou vlastní roli změnit nemůžete." },
+      };
+    } else {
+      await updateUser(userId, form.data);
+    }
+    setForm(session, `user-${userId}`, state);
+    return context.body(null, 204);
+  });
+
+  app.post("/actions/delete-user", async (context) => {
+    const userId = userIdOf(context);
+    if (currentAccount(context).userId === userId) {
+      throw new HTTPException(403, { message: "Sami sebe smazat nemůžete." });
+    }
+    await deleteUser(userId);
     return context.body(null, 204);
   });
 }
@@ -394,43 +581,55 @@ export function mountAuth(app: Hono<AppEnv>, passwordHash: string): void {
  * A plain form post, no script: it works before anything else is allowed to
  * load, and password managers recognise it.
  */
-function LoginPage({ next, error }: { next: string; error: string | null }) {
+function LoginPage({
+  next,
+  username,
+  error,
+}: {
+  next: string;
+  username: string;
+  error: string | null;
+}) {
   return (
     <SignedOutLayout>
       <main class="flex min-h-dvh flex-col items-center px-4 pt-16 sm:pt-32">
         <form
           method="post"
           action="/login"
-          class="bg-card text-card-foreground w-full max-w-sm rounded-xl border p-6 shadow-sm sm:p-8"
+          class="bg-card text-card-foreground w-full max-w-sm space-y-5 rounded-xl border p-6 shadow-sm sm:p-8"
         >
-          <p class="text-primary font-semibold">Hlášení problémů</p>
-          <h1 class="mt-8 text-2xl font-semibold tracking-tight">Přihlášení</h1>
-          <p class="text-muted-foreground mt-1.5">
-            Portál pro oddělení NIS. Zadejte společné heslo.
-          </p>
+          <div>
+            <p class="text-primary font-semibold">Hlášení problémů</p>
+            <h1 class="mt-8 text-2xl font-semibold tracking-tight">
+              Přihlášení
+            </h1>
+            <p class="text-muted-foreground mt-1.5">Portál pro oddělení NIS.</p>
+          </div>
           <input type="hidden" name="next" value={next} />
-          <label class="mt-6 block">
-            <span class="text-sm font-medium">Heslo</span>
-            <input
-              type="password"
-              name="password"
-              class="border-input bg-background focus-visible:ring-ring mt-1.5 block h-10 w-full rounded-md border px-3 outline-none focus-visible:ring-2"
-              autocomplete="current-password"
-              autofocus
-              required
-            />
-          </label>
-          {error !== null && (
-            <p class="text-destructive mt-3 text-sm" role="alert">
-              {error}
-            </p>
-          )}
-          <button
-            type="submit"
-            class="bg-primary text-primary-foreground hover:bg-primary/90 mt-6 h-10 w-full rounded-md font-semibold transition"
-          >
-            Přihlásit
-          </button>
+          <TextField
+            label="Uživatelské jméno"
+            name="username"
+            value={username}
+            autocomplete="username"
+            autofocus={username === ""}
+            required
+          />
+          <TextField
+            label="Heslo"
+            name="password"
+            type="password"
+            value=""
+            autocomplete="current-password"
+            autofocus={username !== ""}
+            required
+            error={error ?? undefined}
+          />
+          <Button
+            submit
+            label="Přihlásit"
+            variant="primary"
+            class="h-10 w-full"
+          />
         </form>
       </main>
     </SignedOutLayout>

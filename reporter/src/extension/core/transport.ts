@@ -12,12 +12,17 @@ import {
   FailedRequestSchema,
   type ReportInput,
 } from "../../shared/report.ts";
+import { jsonParse } from "../../shared/std.ts";
 import {
   CollectResponseSchema,
   collectRequest,
+  METRICS_EVENT,
+  MetricsMessageSchema,
   type RuntimeMessage,
   type SubmitResult,
   SubmitResultSchema,
+  type TranscribeResult,
+  TranscribeResultSchema,
 } from "./messages.ts";
 
 /** The recorder's buffer and what the report form tells the user about it. */
@@ -90,6 +95,21 @@ export async function sendReport(input: ReportInput): Promise<SubmitResult> {
   );
 }
 
+// The background worker sends it to the server, which has whisper-server
+// turn it into text.
+export async function transcribe(audio: Blob): Promise<TranscribeResult> {
+  const base64 = new Uint8Array(await audio.arrayBuffer()).toBase64();
+  return (
+    (await ask(
+      { kind: "transcribe", audio: base64, mimeType: audio.type },
+      TranscribeResultSchema,
+    )) ?? {
+      ok: false,
+      message: "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.",
+    }
+  );
+}
+
 export async function loadManuals(): Promise<Manual[] | undefined> {
   return ask({ kind: "manuals" }, z.array(ManualSchema));
 }
@@ -98,4 +118,27 @@ export async function searchManuals(
   query: string,
 ): Promise<SearchResult[] | undefined> {
   return ask({ kind: "search", query }, z.array(SearchResultSchema));
+}
+
+// Forwards the recorder's metric events to the background worker, which
+// sends them to the server; lost if either is not there.
+export function forwardMetrics(): void {
+  window.addEventListener(METRICS_EVENT, (event) => {
+    const detail = z
+      .string()
+      .safeParse(event instanceof CustomEvent ? event.detail : undefined);
+    const json = detail.success ? jsonParse(detail.data) : undefined;
+    const parsed = MetricsMessageSchema.safeParse(
+      json?.ok === true ? json.value : undefined,
+    );
+    if (!parsed.success) {
+      return;
+    }
+    browser.runtime
+      .sendMessage({
+        kind: "metrics",
+        events: parsed.data.events,
+      } satisfies RuntimeMessage)
+      .catch(() => undefined);
+  });
 }

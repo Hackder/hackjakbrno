@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>D Horní lišta + náhled</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --header: #1c5084;
+        --titlebar: #163d62;
+        --content: #f0f0f4;
+        --line: #d4d6e0;
+        --ink: #1d2430;
+        --muted: #5b6476;
+        --lavender: #ddddf5;
+        --green: #90e092;
+        --green-ink: #1f5a22;
+        --orange: #f8a841;
+        --red: #e09092;
+        --red-ink: #b3262d;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #d9dde3;
+        color: var(--ink);
+        font:
+          14px/1.4 "Fira Sans",
+          "Segoe UI",
+          sans-serif;
+      }
+      svg.i {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      /* Page around the frame */
+      .doc {
+        max-width: 1600px;
+        margin: 0 auto;
+        padding: 24px 24px 16px;
+      }
+      .doc h1 {
+        margin: 0 0 8px;
+        font-size: 26px;
+        font-weight: 500;
+      }
+      .doc p {
+        max-width: 80ch;
+        margin: 0 0 16px;
+        color: var(--muted);
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 32px;
+        color: var(--muted);
+      }
+      .controls fieldset {
+        display: flex;
+        gap: 16px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      .controls legend {
+        float: left;
+        margin-right: 8px;
+        font-weight: 500;
+        color: var(--ink);
+      }
+      .stage {
+        max-width: 1600px;
+        margin: 0 auto 40px;
+        padding: 0 24px;
+      }
+      body:has(#z75:checked) .frame {
+        zoom: 0.75;
+      }
+      body:has(#z50:checked) .frame {
+        zoom: 0.5;
+      }
+      .frame {
+        position: relative;
+        width: 1600px;
+        height: 900px;
+        overflow: hidden;
+        background: url(../chameleon-cekarna.png) no-repeat 0 0;
+        box-shadow: 0 0 0 1px #b9c0ca;
+      }
+
+      /* Entry: two buttons in the empty right end of the green module bar */
+      .bar-ext {
+        position: absolute;
+        top: 58px;
+        right: 8px;
+        height: 28px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding-left: 8px;
+        border-left: 1px solid #1d243033;
+      }
+      .bar-ext button {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 22px;
+        padding: 0 8px;
+        border: 1px solid transparent;
+        border-radius: 3px;
+        font: inherit;
+        font-size: 13px;
+        color: var(--ink);
+        background: none;
+        cursor: pointer;
+      }
+      .bar-ext button:hover {
+        background: #ffffff59;
+      }
+      .bar-ext .report {
+        font-weight: 500;
+        background: #ffffffb3;
+        border-color: #1d243026;
+      }
+      .bar-ext .report svg {
+        color: #d9780a;
+      }
+      .bar-ext .report[aria-expanded="true"] {
+        color: #fff;
+        background: var(--titlebar);
+        border-color: var(--titlebar);
+      }
+      .bar-ext .report[aria-expanded="true"] svg {
+        color: var(--orange);
+      }
+
+      /* Window */
+      .win {
+        position: absolute;
+        container: win / inline-size;
+        display: flex;
+        flex-direction: column;
+        background: var(--content);
+        border: 1px solid var(--titlebar);
+        border-radius: 4px;
+        box-shadow: 0 8px 24px #0b223a59;
+      }
+      .win[hidden] {
+        display: none;
+      }
+      .caret {
+        position: absolute;
+        top: -7px;
+        left: var(--caret-x);
+        width: 12px;
+        height: 12px;
+        margin-left: -6px;
+        background: var(--titlebar);
+        border: solid #ffffffb3;
+        border-width: 1px 0 0 1px;
+        transform: rotate(45deg);
+      }
+      .win.torn .caret {
+        display: none;
+      }
+      .strip {
+        position: relative;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 4px 0 12px;
+        color: #fff;
+        background: var(--titlebar);
+        border-radius: 3px 3px 0 0;
+        cursor: grab;
+        user-select: none;
+      }
+      .win.dragging .strip {
+        cursor: grabbing;
+      }
+      .strip svg {
+        color: var(--orange);
+      }
+      .strip b {
+        font-weight: 500;
+      }
+      .strip .sub {
+        color: #ffffffa6;
+      }
+      .strip .x {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        margin-left: auto;
+        padding: 0;
+        border: 0;
+        border-radius: 3px;
+        color: #fff;
+        background: none;
+        cursor: pointer;
+      }
+      .strip .x:hover {
+        background: #ffffff26;
+      }
+      .strip .x:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      .body {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 1fr 232px;
+        overflow: auto;
+      }
+      @container win (width < 560px) {
+        .body {
+          grid-template-columns: 1fr;
+        }
+        .preview {
+          border-left: 0;
+          border-top: 1px solid var(--line);
+        }
+        .thumb,
+        .timeline,
+        .ticks {
+          max-width: 240px;
+        }
+      }
+      .main {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 200px;
+        padding: 16px;
+      }
+      .main label {
+        font-weight: 500;
+      }
+      textarea {
+        flex: 1;
+        min-height: 72px;
+        padding: 8px;
+        border: 1px solid #b8bccb;
+        border-radius: 3px;
+        font: inherit;
+        color: var(--ink);
+        background: #fff;
+        resize: none;
+      }
+      textarea:focus {
+        outline: 2px solid var(--header);
+        outline-offset: -1px;
+      }
+      textarea:disabled {
+        color: var(--muted);
+        background: #f6f6f9;
+      }
+      .footer {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .footer .hint {
+        margin-right: auto;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 12px;
+        border: 1px solid #00000026;
+        border-radius: 3px;
+        font: inherit;
+        color: var(--ink);
+        background: #fff;
+        cursor: pointer;
+      }
+      .btn:hover {
+        filter: brightness(0.96);
+      }
+      .btn:disabled {
+        cursor: default;
+        filter: none;
+        opacity: 0.75;
+      }
+      .btn.primary {
+        font-weight: 500;
+        background: var(--green);
+      }
+      .btn.warn {
+        font-weight: 500;
+        background: var(--orange);
+      }
+      kbd {
+        padding: 0 4px;
+        border-radius: 3px;
+        font-family: inherit;
+        font-size: 12px;
+        line-height: 18px;
+        color: var(--green-ink);
+        background: #ffffff8c;
+      }
+      .spin {
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      .result {
+        display: flex;
+        gap: 12px;
+        flex: 1;
+      }
+      .result > svg {
+        width: 32px;
+        height: 32px;
+      }
+      .result.ok > svg {
+        color: #2e8b34;
+      }
+      .result.err > svg {
+        color: var(--red-ink);
+      }
+      .result h3 {
+        margin: 4px 0 8px;
+        font-size: 16px;
+        font-weight: 500;
+      }
+      .result p {
+        margin: 0 0 8px;
+        color: var(--muted);
+      }
+      .result .ref {
+        font-size: 13px;
+      }
+      .result .ref b {
+        display: block;
+        font-size: 28px;
+        font-weight: 600;
+        line-height: 1.2;
+        color: var(--ink);
+      }
+      .result .quote {
+        padding: 8px;
+        border-left: 3px solid var(--line);
+        color: var(--ink);
+        background: #fff;
+      }
+
+      /* Preview column */
+      .preview {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 16px;
+        border-left: 1px solid var(--line);
+        background: #e8e8f0;
+      }
+      .preview h4 {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .thumb {
+        position: relative;
+        aspect-ratio: 16 / 9;
+        border: 1px solid #b8bccb;
+        border-radius: 3px;
+        background: url(../chameleon-cekarna.png) center / cover;
+      }
+      .thumb span {
+        position: absolute;
+        right: 4px;
+        bottom: 4px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0 4px;
+        border-radius: 3px;
+        font-size: 12px;
+        color: #fff;
+        background: #163d62d9;
+      }
+      .thumb span svg {
+        width: 12px;
+        height: 12px;
+      }
+      .timeline {
+        position: relative;
+        height: 6px;
+        margin-top: 4px;
+        border-radius: 3px;
+        background: #c5c8d8;
+      }
+      .timeline i {
+        position: absolute;
+        top: 50%;
+        width: 10px;
+        height: 10px;
+        margin: -5px 0 0 -5px;
+        border: 2px solid #e8e8f0;
+        border-radius: 50%;
+        background: var(--red-ink);
+      }
+      .ticks {
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .preview ul {
+        display: grid;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 13px;
+      }
+      .preview li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .preview li .dot {
+        width: 8px;
+        height: 8px;
+        flex: none;
+        margin: 0 4px;
+        border-radius: 50%;
+        background: var(--red-ink);
+      }
+      .preview li svg {
+        color: var(--muted);
+      }
+
+      /* Resize handles */
+      .rz {
+        position: absolute;
+        z-index: 1;
+      }
+      .rz.n,
+      .rz.s {
+        left: 8px;
+        right: 8px;
+        height: 8px;
+        cursor: ns-resize;
+      }
+      .rz.e,
+      .rz.w {
+        top: 8px;
+        bottom: 8px;
+        width: 8px;
+        cursor: ew-resize;
+      }
+      .rz.n {
+        top: -4px;
+      }
+      .rz.s {
+        bottom: -4px;
+      }
+      .rz.e {
+        right: -4px;
+      }
+      .rz.w {
+        left: -4px;
+      }
+      .rz.ne,
+      .rz.nw,
+      .rz.se,
+      .rz.sw {
+        width: 14px;
+        height: 14px;
+      }
+      .rz.ne {
+        top: -4px;
+        right: -4px;
+        cursor: nesw-resize;
+      }
+      .rz.nw {
+        top: -4px;
+        left: -4px;
+        cursor: nwse-resize;
+      }
+      .rz.se {
+        right: -4px;
+        bottom: -4px;
+        cursor: nwse-resize;
+      }
+      .rz.sw {
+        left: -4px;
+        bottom: -4px;
+        cursor: nesw-resize;
+      }
+      .grip {
+        position: absolute;
+        right: 2px;
+        bottom: 2px;
+        width: 10px;
+        height: 10px;
+        color: #8a90a6;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute">
+      <symbol id="i-warn" viewBox="0 0 24 24">
+        <path d="M12 3 2 21h20L12 3z" />
+        <path d="M12 10v5M12 18h.01" />
+      </symbol>
+      <symbol id="i-book" viewBox="0 0 24 24">
+        <path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4z" />
+        <path d="M20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z" />
+      </symbol>
+      <symbol id="i-x" viewBox="0 0 24 24">
+        <path d="M6 6l12 12M18 6 6 18" />
+      </symbol>
+      <symbol id="i-send" viewBox="0 0 24 24">
+        <path d="M4 12 20 4l-6 16-3-7z" />
+      </symbol>
+      <symbol id="i-spin" viewBox="0 0 24 24">
+        <path d="M12 3a9 9 0 1 0 9 9" />
+      </symbol>
+      <symbol id="i-ok" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="m8 12 3 3 5-6" />
+      </symbol>
+      <symbol id="i-err" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 7v6M12 16.5h.01" />
+      </symbol>
+      <symbol id="i-retry" viewBox="0 0 24 24">
+        <path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" />
+      </symbol>
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path d="M7 5v14l11-7z" />
+      </symbol>
+      <symbol id="i-page" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="14" rx="1" />
+        <path d="M8 21h8" />
+      </symbol>
+      <symbol id="i-grip" viewBox="0 0 10 10">
+        <path d="M9 1 1 9M9 5 5 9" />
+      </symbol>
+    </svg>
+
+    <header class="doc">
+      <h1>D – Horní lišta + náhled přílohy</h1>
+      <p>
+        Vstup je v prázdném konci zelené lišty modulů, takže nezabírá místo v
+        menu ani v datech a je vidět na každé obrazovce. Okno se rozbalí přímo
+        pod tlačítkem a vedle pole pro text ukazuje, co přesně se přiloží
+        (náhled, 15s osa s chybami, seznam), takže lékař vidí, že stačí jedna
+        věta. Okno lze zvětšovat i odtrhnout; daní za ukotvení nahoře je, že po
+        dobu otevření překryje pravý sloupec F-tlačítek a horní řádky tabulky.
+      </p>
+      <div class="controls">
+        <fieldset>
+          <legend>Zoom</legend>
+          <label
+            ><input type="radio" name="zoom" id="z100" checked /> 100 %</label
+          >
+          <label><input type="radio" name="zoom" id="z75" /> 75 %</label>
+          <label><input type="radio" name="zoom" id="z50" /> 50 %</label>
+        </fieldset>
+        <fieldset id="states">
+          <legend>Stav</legend>
+          <label
+            ><input type="radio" name="state" value="closed" checked />
+            Zavřeno</label
+          >
+          <label
+            ><input type="radio" name="state" value="editing" /> Psaní</label
+          >
+          <label
+            ><input type="radio" name="state" value="sending" /> Odesílám</label
+          >
+          <label
+            ><input type="radio" name="state" value="sent" /> Odesláno</label
+          >
+          <label
+            ><input type="radio" name="state" value="failed" /> Chyba</label
+          >
+        </fieldset>
+      </div>
+    </header>
+
+    <main class="stage">
+      <div class="frame" id="frame">
+        <div class="bar-ext">
+          <button type="button">
+            <svg class="i"><use href="#i-book" /></svg>Návody
+          </button>
+          <button type="button" class="report" id="entry" aria-expanded="false">
+            <svg class="i"><use href="#i-warn" /></svg>Nahlásit problém
+          </button>
+        </div>
+
+        <section
+          class="win"
+          id="win"
+          role="dialog"
+          aria-labelledby="win-title"
+          hidden
+        >
+          <div class="caret"></div>
+          <div class="strip" id="strip">
+            <svg class="i"><use href="#i-warn" /></svg>
+            <b id="win-title">Nahlásit problém</b>
+            <span class="sub" id="sub"></span>
+            <button type="button" class="x" id="close" aria-label="Zavřít">
+              <svg class="i"><use href="#i-x" /></svg>
+            </button>
+          </div>
+          <div class="body">
+            <div class="main" id="main"></div>
+            <aside class="preview">
+              <h4 id="preview-title">Co se přiloží</h4>
+              <div class="thumb">
+                <span
+                  ><svg class="i"><use href="#i-play" /></svg>15 s</span
+                >
+              </div>
+              <div class="timeline" title="Chyby během posledních 15 s">
+                <i style="left: 58%"></i>
+                <i style="left: 81%"></i>
+                <i style="left: 93%"></i>
+              </div>
+              <div class="ticks"><span>−15 s</span><span>teď</span></div>
+              <ul>
+                <li><span class="dot"></span>2× neúspěšný požadavek</li>
+                <li><span class="dot"></span>1× chyba konzole</li>
+                <li>
+                  <svg class="i"><use href="#i-page" /></svg>Stránka: Čekárna
+                </li>
+              </ul>
+            </aside>
+          </div>
+          <div class="rz n" data-dir="n"></div>
+          <div class="rz s" data-dir="s"></div>
+          <div class="rz e" data-dir="e"></div>
+          <div class="rz w" data-dir="w"></div>
+          <div class="rz ne" data-dir="ne"></div>
+          <div class="rz nw" data-dir="nw"></div>
+          <div class="rz se" data-dir="se"></div>
+          <div class="rz sw" data-dir="sw"></div>
+          <svg class="i grip"><use href="#i-grip" /></svg>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const FRAME = { w: 1600, h: 900 };
+      const MIN = { w: 380, h: 280 };
+      const KEY = navigator.userAgent.includes("Mac") ? "⌘↵" : "Ctrl↵";
+      const EXAMPLE =
+        "Po uložení nové události v Ambulanci se čekárna nenačetla a zůstala prázdná.";
+
+      const $ = (id) => document.getElementById(id);
+      const frame = $("frame");
+      const win = $("win");
+      const entry = $("entry");
+      const main = $("main");
+      const icon = (name, cls = "") =>
+        `<svg class="i ${cls}"><use href="#i-${name}" /></svg>`;
+
+      let state = "closed";
+      let message = "";
+      let rect = null;
+      let sendTimer = 0;
+
+      const VIEWS = {
+        editing: (sending) => `
+          <label for="msg">Co se stalo? Stačí jedna věta.</label>
+          <textarea id="msg" ${sending ? "disabled" : ""}
+            placeholder="Např. Po kliknutí na Uložit se nic nestalo.">${message}</textarea>
+          <div class="footer">
+            <span class="hint">Záznam a chyby se přiloží samy.</span>
+            <button type="button" class="btn primary" data-act="send" ${sending ? "disabled" : ""}>
+              ${sending ? `${icon("spin", "spin")}Odesílám…` : `${icon("send")}Odeslat <kbd>${KEY}</kbd>`}
+            </button>
+          </div>`,
+        sent: () => `
+          <div class="result ok">
+            ${icon("ok")}
+            <div>
+              <h3>Hlášení odesláno</h3>
+              <p>IT oddělení ho dostalo i se záznamem obrazovky.</p>
+              <p class="ref">Číslo hlášení <b>1042</b></p>
+            </div>
+          </div>
+          <div class="footer">
+            <span class="hint">Esc zavře okno</span>
+            <button type="button" class="btn" data-act="close">Zavřít</button>
+          </div>`,
+        failed: () => `
+          <div class="result err">
+            ${icon("err")}
+            <div>
+              <h3>Nepodařilo se odeslat</h3>
+              <p>Server helpdesku neodpovídá (HTTP 503). Text i záznam zůstávají.</p>
+              <p class="quote">${message}</p>
+            </div>
+          </div>
+          <div class="footer">
+            <span class="hint"></span>
+            <button type="button" class="btn" data-act="close">Zavřít</button>
+            <button type="button" class="btn warn" data-act="send">${icon("retry")}Zkusit znovu</button>
+          </div>`,
+      };
+      const SUBTITLES = {
+        editing: "",
+        sending: "· odesílám",
+        sent: "· odesláno",
+        failed: "· neodesláno",
+      };
+
+      function anchoredRect() {
+        const w = 640;
+        const h = 360;
+        const center =
+          entry.offsetLeft +
+          entry.parentElement.offsetLeft +
+          entry.offsetWidth / 2;
+        const x = Math.min(FRAME.w - 8 - w, center - w / 2);
+        return { x, y: 86 + 8, w, h };
+      }
+
+      function place() {
+        win.style.left = `${rect.x}px`;
+        win.style.top = `${rect.y}px`;
+        win.style.width = `${rect.w}px`;
+        win.style.height = `${rect.h}px`;
+        const btn =
+          entry.offsetLeft +
+          entry.parentElement.offsetLeft +
+          entry.offsetWidth / 2;
+        const caret = btn - rect.x;
+        win.style.setProperty("--caret-x", `${caret}px`);
+        if (caret < 16 || caret > rect.w - 16 || rect.y !== 94)
+          win.classList.add("torn");
+      }
+
+      function setState(next) {
+        clearTimeout(sendTimer);
+        if (state === "closed" && next !== "closed") {
+          rect = anchoredRect();
+          win.classList.remove("torn");
+        }
+        if (next !== "closed" && message === "") message = EXAMPLE;
+        state = next;
+        document.querySelector(`input[name=state][value=${next}]`).checked =
+          true;
+        entry.setAttribute("aria-expanded", String(next !== "closed"));
+        win.hidden = next === "closed";
+        if (next === "closed") return;
+        place();
+        $("sub").textContent = SUBTITLES[next];
+        $("close").disabled = next === "sending";
+        $("preview-title").textContent =
+          next === "sent" ? "Přiloženo" : "Co se přiloží";
+        main.innerHTML = VIEWS[next === "sending" ? "editing" : next](
+          next === "sending",
+        );
+        main.querySelector("textarea:not(:disabled)")?.focus();
+      }
+
+      function send() {
+        if (message.trim() === "") return;
+        setState("sending");
+        sendTimer = setTimeout(() => setState("sent"), 1500);
+      }
+
+      entry.addEventListener("click", () =>
+        setState(state === "closed" ? "editing" : "closed"),
+      );
+      $("close").addEventListener("click", () => setState("closed"));
+      $("states").addEventListener("change", (e) => {
+        if (e.target.value === "editing" && state === "editing") return;
+        setState(e.target.value);
+      });
+      main.addEventListener("input", (e) => (message = e.target.value));
+      main.addEventListener("click", (e) => {
+        const act = e.target.closest("[data-act]")?.dataset.act;
+        if (act === "send") send();
+        if (act === "close") setState("closed");
+      });
+      document.addEventListener("keydown", (e) => {
+        if (state === "closed") return;
+        if (e.key === "Escape" && state !== "sending") setState("closed");
+        if (
+          e.key === "Enter" &&
+          (e.metaKey || e.ctrlKey) &&
+          state === "editing"
+        ) {
+          e.preventDefault();
+          send();
+        }
+      });
+
+      // Drag (tear off) and resize, in frame pixels, clamped to the frame.
+      function track(e, apply) {
+        e.preventDefault();
+        const scale = frame.getBoundingClientRect().width / FRAME.w;
+        const start = { ...rect, px: e.clientX, py: e.clientY };
+        const move = (ev) => {
+          apply(
+            start,
+            (ev.clientX - start.px) / scale,
+            (ev.clientY - start.py) / scale,
+          );
+          place();
+        };
+        const up = () => {
+          win.classList.remove("dragging");
+          removeEventListener("pointermove", move);
+          removeEventListener("pointerup", up);
+        };
+        addEventListener("pointermove", move);
+        addEventListener("pointerup", up);
+      }
+
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+      $("strip").addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button")) return;
+        win.classList.add("dragging");
+        track(e, (s, dx, dy) => {
+          if (Math.abs(dx) + Math.abs(dy) < 3) return;
+          win.classList.add("torn");
+          rect.x = clamp(s.x + dx, 0, FRAME.w - s.w);
+          rect.y = clamp(s.y + dy, 0, FRAME.h - s.h);
+        });
+      });
+
+      win.addEventListener("pointerdown", (e) => {
+        const dir = e.target.dataset?.dir;
+        if (!dir) return;
+        track(e, (s, dx, dy) => {
+          if (dir.includes("e")) rect.w = clamp(s.w + dx, MIN.w, FRAME.w - s.x);
+          if (dir.includes("s")) rect.h = clamp(s.h + dy, MIN.h, FRAME.h - s.y);
+          if (dir.includes("w")) {
+            rect.x = clamp(s.x + dx, 0, s.x + s.w - MIN.w);
+            rect.w = s.x + s.w - rect.x;
+          }
+          if (dir.includes("n")) {
+            rect.y = clamp(s.y + dy, 0, s.y + s.h - MIN.h);
+            rect.h = s.y + s.h - rect.y;
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

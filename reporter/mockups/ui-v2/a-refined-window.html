@@ -1,0 +1,858 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A – Refined Chameleon window</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --header: #1c5084;
+        --sidebar: #2a5a8a;
+        --titlebar: #163d62;
+        --content: #f0f0f4;
+        --lavender: #ddddf5;
+        --green: #90e092;
+        --orange: #f8a841;
+        --red: #e09092;
+        --ink: #1d2430;
+        --muted: #5b6476;
+        --line: #d4d6e0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #d9dde3;
+        color: var(--ink);
+        font:
+          14px/1.4 "Fira Sans",
+          "Segoe UI",
+          sans-serif;
+      }
+      button,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      /* ---------- Page around the frame ---------- */
+      .doc {
+        max-width: 1600px;
+        margin: 0 auto;
+        padding: 24px 24px 16px;
+      }
+      .doc h1 {
+        margin: 0 0 8px;
+        font-size: 26px;
+        font-weight: 500;
+      }
+      .doc p {
+        max-width: 80ch;
+        margin: 0 0 16px;
+        color: var(--muted);
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 32px;
+        color: var(--muted);
+      }
+      .controls fieldset {
+        display: flex;
+        gap: 12px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      .controls legend {
+        float: left;
+        margin-right: 4px;
+        font-weight: 500;
+        color: var(--ink);
+      }
+      .stage {
+        max-width: 1600px;
+        margin: 0 auto 40px;
+        padding: 0 24px;
+      }
+      body:has(#z75:checked) .frame {
+        zoom: 0.75;
+      }
+      body:has(#z50:checked) .frame {
+        zoom: 0.5;
+      }
+      .frame {
+        position: relative;
+        width: 1600px;
+        height: 900px;
+        overflow: hidden;
+        background: url(../chameleon-cekarna.png) no-repeat 0 0;
+        box-shadow: 0 0 0 1px #b9c0ca;
+      }
+
+      /* ---------- Sidebar footer entry ---------- */
+      .foot {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 230px;
+        padding: 8px 0;
+        background: var(--sidebar);
+        border-top: 1px solid #ffffff26;
+        color: #fff;
+      }
+      .foot button {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        border: 0;
+        background: none;
+        text-align: left;
+        cursor: pointer;
+      }
+      .foot button:hover {
+        background: #ffffff14;
+      }
+      .foot button:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: -2px;
+      }
+      .help {
+        height: 32px;
+        padding: 0 8px 0 16px;
+        font-size: 13px;
+        color: #ffffffcc;
+      }
+      .help svg {
+        width: 18px;
+        height: 18px;
+        margin: 0 8px;
+      }
+      .help kbd {
+        margin-left: auto;
+      }
+      .report {
+        height: 52px;
+        padding: 0 8px;
+      }
+      .report[aria-expanded="true"] {
+        background: #50769c;
+      }
+      .report .ico {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 50px;
+        height: 36px;
+      }
+      .report .ico svg {
+        width: 30px;
+        height: 30px;
+        stroke-width: 1.6;
+      }
+      .report .dot {
+        position: absolute;
+        top: 2px;
+        right: 6px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--orange);
+        box-shadow: 0 0 0 2px var(--sidebar);
+      }
+      .report[aria-expanded="true"] .dot {
+        box-shadow: 0 0 0 2px #50769c;
+      }
+      .report b {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .report small {
+        display: block;
+        font-size: 11px;
+        color: #ffffffb3;
+      }
+      kbd {
+        display: inline-block;
+        min-width: 20px;
+        padding: 0 4px;
+        border-radius: 3px;
+        font:
+          11px/18px "Fira Sans",
+          sans-serif;
+        text-align: center;
+        color: inherit;
+        background: #00000014;
+        box-shadow: inset 0 -1px 0 #00000026;
+      }
+      .foot kbd {
+        background: #ffffff1f;
+        box-shadow: none;
+      }
+
+      /* ---------- Window ---------- */
+      .win {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        min-width: 360px;
+        min-height: 260px;
+        background: var(--content);
+        border: 1px solid var(--titlebar);
+        box-shadow:
+          0 2px 4px #0b223a33,
+          0 12px 32px #0b223a59;
+      }
+      .win[hidden] {
+        display: none;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 0 0 12px;
+        color: #fff;
+        background: var(--titlebar);
+        cursor: move;
+        user-select: none;
+      }
+      .bar h2 {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .bar .sub {
+        font-size: 12px;
+        color: #ffffffa6;
+      }
+      .bar .close {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 32px;
+        margin-left: auto;
+        border: 0;
+        background: none;
+        color: #ffffffcc;
+        cursor: pointer;
+      }
+      .bar .close:hover {
+        color: #fff;
+        background: #d33;
+      }
+      .bar .close:disabled {
+        opacity: 0.35;
+        background: none;
+        cursor: default;
+      }
+      .body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 16px;
+        min-height: 0;
+        padding: 16px;
+        overflow: auto;
+      }
+      .field {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 96px;
+      }
+      .field label {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .field label span {
+        font-weight: 400;
+        color: var(--muted);
+      }
+      textarea {
+        flex: 1;
+        width: 100%;
+        min-height: 64px;
+        padding: 8px;
+        border: 1px solid #a9b0c0;
+        border-radius: 2px;
+        background: #fff;
+        font-size: 14px;
+        resize: none;
+      }
+      textarea:focus {
+        outline: 2px solid #4d86c0;
+        outline-offset: -1px;
+        border-color: transparent;
+      }
+      textarea:disabled {
+        color: var(--muted);
+        background: #f7f7fa;
+      }
+      .attach h3 {
+        margin: 0 0 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .attach ul {
+        display: grid;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 13px;
+      }
+      .attach li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .attach li > svg {
+        color: #2f8a3a;
+      }
+      .attach .meta {
+        color: var(--muted);
+      }
+      .chip {
+        padding: 0 6px;
+        border-radius: 9px;
+        font-size: 12px;
+        line-height: 18px;
+        color: #7a1f22;
+        background: #f3d3d4;
+      }
+      .foot-bar {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 8px 16px;
+        border-top: 1px solid var(--line);
+        background: #e7e7ef;
+      }
+      .foot-bar .note {
+        margin-right: auto;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 12px;
+        border: 1px solid #0000001f;
+        border-radius: 2px;
+        font-size: 14px;
+        background: var(--lavender);
+        cursor: pointer;
+      }
+      .btn:hover {
+        filter: brightness(0.96);
+      }
+      .btn:focus-visible {
+        outline: 2px solid var(--header);
+        outline-offset: 1px;
+      }
+      .btn:disabled {
+        cursor: default;
+        opacity: 0.7;
+        filter: none;
+      }
+      .btn.primary {
+        font-weight: 500;
+        background: var(--green);
+      }
+      .btn.warn {
+        font-weight: 500;
+        background: var(--orange);
+      }
+      .btn kbd {
+        margin-right: -4px;
+        color: #1d243099;
+      }
+      .spin {
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          rotate: 360deg;
+        }
+      }
+
+      /* Result states */
+      .result {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        text-align: center;
+      }
+      .result .badge {
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: var(--green);
+      }
+      .result.err .badge {
+        background: var(--red);
+      }
+      .result .badge svg {
+        width: 24px;
+        height: 24px;
+        stroke-width: 2.4;
+      }
+      .result h3 {
+        margin: 8px 0 0;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .result p {
+        max-width: 36ch;
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .result .num {
+        margin-top: 8px;
+        padding: 4px 12px;
+        border: 1px solid var(--line);
+        border-radius: 2px;
+        background: #fff;
+        font-size: 13px;
+      }
+      .result .num b {
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      .result code {
+        font:
+          12px ui-monospace,
+          monospace;
+        color: #7a1f22;
+      }
+
+      /* Resize handles: 6px edges, 12px corners */
+      .rz {
+        position: absolute;
+        z-index: 1;
+      }
+      .rz.n,
+      .rz.s {
+        left: 8px;
+        right: 8px;
+        height: 6px;
+        cursor: ns-resize;
+      }
+      .rz.e,
+      .rz.w {
+        top: 8px;
+        bottom: 8px;
+        width: 6px;
+        cursor: ew-resize;
+      }
+      .rz.n {
+        top: -3px;
+      }
+      .rz.s {
+        bottom: -3px;
+      }
+      .rz.e {
+        right: -3px;
+      }
+      .rz.w {
+        left: -3px;
+      }
+      .rz.ne,
+      .rz.nw,
+      .rz.se,
+      .rz.sw {
+        width: 12px;
+        height: 12px;
+      }
+      .rz.nw {
+        top: -4px;
+        left: -4px;
+        cursor: nwse-resize;
+      }
+      .rz.se {
+        right: -4px;
+        bottom: -4px;
+        cursor: nwse-resize;
+      }
+      .rz.ne {
+        top: -4px;
+        right: -4px;
+        cursor: nesw-resize;
+      }
+      .rz.sw {
+        bottom: -4px;
+        left: -4px;
+        cursor: nesw-resize;
+      }
+      /* visible grip in the bottom-right corner */
+      .grip {
+        position: absolute;
+        right: 2px;
+        bottom: 2px;
+        width: 10px;
+        height: 10px;
+        background: linear-gradient(
+          135deg,
+          transparent 45%,
+          #8d93a6 45% 55%,
+          transparent 55% 70%,
+          #8d93a6 70% 80%,
+          transparent 80%
+        );
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc">
+      <h1>A – Refined Chameleon window</h1>
+      <p>
+        Vstup zůstává v prázdné patičce levého menu, ale vypadá jako nativní
+        položka menu Chameleonu (ikona + dvouřádkový popisek); oranžová je jen
+        malá tečka „nahrává se“ a nad ním je menší položka Návody. Okno má
+        jednotnou 8px mřížku, jasnou hierarchii, tlačítka normální velikosti se
+        zkratkou v nenápadném kbd štítku, kompaktní seznam příloh místo šedé
+        tabulky, a dá se přetahovat i zvětšovat za okraje a rohy.
+      </p>
+      <div class="controls">
+        <fieldset>
+          <legend>Zoom</legend>
+          <label
+            ><input type="radio" name="zoom" id="z100" checked /> 100 %</label
+          >
+          <label><input type="radio" name="zoom" id="z75" /> 75 %</label>
+          <label><input type="radio" name="zoom" id="z50" /> 50 %</label>
+        </fieldset>
+        <fieldset id="states">
+          <legend>Stav</legend>
+          <label
+            ><input type="radio" name="state" value="closed" /> Zavřeno</label
+          >
+          <label
+            ><input type="radio" name="state" value="editing" checked />
+            Psaní</label
+          >
+          <label
+            ><input type="radio" name="state" value="sending" /> Odesílám</label
+          >
+          <label
+            ><input type="radio" name="state" value="sent" /> Odesláno</label
+          >
+          <label
+            ><input type="radio" name="state" value="failed" /> Chyba</label
+          >
+        </fieldset>
+      </div>
+    </header>
+
+    <main class="stage">
+      <div class="frame" id="frame">
+        <nav class="foot" aria-label="Podpora">
+          <button type="button" class="help" title="Návody k této obrazovce">
+            <svg viewBox="0 0 24 24">
+              <path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z" />
+              <path d="M4 20a2 2 0 0 0 2 1h13v-3" />
+            </svg>
+            Návody k obrazovce
+            <kbd>F1</kbd>
+          </button>
+          <button type="button" class="report" id="entry" aria-expanded="true">
+            <span class="ico">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 4h16v12H9l-5 4Z" />
+                <path d="M12 7.5v4" />
+                <path d="M12 13.6v.1" />
+              </svg>
+              <span class="dot" title="Záznam obrazovky běží"></span>
+            </span>
+            <span>
+              <b>Nahlásit problém</b>
+              <small>IT dostane záznam posl. 15 s</small>
+            </span>
+          </button>
+        </nav>
+
+        <section class="win" id="win" aria-labelledby="win-title">
+          <div class="bar" id="bar">
+            <svg viewBox="0 0 24 24">
+              <path d="M4 4h16v12H9l-5 4Z" />
+              <path d="M12 7.5v4M12 13.6v.1" />
+            </svg>
+            <h2 id="win-title">Nahlásit problém</h2>
+            <span class="sub" id="sub"></span>
+            <button
+              type="button"
+              class="close"
+              id="close"
+              aria-label="Zavřít"
+              title="Zavřít (Esc)"
+            >
+              <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+          <div class="body" id="body"></div>
+          <div class="foot-bar" id="actions"></div>
+          <span class="grip"></span>
+          <span class="rz n" data-dir="n"></span>
+          <span class="rz s" data-dir="s"></span>
+          <span class="rz e" data-dir="e"></span>
+          <span class="rz w" data-dir="w"></span>
+          <span class="rz nw" data-dir="nw"></span>
+          <span class="rz ne" data-dir="ne"></span>
+          <span class="rz sw" data-dir="sw"></span>
+          <span class="rz se" data-dir="se"></span>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const frame = document.getElementById("frame");
+      const win = document.getElementById("win");
+      const body = document.getElementById("body");
+      const actions = document.getElementById("actions");
+      const sub = document.getElementById("sub");
+      const closeBtn = document.getElementById("close");
+      const entry = document.getElementById("entry");
+      const MOD = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl";
+      const MIN = { w: 360, h: 260 };
+      const FRAME = { w: 1600, h: 900 };
+
+      // Default spot: over the calendar, above the sidebar footer, left of
+      // the data grid (which starts at x = 408).
+      const rect = { x: 8, y: 352, w: 392, h: 440 };
+      let message =
+        "Po uložení nové události v ambulanci se zobrazila chyba a záznam v čekárně zmizel.";
+      let state = "editing";
+
+      const icon = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+      const CHECK = icon("m5 12 5 5 9-10");
+      const SEND = icon("M4 12 20 4l-6 16-3-7Z");
+      const SPIN = `<svg viewBox="0 0 24 24" class="spin"><path d="M12 3a9 9 0 1 0 9 9"/></svg>`;
+      const RETRY = icon("M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7");
+      const BANG = icon("M12 6v8M12 18v.1");
+
+      const attachments = `
+        <section class="attach">
+          <h3>Automaticky se přiloží</h3>
+          <ul>
+            <li>${CHECK}Záznam obrazovky <span class="meta">posledních 15 s</span></li>
+            <li>${CHECK}Chyby systému
+              <span class="chip">neúspěšné požadavky 2×</span>
+              <span class="chip">konzole 1×</span></li>
+            <li>${CHECK}Stránka <span class="meta">Čekárna</span></li>
+          </ul>
+        </section>`;
+
+      function form(sending) {
+        return `
+          <div class="field">
+            <label for="msg">Co se stalo? <span>Stačí jedna věta.</span></label>
+            <textarea id="msg" ${sending ? "disabled" : ""}></textarea>
+          </div>
+          ${attachments}`;
+      }
+
+      const VIEWS = {
+        editing: {
+          sub: "",
+          body: () => form(false),
+          actions: `
+            <button type="button" class="btn" data-do="close">Zrušit</button>
+            <button type="button" class="btn primary" data-do="send">${SEND}Odeslat <kbd>${MOD}↵</kbd></button>`,
+        },
+        sending: {
+          sub: "· odesílám",
+          body: () => form(true),
+          actions: `
+            <button type="button" class="btn" disabled>Zrušit</button>
+            <button type="button" class="btn primary" disabled>${SPIN}Odesílám…</button>`,
+        },
+        sent: {
+          sub: "· odesláno",
+          body: () => `
+            <div class="result" role="status">
+              <span class="badge">${CHECK}</span>
+              <h3>Hlášení odesláno</h3>
+              <p>IT oddělení ho dostalo i se záznamem obrazovky a chybami systému.</p>
+              <span class="num">Číslo hlášení <b>1042</b></span>
+            </div>`,
+          actions: `<button type="button" class="btn primary" data-do="close">Zavřít <kbd>Esc</kbd></button>`,
+        },
+        failed: {
+          sub: "· neodesláno",
+          body: () => `
+            <div class="result err" role="alert">
+              <span class="badge">${BANG}</span>
+              <h3>Hlášení se nepodařilo odeslat</h3>
+              <p><code>503 Service Unavailable</code></p>
+              <p>Text i záznam zůstávají uložené, můžete to zkusit znovu.</p>
+            </div>`,
+          actions: `
+            <button type="button" class="btn" data-do="close">Zavřít</button>
+            <button type="button" class="btn warn" data-do="send">${RETRY}Zkusit znovu</button>`,
+        },
+      };
+
+      let timer;
+      function setState(next) {
+        clearTimeout(timer);
+        state = next;
+        document.querySelector(`input[name=state][value=${next}]`).checked =
+          true;
+        entry.setAttribute("aria-expanded", String(next !== "closed"));
+        win.hidden = next === "closed";
+        if (next === "closed") {
+          return;
+        }
+        const view = VIEWS[next];
+        sub.textContent = view.sub;
+        body.innerHTML = view.body();
+        actions.innerHTML = view.actions;
+        closeBtn.disabled = next === "sending";
+        const textarea = body.querySelector("textarea");
+        if (textarea) {
+          textarea.value = message;
+          textarea.oninput = () => (message = textarea.value);
+          if (next === "editing") {
+            textarea.focus();
+          }
+        }
+        if (next === "sending") {
+          timer = setTimeout(() => setState("sent"), 1400);
+        }
+      }
+
+      function close() {
+        if (state !== "sending") {
+          setState("closed");
+          entry.focus();
+        }
+      }
+
+      actions.addEventListener("click", (event) => {
+        const action = event.target.closest("[data-do]")?.dataset.do;
+        if (action === "close") close();
+        if (action === "send") setState("sending");
+      });
+      closeBtn.addEventListener("click", close);
+      entry.addEventListener("click", () =>
+        state === "closed" ? setState("editing") : close(),
+      );
+      document
+        .getElementById("states")
+        .addEventListener("change", (event) => setState(event.target.value));
+      document.addEventListener("keydown", (event) => {
+        if (win.hidden) return;
+        if (event.key === "Escape") close();
+        if (
+          event.key === "Enter" &&
+          (event.metaKey || event.ctrlKey) &&
+          state === "editing"
+        ) {
+          event.preventDefault();
+          setState("sending");
+        }
+      });
+
+      // ---------- Move and resize, constrained to the frame ----------
+      function place() {
+        win.style.left = `${rect.x}px`;
+        win.style.top = `${rect.y}px`;
+        win.style.width = `${rect.w}px`;
+        win.style.height = `${rect.h}px`;
+      }
+
+      const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+      // Runs `apply(dx, dy, start)` with pointer deltas in frame pixels.
+      function track(event, apply) {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const scale = frame.getBoundingClientRect().width / FRAME.w;
+        const start = { ...rect };
+        const target = event.currentTarget;
+        target.setPointerCapture(event.pointerId);
+        const move = (e) => {
+          apply(
+            (e.clientX - event.clientX) / scale,
+            (e.clientY - event.clientY) / scale,
+            start,
+          );
+          place();
+        };
+        const end = () => {
+          target.removeEventListener("pointermove", move);
+          target.removeEventListener("pointerup", end);
+          target.removeEventListener("pointercancel", end);
+        };
+        target.addEventListener("pointermove", move);
+        target.addEventListener("pointerup", end);
+        target.addEventListener("pointercancel", end);
+      }
+
+      document
+        .getElementById("bar")
+        .addEventListener("pointerdown", (event) => {
+          if (event.target.closest("button")) return;
+          track(event, (dx, dy, s) => {
+            rect.x = clamp(s.x + dx, 0, FRAME.w - s.w);
+            rect.y = clamp(s.y + dy, 0, FRAME.h - s.h);
+          });
+        });
+
+      for (const handle of win.querySelectorAll(".rz")) {
+        const dir = handle.dataset.dir;
+        handle.addEventListener("pointerdown", (event) =>
+          track(event, (dx, dy, s) => {
+            if (dir.includes("e"))
+              rect.w = clamp(s.w + dx, MIN.w, FRAME.w - s.x);
+            if (dir.includes("s"))
+              rect.h = clamp(s.h + dy, MIN.h, FRAME.h - s.y);
+            if (dir.includes("w")) {
+              rect.x = clamp(s.x + dx, 0, s.x + s.w - MIN.w);
+              rect.w = s.x + s.w - rect.x;
+            }
+            if (dir.includes("n")) {
+              rect.y = clamp(s.y + dy, 0, s.y + s.h - MIN.h);
+              rect.h = s.y + s.h - rect.y;
+            }
+          }),
+        );
+      }
+
+      place();
+      setState(state);
+    </script>
+  </body>
+</html>

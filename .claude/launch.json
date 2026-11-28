@@ -4,8 +4,27 @@
     {
       "name": "chameleon",
       "runtimeExecutable": "fnm",
-      "runtimeArgs": ["exec", "--using=26.13.0", "pnpm", "--filter", "@hack/chameleon", "dev"],
+      "runtimeArgs": [
+        "exec",
+        "--using=26.13.0",
+        "pnpm",
+        "--filter",
+        "@hack/chameleon",
+        "dev"
+      ],
       "port": 5173
+    },
+    {
+      "name": "mockups",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5199",
+        "-d",
+        "reporter/mockups"
+      ],
+      "port": 5199
     }
   ]
 }

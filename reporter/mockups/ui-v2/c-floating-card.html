@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>C Plovoucí karta</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --header: #1c5084;
+        --sidebar: #2a5a8a;
+        --titlebar: #163d62;
+        --content: #f0f0f4;
+        --lavender: #ddddf5;
+        --green: #90e092;
+        --green-line: #6cc56f;
+        --orange: #f8a841;
+        --red: #e09092;
+        --ink: #1d2430;
+        --muted: #5b6476;
+        --line: #d6dce5;
+        --tint: #eef3f9;
+        --focus: #1c5084;
+        --radius: 6px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #d9dde3;
+        color: var(--ink);
+        font:
+          14px/1.4 "Fira Sans",
+          "Segoe UI",
+          sans-serif;
+      }
+      button,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
+      svg.i {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      /* Page around the frame */
+      .doc {
+        max-width: 1600px;
+        margin: 0 auto;
+        padding: 28px 24px 16px;
+      }
+      .doc h1 {
+        margin: 0 0 6px;
+        font-size: 26px;
+        font-weight: 500;
+      }
+      .doc p {
+        max-width: 80ch;
+        margin: 0 0 12px;
+        color: var(--muted);
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 32px;
+        color: var(--muted);
+      }
+      .controls fieldset {
+        display: flex;
+        gap: 12px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      .controls legend {
+        float: left;
+        margin-right: 4px;
+        font-weight: 500;
+        color: var(--ink);
+      }
+      .stage {
+        max-width: 1648px;
+        margin: 0 auto 40px;
+        padding: 0 24px;
+      }
+      body:has(#z75:checked) .frame {
+        zoom: 0.75;
+      }
+      body:has(#z50:checked) .frame {
+        zoom: 0.5;
+      }
+      .frame {
+        position: relative;
+        width: 1600px;
+        height: 900px;
+        overflow: hidden;
+        background: url(../chameleon-cekarna.png) no-repeat 0 0;
+        box-shadow: 0 0 0 1px #b9c0ca;
+      }
+
+      /* Entry: pill + round help button over the empty sidebar footer */
+      .dock {
+        position: absolute;
+        left: 12px;
+        bottom: 12px;
+        display: flex;
+        gap: 8px;
+      }
+      .pill,
+      .help {
+        display: flex;
+        align-items: center;
+        height: 32px;
+        border: 1px solid rgb(22 61 98 / 25%);
+        color: var(--titlebar);
+        background: #fff;
+        box-shadow:
+          0 1px 2px rgb(0 0 0 / 20%),
+          0 2px 6px rgb(0 0 0 / 12%);
+      }
+      .pill {
+        gap: 8px;
+        padding: 0 14px 0 10px;
+        border-radius: var(--radius);
+        font-weight: 500;
+      }
+      .pill .i {
+        color: #d9820f;
+      }
+      .help {
+        justify-content: center;
+        width: 32px;
+        padding: 0;
+        border-radius: 50%;
+        font-weight: 600;
+      }
+      .pill:hover,
+      .help:hover {
+        background: var(--tint);
+      }
+      .pill[aria-expanded="true"] {
+        background: var(--tint);
+        box-shadow: 0 0 0 2px var(--orange);
+      }
+
+      /* Card */
+      .card {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        min-width: 360px;
+        border: 1px solid #c4cdd9;
+        border-radius: 8px;
+        background: #fff;
+        box-shadow:
+          0 1px 2px rgb(16 37 64 / 12%),
+          0 6px 16px rgb(16 37 64 / 16%),
+          0 20px 40px rgb(16 37 64 / 18%);
+      }
+      .card[hidden] {
+        display: none;
+      }
+      .card.minimized {
+        height: auto !important;
+      }
+      .card.minimized > :not(.head),
+      .card.minimized .grip {
+        display: none;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 6px 0 12px;
+        border-bottom: 1px solid var(--line);
+        border-radius: 8px 8px 0 0;
+        background: var(--tint);
+        cursor: grab;
+        user-select: none;
+        touch-action: none;
+      }
+      .card.minimized .head {
+        border-bottom: 0;
+        border-radius: 8px;
+      }
+      .head:active {
+        cursor: grabbing;
+      }
+      .badge {
+        display: grid;
+        place-items: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        color: #8a4b00;
+        background: #fde3bd;
+      }
+      .badge .i {
+        width: 14px;
+        height: 14px;
+      }
+      .card[data-state="sent"] .badge {
+        color: #1f6b2a;
+        background: #d4f4d5;
+      }
+      .head h2 {
+        flex: 1;
+        margin: 0;
+        overflow: hidden;
+        font-size: 15px;
+        font-weight: 600;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        color: var(--header);
+      }
+      .ghost {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 0;
+        border-radius: 4px;
+        color: var(--muted);
+        background: none;
+      }
+      .ghost:hover {
+        color: var(--ink);
+        background: rgb(28 80 132 / 10%);
+      }
+      .ghost[data-close]:hover {
+        color: #fff;
+        background: #c5434a;
+      }
+
+      .body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 0;
+        padding: 12px 16px 16px;
+        overflow: auto;
+      }
+      .prompt {
+        margin: 0;
+        font-weight: 500;
+      }
+      .prompt span {
+        font-weight: 400;
+        color: var(--muted);
+      }
+      textarea {
+        flex: 1;
+        width: 100%;
+        min-height: 64px;
+        margin: 0;
+        padding: 8px 10px;
+        border: 1px solid #b7c0cd;
+        border-radius: 4px;
+        font-size: 15px;
+        line-height: 1.45;
+        resize: none;
+        background: #fff;
+      }
+      textarea:focus {
+        border-color: var(--header);
+        outline: 0;
+        box-shadow: 0 0 0 3px rgb(28 80 132 / 18%);
+      }
+      textarea:disabled {
+        color: var(--muted);
+        background: var(--content);
+      }
+
+      /* Attachments */
+      .attach h3 {
+        margin: 0 0 8px;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      .replay {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .track {
+        position: relative;
+        flex: 1;
+        height: 22px;
+        border-radius: 4px;
+        background:
+          repeating-linear-gradient(
+            90deg,
+            transparent 0 calc(100% / 15 - 1px),
+            rgb(255 255 255 / 70%) calc(100% / 15 - 1px) calc(100% / 15)
+          ),
+          var(--lavender);
+      }
+      .track i {
+        position: absolute;
+        top: 50%;
+        width: 6px;
+        height: 6px;
+        margin: -3px 0 0 -3px;
+        border-radius: 50%;
+        background: var(--header);
+      }
+      .track i.err {
+        width: 3px;
+        height: 14px;
+        margin: -7px 0 0 -1px;
+        border-radius: 1px;
+        background: #c5434a;
+      }
+      .track-label {
+        font-size: 12px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 10px 0 8px;
+        border: 1px solid #b9d9bb;
+        border-radius: 14px;
+        font-size: 13px;
+        background: #effaef;
+      }
+      .chip .i {
+        width: 14px;
+        height: 14px;
+        color: #2f8a3c;
+      }
+      .chip[aria-pressed="false"] {
+        border-color: var(--line);
+        color: var(--muted);
+        background: #fff;
+        text-decoration: line-through;
+      }
+      .chip[aria-pressed="false"] .i {
+        visibility: hidden;
+      }
+      .chip:disabled {
+        cursor: default;
+      }
+
+      /* Banners for sent / failed */
+      .banner {
+        display: flex;
+        gap: 12px;
+        padding: 12px;
+        border-radius: 6px;
+      }
+      .banner h3 {
+        margin: 0 0 2px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .banner p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .banner .i {
+        width: 20px;
+        height: 20px;
+        margin-top: 1px;
+      }
+      .banner.error {
+        border: 1px solid var(--red);
+        background: #fcefef;
+      }
+      .banner.error .i {
+        color: #b3363d;
+      }
+      .sent {
+        flex: 1;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 4px;
+        text-align: center;
+      }
+      .sent .ok {
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        margin-bottom: 8px;
+        border-radius: 50%;
+        color: #1f6b2a;
+        background: #d4f4d5;
+      }
+      .sent .ok .i {
+        width: 24px;
+        height: 24px;
+        stroke-width: 2.5;
+      }
+      .sent h3 {
+        margin: 0;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .sent p {
+        margin: 0;
+        color: var(--muted);
+      }
+      .sent .ref {
+        margin-top: 8px;
+        padding: 4px 12px;
+        border-radius: 4px;
+        font-size: 15px;
+        color: var(--ink);
+        background: var(--content);
+      }
+      .sent .ref b {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Footer */
+      .foot {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 12px 16px;
+        border-top: 1px solid var(--line);
+        border-radius: 0 0 8px 8px;
+        background: #fafbfd;
+      }
+      .foot .note {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 14px;
+        border: 1px solid #b7c0cd;
+        border-radius: 4px;
+        font-size: 14px;
+        font-weight: 500;
+        background: #fff;
+      }
+      .btn:hover {
+        background: var(--tint);
+      }
+      .btn.primary {
+        border-color: var(--green-line);
+        color: #12361c;
+        background: var(--green);
+      }
+      .btn.primary:hover {
+        background: #80d483;
+      }
+      .btn.retry {
+        border-color: #d98a24;
+        color: #4a2a00;
+        background: var(--orange);
+      }
+      .btn:disabled {
+        cursor: default;
+        opacity: 0.75;
+      }
+      kbd {
+        padding: 1px 5px;
+        border-radius: 3px;
+        font: inherit;
+        font-size: 12px;
+        background: rgb(18 54 28 / 12%);
+      }
+      .spinner {
+        width: 14px;
+        height: 14px;
+        border: 2px solid rgb(18 54 28 / 25%);
+        border-top-color: #12361c;
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          rotate: 1turn;
+        }
+      }
+
+      /* Resize grips on every edge and corner */
+      .grip {
+        position: absolute;
+        z-index: 1;
+      }
+      .grip[data-dir="n"],
+      .grip[data-dir="s"] {
+        left: 8px;
+        right: 8px;
+        height: 8px;
+        cursor: ns-resize;
+      }
+      .grip[data-dir="e"],
+      .grip[data-dir="w"] {
+        top: 8px;
+        bottom: 8px;
+        width: 8px;
+        cursor: ew-resize;
+      }
+      .grip[data-dir="n"] {
+        top: -4px;
+      }
+      .grip[data-dir="s"] {
+        bottom: -4px;
+      }
+      .grip[data-dir="e"] {
+        right: -4px;
+      }
+      .grip[data-dir="w"] {
+        left: -4px;
+      }
+      .grip[data-dir$="w"][data-dir^="n"],
+      .grip[data-dir$="e"][data-dir^="n"],
+      .grip[data-dir$="w"][data-dir^="s"],
+      .grip[data-dir$="e"][data-dir^="s"] {
+        width: 14px;
+        height: 14px;
+      }
+      .grip[data-dir="nw"] {
+        top: -4px;
+        left: -4px;
+        cursor: nwse-resize;
+      }
+      .grip[data-dir="se"] {
+        right: -4px;
+        bottom: -4px;
+        cursor: nwse-resize;
+      }
+      .grip[data-dir="ne"] {
+        top: -4px;
+        right: -4px;
+        cursor: nesw-resize;
+      }
+      .grip[data-dir="sw"] {
+        bottom: -4px;
+        left: -4px;
+        cursor: nesw-resize;
+      }
+    </style>
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute">
+      <symbol id="i-warn" viewBox="0 0 24 24">
+        <path
+          d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"
+        />
+        <path d="M12 9v4M12 17h.01" />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="M20 6 9 17l-5-5" />
+      </symbol>
+      <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+      <symbol id="i-restore" viewBox="0 0 24 24">
+        <rect x="5" y="5" width="14" height="14" rx="2" />
+      </symbol>
+      <symbol id="i-close" viewBox="0 0 24 24">
+        <path d="M18 6 6 18M6 6l12 12" />
+      </symbol>
+      <symbol id="i-play" viewBox="0 0 24 24">
+        <path d="m7 4 13 8-13 8z" />
+      </symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <path d="M12 8v4M12 16h.01" />
+      </symbol>
+    </svg>
+
+    <header class="doc">
+      <h1>C – Světlá plovoucí karta</h1>
+      <p>
+        Nenápadná bílá „pilulka“ v patičce menu otevře lehkou kartu nad
+        kalendářem. Místo tmavého titulku, obřího tlačítka a falešných ikon má
+        jasnou hierarchii: otázka, text, přílohy jako zaškrtnuté štítky s
+        náhledem 15s záznamu a patička se standardním „Zrušit / Odeslat ⌘↵“.
+        Karta se dá přesouvat za hlavičku, měnit velikost ze všech hran a
+        minimalizovat na lištu.
+      </p>
+      <form class="controls">
+        <fieldset>
+          <legend>Zoom</legend>
+          <label
+            ><input type="radio" name="z" id="z100" value="1" checked /> 100
+            %</label
+          >
+          <label
+            ><input type="radio" name="z" id="z75" value="0.75" /> 75 %</label
+          >
+          <label
+            ><input type="radio" name="z" id="z50" value="0.5" /> 50 %</label
+          >
+        </fieldset>
+        <fieldset>
+          <legend>Stav</legend>
+          <label><input type="radio" name="s" value="closed" /> Zavřeno</label>
+          <label
+            ><input type="radio" name="s" value="editing" checked />
+            Psaní</label
+          >
+          <label
+            ><input type="radio" name="s" value="sending" /> Odesílám</label
+          >
+          <label><input type="radio" name="s" value="sent" /> Odesláno</label>
+          <label><input type="radio" name="s" value="failed" /> Chyba</label>
+        </fieldset>
+      </form>
+    </header>
+
+    <div class="stage">
+      <div class="frame">
+        <div class="dock">
+          <button type="button" class="pill" aria-expanded="false">
+            <svg class="i"><use href="#i-warn" /></svg>Nahlásit problém
+          </button>
+          <button type="button" class="help" title="Návody" aria-label="Návody">
+            ?
+          </button>
+        </div>
+
+        <section class="card" aria-label="Nahlásit problém" hidden>
+          <div class="head">
+            <span class="badge"
+              ><svg class="i"><use href="#i-warn" /></svg
+            ></span>
+            <h2>Nahlásit problém</h2>
+            <button
+              type="button"
+              class="ghost"
+              data-min
+              title="Minimalizovat"
+              aria-label="Minimalizovat"
+            >
+              <svg class="i"><use href="#i-min" /></svg>
+            </button>
+            <button
+              type="button"
+              class="ghost"
+              data-close
+              title="Zavřít (Esc)"
+              aria-label="Zavřít"
+            >
+              <svg class="i"><use href="#i-close" /></svg>
+            </button>
+          </div>
+          <div class="body"></div>
+          <div class="foot"></div>
+          <span class="grip" data-dir="n"></span
+          ><span class="grip" data-dir="s"></span>
+          <span class="grip" data-dir="e"></span
+          ><span class="grip" data-dir="w"></span>
+          <span class="grip" data-dir="ne"></span
+          ><span class="grip" data-dir="nw"></span>
+          <span class="grip" data-dir="se"></span
+          ><span class="grip" data-dir="sw"></span>
+        </section>
+      </div>
+    </div>
+
+    <template id="form">
+      <p class="prompt">Co se stalo? <span>Stačí jedna věta.</span></p>
+      <textarea aria-label="Popis problému"></textarea>
+      <div class="attach">
+        <h3>Automaticky přiloženo</h3>
+        <div class="replay" title="Záznam obrazovky posledních 15 s">
+          <button type="button" class="chip" aria-pressed="true">
+            <svg class="i"><use href="#i-check" /></svg>
+            <svg class="i" style="color: var(--header)">
+              <use href="#i-play" /></svg
+            >Záznam 15 s
+          </button>
+          <div class="track" aria-hidden="true">
+            <i style="left: 12%"></i><i style="left: 31%"></i
+            ><i style="left: 47%"></i> <i class="err" style="left: 58%"></i
+            ><i style="left: 72%"></i> <i class="err" style="left: 86%"></i
+            ><i class="err" style="left: 93%"></i>
+          </div>
+          <span class="track-label">−15 s → teď</span>
+        </div>
+        <div class="chips">
+          <button type="button" class="chip" aria-pressed="true">
+            <svg class="i"><use href="#i-check" /></svg>2× neúspěšný požadavek
+          </button>
+          <button type="button" class="chip" aria-pressed="true">
+            <svg class="i"><use href="#i-check" /></svg>1× chyba konzole
+          </button>
+          <button type="button" class="chip" aria-pressed="true">
+            <svg class="i"><use href="#i-check" /></svg>Čekárna
+          </button>
+        </div>
+      </div>
+    </template>
+
+    <script>
+      const EXAMPLE =
+        "Po kliknutí na Aktualizovat se čekárna nenačte a točí se kolečko.";
+      const KEY = navigator.userAgent.includes("Mac") ? "⌘↵" : "Ctrl+↵";
+      const MIN_W = 360;
+      const MIN_H = 280;
+      const FRAME_W = 1600;
+      const FRAME_H = 900;
+
+      const card = document.querySelector(".card");
+      const body = card.querySelector(".body");
+      const foot = card.querySelector(".foot");
+      const title = card.querySelector("h2");
+      const badge = card.querySelector(".badge use");
+      const pill = document.querySelector(".pill");
+      const minButton = card.querySelector("[data-min]");
+
+      // Default spot: above the dock, over the sidebar and calendar, left of the grid.
+      const box = { x: 12, y: 900 - 56 - 460, w: 400, h: 460 };
+      let state = "closed";
+      let message = "";
+      let timer;
+
+      function place() {
+        Object.assign(card.style, {
+          left: `${box.x}px`,
+          top: `${box.y}px`,
+          width: `${box.w}px`,
+          height: `${box.h}px`,
+        });
+      }
+
+      function render() {
+        clearTimeout(timer);
+        card.hidden = state === "closed";
+        pill.setAttribute("aria-expanded", String(state !== "closed"));
+        document.querySelector(`input[name=s][value=${state}]`).checked = true;
+        card.dataset.state = state;
+        if (state === "closed") return;
+
+        title.textContent = {
+          editing: "Nahlásit problém",
+          sending: "Nahlásit problém",
+          sent: "Hlášení odesláno",
+          failed: "Nahlásit problém",
+        }[state];
+        badge.setAttribute("href", state === "sent" ? "#i-check" : "#i-warn");
+
+        if (state === "sent") {
+          body.innerHTML = `
+            <div class="sent" role="status">
+              <span class="ok"><svg class="i"><use href="#i-check" /></svg></span>
+              <h3>Díky, IT oddělení to má</h3>
+              <p>Hlášení odešlo i se záznamem obrazovky.</p>
+              <p class="ref">Číslo hlášení <b>#1042</b></p>
+            </div>`;
+          foot.innerHTML = `
+            <span class="note">Stav najdete v helpdesku.</span>
+            <button type="button" class="btn primary" data-act="close">Zavřít</button>`;
+          foot.querySelector("button").focus();
+          return;
+        }
+
+        body.replaceChildren(
+          document.querySelector("#form").content.cloneNode(true),
+        );
+        const text = body.querySelector("textarea");
+        text.value = message;
+        text.addEventListener("input", () => (message = text.value));
+        const sending = state === "sending";
+        text.disabled = sending;
+        body
+          .querySelectorAll(".chip")
+          .forEach((chip) => (chip.disabled = sending));
+
+        if (state === "failed") {
+          body.insertAdjacentHTML(
+            "afterbegin",
+            `<div class="banner error" role="alert">
+              <svg class="i"><use href="#i-alert" /></svg>
+              <div><h3>Nepodařilo se odeslat</h3>
+              <p>Server helpdesku neodpovídá (503). Text i záznam zůstávají.</p></div>
+            </div>`,
+          );
+        }
+
+        foot.innerHTML = {
+          editing: `
+            <span class="note">Odešle se IT oddělení</span>
+            <button type="button" class="btn" data-act="close">Zrušit</button>
+            <button type="button" class="btn primary" data-act="send">Odeslat <kbd>${KEY}</kbd></button>`,
+          sending: `
+            <span class="note">Nahrávám záznam…</span>
+            <button type="button" class="btn primary" disabled><span class="spinner"></span>Odesílám…</button>`,
+          failed: `
+            <span class="note">Odešle se IT oddělení</span>
+            <button type="button" class="btn" data-act="close">Zrušit</button>
+            <button type="button" class="btn retry" data-act="send">Zkusit znovu</button>`,
+        }[state];
+
+        if (state === "editing") text.focus();
+        if (state === "failed") foot.querySelector(".retry").focus();
+        if (sending) timer = setTimeout(() => setState("sent"), 1600);
+      }
+
+      function setState(next) {
+        if (next === "editing" && state === "closed") message = "";
+        state = next;
+        card.classList.remove("minimized");
+        render();
+      }
+
+      function send() {
+        if (state === "editing" || state === "failed") setState("sending");
+      }
+
+      // Controls above the frame
+      document.querySelectorAll("input[name=s]").forEach((input) =>
+        input.addEventListener("change", () => {
+          if (input.value === "editing" || input.value === "failed")
+            message = EXAMPLE;
+          state = input.value;
+          card.classList.remove("minimized");
+          render();
+        }),
+      );
+
+      pill.addEventListener("click", () =>
+        setState(state === "closed" ? "editing" : "closed"),
+      );
+      card
+        .querySelector("[data-close]")
+        .addEventListener("click", () => setState("closed"));
+      minButton.addEventListener("click", () => {
+        const min = card.classList.toggle("minimized");
+        minButton
+          .querySelector("use")
+          .setAttribute("href", min ? "#i-restore" : "#i-min");
+        minButton.title = min ? "Obnovit" : "Minimalizovat";
+        // Keep the collapsed bar where the bottom edge was, so it stays near the dock.
+        const shift = box.h - 42;
+        box.y = Math.max(0, box.y + (min ? shift : -shift));
+        if (!min) box.y = Math.min(box.y, FRAME_H - box.h);
+        place();
+      });
+      foot.addEventListener("click", (event) => {
+        const act = event.target.closest("[data-act]")?.dataset.act;
+        if (act === "close") setState("closed");
+        if (act === "send") send();
+      });
+      body.addEventListener("click", (event) => {
+        const chip = event.target.closest(".chip");
+        if (chip)
+          chip.setAttribute(
+            "aria-pressed",
+            String(chip.ariaPressed !== "true"),
+          );
+      });
+      card.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && state !== "sending") setState("closed");
+        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          send();
+        }
+      });
+
+      // Drag and resize, in frame pixels (pointer deltas divided by the zoom), clamped to the frame.
+      function track(event, apply) {
+        if (event.button !== 0 || event.target.closest("button")) return;
+        event.preventDefault();
+        const zoom = Number(
+          document.querySelector("input[name=z]:checked").value,
+        );
+        const start = { ...box };
+        const move = (e) => {
+          apply(
+            start,
+            (e.clientX - event.clientX) / zoom,
+            (e.clientY - event.clientY) / zoom,
+          );
+          place();
+        };
+        const end = () => {
+          window.removeEventListener("pointermove", move);
+          window.removeEventListener("pointerup", end);
+        };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", end);
+      }
+
+      const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+      card.querySelector(".head").addEventListener("pointerdown", (event) =>
+        track(event, (start, dx, dy) => {
+          const h = card.offsetHeight;
+          box.x = clamp(start.x + dx, 0, FRAME_W - box.w);
+          box.y = clamp(start.y + dy, 0, FRAME_H - h);
+        }),
+      );
+
+      card.querySelectorAll(".grip").forEach((grip) => {
+        const dir = grip.dataset.dir;
+        grip.addEventListener("pointerdown", (event) =>
+          track(event, (start, dx, dy) => {
+            const right = start.x + start.w;
+            const bottom = start.y + start.h;
+            if (dir.includes("e"))
+              box.w = clamp(start.w + dx, MIN_W, FRAME_W - start.x);
+            if (dir.includes("s"))
+              box.h = clamp(start.h + dy, MIN_H, FRAME_H - start.y);
+            if (dir.includes("w")) {
+              box.x = clamp(start.x + dx, 0, right - MIN_W);
+              box.w = right - box.x;
+            }
+            if (dir.includes("n")) {
+              box.y = clamp(start.y + dy, 0, bottom - MIN_H);
+              box.h = bottom - box.y;
+            }
+          }),
+        );
+      });
+
+      place();
+      state = "editing";
+      message = EXAMPLE;
+      render();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,1974 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>A – Nahlásit problém | Návody</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --header: #1c5084;
+        --sidebar: #2a5a8a;
+        --titlebar: #163d62;
+        --content: #f0f0f4;
+        --lavender: #ddddf5;
+        --green: #90e092;
+        --orange: #f8a841;
+        --red: #e09092;
+        --ink: #1d2430;
+        --muted: #5b6476;
+        --line: #d4d6e0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #d9dde3;
+        color: var(--ink);
+        font:
+          14px/1.4 "Fira Sans",
+          "Segoe UI",
+          sans-serif;
+      }
+      button,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      svg {
+        width: 16px;
+        height: 16px;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      /* ---------- Page around the frame ---------- */
+      .doc {
+        max-width: 1600px;
+        margin: 0 auto;
+        padding: 24px 24px 16px;
+      }
+      .doc h1 {
+        margin: 0 0 8px;
+        font-size: 26px;
+        font-weight: 500;
+      }
+      .doc p {
+        max-width: 80ch;
+        margin: 0 0 16px;
+        color: var(--muted);
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 32px;
+        color: var(--muted);
+      }
+      .controls fieldset {
+        display: flex;
+        gap: 12px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      .controls legend {
+        float: left;
+        margin-right: 4px;
+        font-weight: 500;
+        color: var(--ink);
+      }
+      .stage {
+        max-width: 1600px;
+        margin: 0 auto 40px;
+        padding: 0 24px;
+      }
+      body:has(#z75:checked) .frame {
+        zoom: 0.75;
+      }
+      body:has(#z50:checked) .frame {
+        zoom: 0.5;
+      }
+      .frame {
+        position: relative;
+        width: 1600px;
+        height: 900px;
+        overflow: hidden;
+        background: url(../chameleon-cekarna.png) no-repeat 0 0;
+        box-shadow: 0 0 0 1px #b9c0ca;
+      }
+
+      /* ---------- Sidebar footer entry ---------- */
+      .foot {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 230px;
+        padding: 8px 0;
+        background: var(--sidebar);
+        border-top: 1px solid #ffffff26;
+        color: #fff;
+      }
+      .foot button {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        width: 100%;
+        border: 0;
+        background: none;
+        text-align: left;
+        cursor: pointer;
+      }
+      .foot button:hover {
+        background: #ffffff14;
+      }
+      .foot button:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: -2px;
+      }
+      .help {
+        height: 32px;
+        padding: 0 8px 0 16px;
+        font-size: 13px;
+        color: #ffffffcc;
+      }
+      .help svg {
+        width: 18px;
+        height: 18px;
+        margin: 0 8px;
+      }
+      .help kbd {
+        margin-left: auto;
+      }
+      .report {
+        height: 52px;
+        padding: 0 8px;
+      }
+      .report[aria-expanded="true"] {
+        background: #50769c;
+      }
+      .report .ico {
+        position: relative;
+        display: grid;
+        place-items: center;
+        width: 50px;
+        height: 36px;
+      }
+      .report .ico svg {
+        width: 30px;
+        height: 30px;
+        stroke-width: 1.6;
+      }
+      .report .dot {
+        position: absolute;
+        top: 2px;
+        right: 6px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--orange);
+        box-shadow: 0 0 0 2px var(--sidebar);
+      }
+      .report[aria-expanded="true"] .dot {
+        box-shadow: 0 0 0 2px #50769c;
+      }
+      .report b {
+        display: block;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .report small {
+        display: block;
+        font-size: 11px;
+        color: #ffffffb3;
+      }
+      kbd {
+        display: inline-block;
+        min-width: 20px;
+        padding: 0 4px;
+        border-radius: 3px;
+        font:
+          11px/18px "Fira Sans",
+          sans-serif;
+        text-align: center;
+        color: inherit;
+        background: #00000014;
+        box-shadow: inset 0 -1px 0 #00000026;
+      }
+      .foot kbd {
+        background: #ffffff1f;
+        box-shadow: none;
+      }
+
+      /* ---------- Window ---------- */
+      .win {
+        position: absolute;
+        display: flex;
+        flex-direction: column;
+        min-width: 360px;
+        min-height: 260px;
+        background: var(--content);
+        border: 1px solid var(--titlebar);
+        box-shadow:
+          0 2px 4px #0b223a33,
+          0 12px 32px #0b223a59;
+      }
+      .win[hidden] {
+        display: none;
+      }
+      .bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 0 0 12px;
+        color: #fff;
+        background: var(--titlebar);
+        cursor: move;
+        user-select: none;
+      }
+      .bar h2 {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .bar .sub {
+        font-size: 12px;
+        color: #ffffffa6;
+      }
+      .bar .close {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 32px;
+        margin-left: auto;
+        border: 0;
+        background: none;
+        color: #ffffffcc;
+        cursor: pointer;
+      }
+      .bar .close:hover {
+        color: #fff;
+        background: #d33;
+      }
+      .bar .close:disabled {
+        opacity: 0.35;
+        background: none;
+        cursor: default;
+      }
+      .body {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 16px;
+        min-height: 0;
+        padding: 16px;
+        overflow: auto;
+      }
+      .field {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 96px;
+      }
+      .field label {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .field label span {
+        font-weight: 400;
+        color: var(--muted);
+      }
+      textarea {
+        flex: 1;
+        width: 100%;
+        min-height: 64px;
+        padding: 8px;
+        border: 1px solid #a9b0c0;
+        border-radius: 2px;
+        background: #fff;
+        font-size: 14px;
+        resize: none;
+      }
+      textarea:focus {
+        outline: 2px solid #4d86c0;
+        outline-offset: -1px;
+        border-color: transparent;
+      }
+      textarea:disabled {
+        color: var(--muted);
+        background: #f7f7fa;
+      }
+      .attach h3 {
+        margin: 0 0 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .attach ul {
+        display: grid;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 13px;
+      }
+      .attach li {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .attach li > svg {
+        color: #2f8a3a;
+      }
+      .attach .meta {
+        color: var(--muted);
+      }
+      .chip {
+        padding: 0 6px;
+        border-radius: 9px;
+        font-size: 12px;
+        line-height: 18px;
+        color: #7a1f22;
+        background: #f3d3d4;
+      }
+      .foot-bar {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 8px 16px;
+        border-top: 1px solid var(--line);
+        background: #e7e7ef;
+      }
+      .foot-bar .note {
+        margin-right: auto;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 12px;
+        border: 1px solid #0000001f;
+        border-radius: 2px;
+        font-size: 14px;
+        background: var(--lavender);
+        cursor: pointer;
+      }
+      .btn:hover {
+        filter: brightness(0.96);
+      }
+      .btn:focus-visible {
+        outline: 2px solid var(--header);
+        outline-offset: 1px;
+      }
+      .btn:disabled {
+        cursor: default;
+        opacity: 0.7;
+        filter: none;
+      }
+      .btn.primary {
+        font-weight: 500;
+        background: var(--green);
+      }
+      .btn.warn {
+        font-weight: 500;
+        background: var(--orange);
+      }
+      .btn kbd {
+        margin-right: -4px;
+        color: #1d243099;
+      }
+      .spin {
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          rotate: 360deg;
+        }
+      }
+
+      /* Result states */
+      .result {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        text-align: center;
+      }
+      .result .badge {
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: var(--green);
+      }
+      .result.err .badge {
+        background: var(--red);
+      }
+      .result .badge svg {
+        width: 24px;
+        height: 24px;
+        stroke-width: 2.4;
+      }
+      .result h3 {
+        margin: 8px 0 0;
+        font-size: 16px;
+        font-weight: 600;
+      }
+      .result p {
+        max-width: 36ch;
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .result .num {
+        margin-top: 8px;
+        padding: 4px 12px;
+        border: 1px solid var(--line);
+        border-radius: 2px;
+        background: #fff;
+        font-size: 13px;
+      }
+      .result .num b {
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      .result code {
+        font:
+          12px ui-monospace,
+          monospace;
+        color: #7a1f22;
+      }
+
+      /* Resize handles: 6px edges, 12px corners */
+      .rz {
+        position: absolute;
+        z-index: 1;
+      }
+      .rz.n,
+      .rz.s {
+        left: 8px;
+        right: 8px;
+        height: 6px;
+        cursor: ns-resize;
+      }
+      .rz.e,
+      .rz.w {
+        top: 8px;
+        bottom: 8px;
+        width: 6px;
+        cursor: ew-resize;
+      }
+      .rz.n {
+        top: -3px;
+      }
+      .rz.s {
+        bottom: -3px;
+      }
+      .rz.e {
+        right: -3px;
+      }
+      .rz.w {
+        left: -3px;
+      }
+      .rz.ne,
+      .rz.nw,
+      .rz.se,
+      .rz.sw {
+        width: 12px;
+        height: 12px;
+      }
+      .rz.nw {
+        top: -4px;
+        left: -4px;
+        cursor: nwse-resize;
+      }
+      .rz.se {
+        right: -4px;
+        bottom: -4px;
+        cursor: nwse-resize;
+      }
+      .rz.ne {
+        top: -4px;
+        right: -4px;
+        cursor: nesw-resize;
+      }
+      .rz.sw {
+        bottom: -4px;
+        left: -4px;
+        cursor: nesw-resize;
+      }
+      /* visible grip in the bottom-right corner */
+      .grip {
+        position: absolute;
+        right: 2px;
+        bottom: 2px;
+        width: 10px;
+        height: 10px;
+        background: linear-gradient(
+          135deg,
+          transparent 45%,
+          #8d93a6 45% 55%,
+          transparent 55% 70%,
+          #8d93a6 70% 80%,
+          transparent 80%
+        );
+        pointer-events: none;
+      }
+
+      /* ================= Additions for the Návody tab ================= */
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      .help[aria-expanded="true"] {
+        color: #fff;
+        background: #50769c;
+      }
+      .win.anim {
+        transition:
+          width 0.15s ease-out,
+          height 0.15s ease-out,
+          top 0.15s ease-out,
+          left 0.15s ease-out;
+      }
+      .win.max .rz,
+      .win.max .grip {
+        display: none;
+      }
+
+      /* Tabs live in the 32px title bar; the active tab takes the window
+         background so it reads as part of the content below it. */
+      .bar {
+        padding-left: 4px;
+        gap: 0;
+      }
+      .tabs {
+        display: flex;
+        align-self: flex-end;
+        gap: 2px;
+        height: 28px;
+      }
+      .tab {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 2px 2px 0 0;
+        font-size: 13px;
+        font-weight: 500;
+        color: #ffffffb3;
+        background: none;
+        cursor: pointer;
+      }
+      .tab svg {
+        width: 14px;
+        height: 14px;
+      }
+      .tab:hover {
+        color: #fff;
+        background: #ffffff14;
+      }
+      .tab[aria-selected="true"] {
+        color: var(--ink);
+        background: var(--content);
+      }
+      .tab:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: -2px;
+      }
+      .bar .wbtn {
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 32px;
+        border: 0;
+        background: none;
+        color: #ffffffcc;
+        cursor: pointer;
+      }
+      .bar .wbtn:first-of-type {
+        margin-left: auto;
+      }
+      .bar .wbtn:hover {
+        color: #fff;
+        background: #ffffff1f;
+      }
+      .bar .close {
+        margin-left: 0;
+      }
+      .bar .close:hover {
+        background: #d33;
+      }
+      .pane {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        min-height: 0;
+      }
+      .pane[hidden] {
+        display: none;
+      }
+
+      /* ---------- Manual list ---------- */
+      .sbox {
+        display: grid;
+        gap: 4px;
+        padding: 16px 16px 8px;
+      }
+      .search {
+        position: relative;
+      }
+      .search > svg {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        color: var(--muted);
+        pointer-events: none;
+      }
+      .search input {
+        width: 100%;
+        height: 32px;
+        padding: 0 32px;
+        border: 1px solid #a9b0c0;
+        border-radius: 2px;
+        background: #fff;
+        font-size: 14px;
+      }
+      .search input::-webkit-search-cancel-button {
+        display: none;
+      }
+      .search input:focus {
+        outline: 2px solid #4d86c0;
+        outline-offset: -1px;
+        border-color: transparent;
+      }
+      .search .clear {
+        position: absolute;
+        top: 0;
+        right: 0;
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
+        border: 0;
+        background: none;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .search .clear[hidden] {
+        display: none;
+      }
+      .search .clear:hover {
+        color: var(--ink);
+      }
+      .count {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .list-body {
+        padding-top: 8px;
+      }
+      .sec h3 {
+        display: flex;
+        gap: 4px;
+        margin: 0 0 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .sec h3 b {
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .card {
+        border: 1px solid var(--line);
+        border-radius: 2px;
+        background: #fff;
+      }
+      .card > * + * {
+        border-top: 1px solid #e6e7ee;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 16px 1fr auto;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 32px;
+        padding: 4px 8px;
+        border: 0;
+        border-radius: 2px;
+        background: none;
+        font-size: 13px;
+        text-align: left;
+        cursor: pointer;
+      }
+      .row:hover {
+        background: #e4e6f4;
+      }
+      .row:focus-visible {
+        outline: 2px solid var(--header);
+        outline-offset: -2px;
+      }
+      .row > svg {
+        color: var(--header);
+      }
+      .row .meta {
+        font-size: 12px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .card .row {
+        min-height: 40px;
+        border-radius: 0;
+      }
+      .row .t small {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      details {
+        border-bottom: 1px solid var(--line);
+      }
+      summary {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 32px;
+        padding: 0 4px;
+        font-size: 13px;
+        font-weight: 600;
+        list-style: none;
+        cursor: pointer;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary:hover {
+        background: #e4e6f4;
+      }
+      summary > svg {
+        color: var(--muted);
+        transition: rotate 0.12s;
+      }
+      details[open] > summary > svg {
+        rotate: 90deg;
+      }
+      summary span {
+        font-weight: 400;
+        color: var(--muted);
+      }
+      summary .n {
+        margin-left: auto;
+        font-size: 12px;
+      }
+      details .rows {
+        padding: 0 0 8px 20px;
+      }
+      .hint {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .link {
+        padding: 0;
+        border: 0;
+        background: none;
+        font-size: inherit;
+        color: var(--header);
+        text-decoration: underline;
+        cursor: pointer;
+      }
+      mark {
+        padding: 0 1px;
+        border-radius: 2px;
+        color: inherit;
+        background: #ffe27a;
+      }
+
+      /* Search results */
+      .hit .row {
+        font-weight: 500;
+      }
+      .snip {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        align-items: baseline;
+        gap: 8px;
+        width: 100%;
+        padding: 4px 8px 6px 32px;
+        border: 0;
+        background: none;
+        font-size: 12px;
+        line-height: 1.45;
+        text-align: left;
+        color: #3a4252;
+        cursor: pointer;
+      }
+      .card > .snip {
+        border-top: 0;
+      }
+      .snip:hover {
+        background: #e4e6f4;
+      }
+      .snip:focus-visible {
+        outline: 2px solid var(--header);
+        outline-offset: -2px;
+      }
+      .pg {
+        padding: 0 6px;
+        border-radius: 9px;
+        font-size: 11px;
+        line-height: 18px;
+        white-space: nowrap;
+        color: var(--header);
+        background: var(--lavender);
+      }
+      .empty {
+        display: grid;
+        gap: 8px;
+        justify-items: center;
+        padding: 32px 16px;
+        text-align: center;
+        color: var(--muted);
+      }
+      .empty svg {
+        width: 32px;
+        height: 32px;
+        stroke-width: 1.5;
+      }
+
+      /* ---------- Reader ---------- */
+      .rhead {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 8px 8px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      .rhead .t {
+        flex: 1;
+        min-width: 0;
+      }
+      .rhead .t b {
+        display: block;
+        overflow: hidden;
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .rhead .t small {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .btn.icon {
+        justify-content: center;
+        width: 32px;
+        padding: 0;
+      }
+      .btn.ghost {
+        border-color: transparent;
+        background: none;
+      }
+      .btn.ghost:hover {
+        background: #e4e6f4;
+        filter: none;
+      }
+      .sheet-wrap {
+        flex: 1;
+        min-height: 0;
+        padding: 16px;
+        overflow: auto;
+        background: #c9cdd8;
+      }
+      .sheet {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 24px 24px 32px;
+        background: #fff;
+        box-shadow: 0 1px 3px #0b223a40;
+        font-size: 13px;
+        line-height: 1.55;
+      }
+      .sheet .run {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 16px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid #e6e7ee;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .sheet h4 {
+        margin: 0 0 8px;
+        font-size: 16px;
+        font-weight: 600;
+        color: var(--header);
+      }
+      .sheet p {
+        margin: 0 0 16px;
+      }
+      .sheet img {
+        display: block;
+        width: 100%;
+        border: 1px solid var(--line);
+      }
+      .sheet figcaption {
+        margin-top: 4px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .sheet figure {
+        margin: 0;
+      }
+      .pager {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .pager span {
+        min-width: 64px;
+        font-size: 13px;
+        text-align: center;
+      }
+      .qchip {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 24px;
+        padding: 0 4px 0 8px;
+        border: 0;
+        border-radius: 12px;
+        font-size: 12px;
+        background: #ffe27a;
+        cursor: pointer;
+      }
+      .qchip svg {
+        width: 12px;
+        height: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="doc">
+      <h1>A – okno se záložkami Nahlásit problém | Návody</h1>
+      <p>
+        Jedno okno, dvě záložky přímo v 32px titulku (aktivní záložka splývá s
+        obsahem). Obě položky v patičce menu otevírají totéž okno na své
+        záložce; F1 otevře Návody. Okno je ukotvené u patičky menu (levý dolní
+        roh drží místo) a každý pohled si pamatuje vlastní velikost: hlášení
+        392×440, seznam návodů 392×552 (vyšší, ale pořád jen nad kalendářem),
+        čtení 760×552 – při čtení návodu se okno rozšíří přes levou část
+        tabulky, protože uživatel v tu chvíli čte, ne pracuje s tabulkou; „Zpět“
+        ho vrátí. Zavřením se okno jen skryje: hledání, výsledky, otevřený návod
+        i posun zůstanou.
+      </p>
+      <div class="controls">
+        <fieldset>
+          <legend>Zoom</legend>
+          <label
+            ><input type="radio" name="zoom" id="z100" checked /> 100 %</label
+          >
+          <label><input type="radio" name="zoom" id="z75" /> 75 %</label>
+          <label><input type="radio" name="zoom" id="z50" /> 50 %</label>
+        </fieldset>
+        <fieldset id="states">
+          <legend>Stav</legend>
+          <label
+            ><input type="radio" name="state" value="closed" /> Zavřeno</label
+          >
+          <label
+            ><input type="radio" name="state" value="report" /> Nahlásit
+            (psaní)</label
+          >
+          <label
+            ><input type="radio" name="state" value="docs" checked /> Návody
+            (seznam)</label
+          >
+          <label
+            ><input type="radio" name="state" value="search" /> Návody
+            (hledání)</label
+          >
+          <label
+            ><input type="radio" name="state" value="reader" /> Návod
+            (čtení)</label
+          >
+        </fieldset>
+      </div>
+    </header>
+
+    <main class="stage">
+      <div class="frame" id="frame">
+        <nav class="foot" aria-label="Podpora">
+          <button
+            type="button"
+            class="help"
+            id="entry-docs"
+            data-tab="docs"
+            title="Návody k této obrazovce (F1)"
+          >
+            <svg viewBox="0 0 24 24">
+              <path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z" />
+              <path d="M4 20a2 2 0 0 0 2 1h13v-3" />
+            </svg>
+            Návody k obrazovce
+            <kbd>F1</kbd>
+          </button>
+          <button
+            type="button"
+            class="report"
+            id="entry-report"
+            data-tab="report"
+          >
+            <span class="ico">
+              <svg viewBox="0 0 24 24">
+                <path d="M4 4h16v12H9l-5 4Z" />
+                <path d="M12 7.5v4" />
+                <path d="M12 13.6v.1" />
+              </svg>
+              <span class="dot" title="Záznam obrazovky běží"></span>
+            </span>
+            <span>
+              <b>Nahlásit problém</b>
+              <small>IT dostane záznam posl. 15 s</small>
+            </span>
+          </button>
+        </nav>
+
+        <section class="win" id="win" aria-label="Podpora Chameleon">
+          <div class="bar" id="bar">
+            <div class="tabs" role="tablist">
+              <button
+                type="button"
+                class="tab"
+                role="tab"
+                id="tab-report"
+                data-tab="report"
+                aria-controls="p-report"
+              >
+                <svg viewBox="0 0 24 24">
+                  <path d="M4 4h16v12H9l-5 4Z" />
+                  <path d="M12 7.5v4M12 13.6v.1" />
+                </svg>
+                Nahlásit problém
+              </button>
+              <button
+                type="button"
+                class="tab"
+                role="tab"
+                id="tab-docs"
+                data-tab="docs"
+                aria-controls="p-list"
+              >
+                <svg viewBox="0 0 24 24">
+                  <path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z" />
+                  <path d="M4 20a2 2 0 0 0 2 1h13v-3" />
+                </svg>
+                Návody
+              </button>
+            </div>
+            <button
+              type="button"
+              class="wbtn"
+              id="max"
+              aria-label="Zvětšit"
+              title="Zvětšit na celou obrazovku"
+            ></button>
+            <button
+              type="button"
+              class="wbtn close"
+              id="close"
+              aria-label="Zavřít"
+              title="Zavřít (Esc)"
+            >
+              <svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+
+          <div
+            class="pane"
+            id="p-report"
+            role="tabpanel"
+            aria-labelledby="tab-report"
+          >
+            <div class="body" id="body"></div>
+            <div class="foot-bar" id="actions"></div>
+          </div>
+
+          <div
+            class="pane"
+            id="p-list"
+            role="tabpanel"
+            aria-labelledby="tab-docs"
+          >
+            <div class="sbox">
+              <div class="search">
+                <svg viewBox="0 0 24 24">
+                  <circle cx="11" cy="11" r="6.5" />
+                  <path d="m16 16 4.5 4.5" />
+                </svg>
+                <input
+                  type="search"
+                  id="q"
+                  placeholder="Hledat v názvech i textu návodů…"
+                  aria-label="Hledat v návodech"
+                  autocomplete="off"
+                />
+                <button
+                  type="button"
+                  class="clear"
+                  id="clear"
+                  aria-label="Vymazat hledání"
+                  hidden
+                >
+                  <svg viewBox="0 0 24 24">
+                    <path d="m6 6 12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </div>
+              <div class="count" id="count" aria-live="polite"></div>
+            </div>
+            <div class="body list-body" id="list-body">
+              <div id="browse" style="display: contents"></div>
+              <div id="results" style="display: contents" hidden></div>
+            </div>
+          </div>
+
+          <div
+            class="pane"
+            id="p-reader"
+            role="tabpanel"
+            aria-labelledby="tab-docs"
+          >
+            <div class="rhead">
+              <button
+                type="button"
+                class="btn ghost icon"
+                id="back"
+                title="Zpět na seznam (Alt+←)"
+                aria-label="Zpět na seznam"
+              >
+                <svg viewBox="0 0 24 24">
+                  <path d="M19 12H5M11 6l-6 6 6 6" />
+                </svg>
+              </button>
+              <div class="t">
+                <b id="r-title"></b><small id="r-meta"></small>
+              </div>
+              <a
+                class="btn ghost icon"
+                id="r-ext"
+                href="#"
+                target="_blank"
+                title="Otevřít PDF v novém okně"
+                aria-label="Otevřít PDF v novém okně"
+              >
+                <svg viewBox="0 0 24 24">
+                  <path
+                    d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"
+                  />
+                </svg>
+              </a>
+            </div>
+            <div class="sheet-wrap" id="sheet-wrap">
+              <article class="sheet" id="sheet"></article>
+            </div>
+            <div class="foot-bar">
+              <span class="note" id="r-note"></span>
+              <div class="pager">
+                <button
+                  type="button"
+                  class="btn icon"
+                  id="prev"
+                  aria-label="Předchozí strana"
+                >
+                  <svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6" /></svg>
+                </button>
+                <span id="r-page"></span>
+                <button
+                  type="button"
+                  class="btn icon"
+                  id="next"
+                  aria-label="Další strana"
+                >
+                  <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <span class="grip"></span>
+          <span class="rz n" data-dir="n"></span>
+          <span class="rz s" data-dir="s"></span>
+          <span class="rz e" data-dir="e"></span>
+          <span class="rz w" data-dir="w"></span>
+          <span class="rz nw" data-dir="nw"></span>
+          <span class="rz ne" data-dir="ne"></span>
+          <span class="rz sw" data-dir="sw"></span>
+          <span class="rz se" data-dir="se"></span>
+        </section>
+      </div>
+    </main>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const frame = $("frame");
+      const win = $("win");
+      const MOD = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl";
+      const MIN = { w: 360, h: 260 };
+      const FRAME = { w: 1600, h: 900 };
+
+      const icon = (d) => `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`;
+      const CHECK = icon("m5 12 5 5 9-10");
+      const SEND = icon("M4 12 20 4l-6 16-3-7Z");
+      const SPIN = `<svg viewBox="0 0 24 24" class="spin"><path d="M12 3a9 9 0 1 0 9 9"/></svg>`;
+      const RETRY = icon("M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7");
+      const BANG = icon("M12 6v8M12 18v.1");
+      const FILE = icon(
+        "M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7ZM14 3v4h4M9 13h6M9 17h4",
+      );
+      const CHEV = icon("m9 6 6 6-6 6");
+      const MAXI = icon("M5 5h14v14H5Z");
+      const RESTORE = icon("M8 8h11v11H8ZM5 16V5h11");
+      const SEARCH = `<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>`;
+      const X = icon("m6 6 12 12M18 6 6 18");
+
+      // ---------- Data: manual list from materials/navody_SONIS.csv ----------
+      const MANUALS = [
+        [
+          1,
+          "Nastavení webového prohlížeče na Google Chrome",
+          "SONIS",
+          "Obecné",
+        ],
+        [2, "eMeDocS", "SONIS", "Obecné"],
+        [3, "Pravidla pro aktualizace programů Chameleona", "SONIS", "Obecné"],
+        [4, "Novinky Chameleon – 2026", "SONIS", "Obecné"],
+        [5, "Novinky Chameleon – 2025", "SONIS", "Obecné"],
+        [6, "NIS – Havárie, šablony dokumentů", "SONIS", "Obecné"],
+        [7, "Přihlášení do SONIS", "SONIS", "Obecné"],
+        [8, "Chameleon – základní ovládání", "SONIS", "Obecné"],
+        [
+          9,
+          "Výběr pacienta v GF pomocí čtečky QR kódů pro SONIS",
+          "SONIS",
+          "Obecné",
+        ],
+        [10, "Kartotéka", "SONIS", "Obecné"],
+        [11, "Kompletní dokumentace pacienta", "SONIS", "Obecné"],
+        [12, "Návod k obsluze Dokumentace 2", "SONIS", "Obecné"],
+        [13, "Poznámka", "SONIS", "Obecné"],
+        [14, "Příjem pacienta", "SONIS", "Obecné"],
+        [15, "Překlad pacienta", "SONIS", "Obecné"],
+        [16, "Propuštění pacienta", "SONIS", "Obecné"],
+        [17, "Propustka pacienta", "SONIS", "Obecné"],
+        [18, "Laboratoř – žádanky, výsledky", "SONIS", "Obecné"],
+        [19, "Transfúze – žádanky, záznam podání", "SONIS", "Obecné"],
+        [20, "Odběry biologického materiálu", "SONIS", "Obecné"],
+        [21, "Přehledy – Qlik Sense", "SONIS", "Obecné"],
+        [22, "Objednací knihy", "SONIS", "Obecné"],
+        [23, "Návod na tvorbu nástěnek SONIS", "SONIS", "Obecné"],
+        [24, "Operativa", "SONIS", "Obecné"],
+        [25, "Převzetí na sál, předání na oddělení", "SONIS", "Obecné"],
+        [26, "Ověření pojištěnce přes službu B2B", "SONIS", "Obecné"],
+        [27, "Přehled přijatých a propuštěných pacientů", "SONIS", "Obecné"],
+        [28, "Druhý názor – administrace", "SONIS", "Obecné"],
+        [
+          29,
+          "Základy ovládání RDG modulu – dokumentátor/ka",
+          "SONIS",
+          "Obecné",
+        ],
+        [30, "Základy ovládání RDG modulu – asistent/ka", "SONIS", "Obecné"],
+        [31, "Základy ovládání RT modulu – dokumentátor/ka", "SONIS", "Obecné"],
+        [32, "Účtování v modulu RT", "SONIS", "Obecné"],
+        [33, "Používání konfigurace osobních textů", "SONIS", "Obecné"],
+        [34, "Zpráva intervence koordinátora", "SONIS", "Obecné"],
+        [35, "Evidence zdravotnických prostředků", "SONIS", "Obecné"],
+        [36, "Elektronické objednávání do Ústavní lékárny", "SONIS", "Obecné"],
+        [37, "Konzilia – žádanka a zápis", "SONIS", "Lékař"],
+        [38, "Indikační komise – žádanky, zápis", "SONIS", "Lékař"],
+        [39, "Zadávání EZBK v SONIS", "SONIS", "Lékař"],
+        [40, "Zadávání IZP v SONIS", "SONIS", "Lékař"],
+        [41, "Ambulance, zprávy", "SONIS", "Lékař"],
+        [42, "Ambulantní zpráva – průběžné ukládání", "SONIS", "Lékař"],
+        [43, "Hospitalizace", "SONIS", "Lékař"],
+        [44, "Hospitalizace – Medikační karta", "SONIS", "Lékař"],
+        [
+          45,
+          "Hospitalizace – Medikační karta – číselník léků",
+          "SONIS",
+          "Lékař",
+        ],
+        [46, "Hospitalizace – Domácí péče – žádanka", "SONIS", "Lékař"],
+        [47, "List o prohlídce zemřelého", "SONIS", "Lékař"],
+        [48, "Chemoterapie – základy", "SONIS", "Lékař"],
+        [49, "Chemoterapie – podrobně", "SONIS", "Lékař"],
+        [50, "Chemoterapie – schválení", "SONIS", "Lékař"],
+        [51, "Nechemoterapie", "SONIS", "Lékař"],
+        [52, "Recept", "SONIS", "Lékař"],
+        [53, "Základy ovládání RT modulu – lékař/ka", "SONIS", "Lékař"],
+        [54, "Preventivní péče", "SONIS", "Lékař"],
+        [55, "Hlášení zdravotní způsobilosti", "SONIS", "Lékař"],
+        [56, "Ambulance", "SONIS", "Sestra"],
+        [57, "Hospitalizace", "SONIS", "Sestra"],
+        [58, "Ošetřovatelská anamnéza", "SONIS", "Sestra"],
+        [59, "Strava pacientů", "SONIS", "Sestra"],
+        [60, "Práce se směnou sestry", "SONIS", "Sestra"],
+        [61, "Edukační záznam", "SONIS", "Sestra"],
+        [62, "Evidence cévních vstupů", "SONIS", "Sestra"],
+        [63, "Registrace dlouhodobého cévního vstupu", "SONIS", "Sestra"],
+        [
+          64,
+          "Ambulance pro hojení ran – Vykázání ošetření rány",
+          "SONIS",
+          "Sestra",
+        ],
+        [65, "Nutriční terapeut", "SONIS", "Nutriční terapeut"],
+        [
+          66,
+          "Nutriční terapeut – vykázání výživy",
+          "SONIS",
+          "Nutriční terapeut",
+        ],
+        [67, "Zápůjčky enterálních pump", "SONIS", "Nutriční terapeut"],
+        [68, "Patologie", "SONIS", "Patologie"],
+        [69, "Patologie – LIS Orpheus", "SONIS", "Patologie"],
+        [
+          70,
+          "Žádanky na vyšetření prováděná na ORDG",
+          "Žádanky, poukazy",
+          "Obecné",
+        ],
+        [
+          71,
+          "Žádanky na vyšetření prováděná na ORDG – přeobjednávání",
+          "Žádanky, poukazy",
+          "Obecné",
+        ],
+        [
+          72,
+          "Žádanky na vyšetření prováděná na ONM",
+          "Žádanky, poukazy",
+          "Obecné",
+        ],
+        [
+          73,
+          "Žádanka na farmakogenetické vyšetření CLG",
+          "Žádanky, poukazy",
+          "Obecné",
+        ],
+        [74, "Příkaz ke zdravotnímu transportu", "Žádanky, poukazy", "Obecné"],
+        [
+          75,
+          "Vyúčtování náhrady cestovních nákladů",
+          "Žádanky, poukazy",
+          "Obecné",
+        ],
+        [
+          76,
+          "Poukaz SZM (Poukaz na léčebnou a ortopedickou pomůcku)",
+          "Žádanky, poukazy",
+          "Obecné",
+        ],
+        [77, "Žádanky na sterilizaci", "SoPHIS", "Obecné"],
+        [78, "Potvrzení přijetí dodacího listu", "SoPHIS", "Obecné"],
+        [79, "Dekontaminační řád", "SoPHIS", "Obecné"],
+        [80, "Validační protokol – Chameleon", "Validační protokoly", "Obecné"],
+        [
+          81,
+          "Validační protokol – Lékárenský IS Apothéké",
+          "Validační protokoly",
+          "Obecné",
+        ],
+        [
+          82,
+          "Validační protokol – patologický systém Orpheus",
+          "Validační protokoly",
+          "Obecné",
+        ],
+        [
+          83,
+          "Validační protokol – laboratorní systém Orpheus",
+          "Validační protokoly",
+          "Obecné",
+        ],
+        [
+          84,
+          "Validační protokol – laboratorní systém Orpheus HLA – modul Biobanka",
+          "Validační protokoly",
+          "Obecné",
+        ],
+        [
+          85,
+          "Validační protokol – Amadeus – modul Sklad",
+          "Validační protokoly",
+          "Obecné",
+        ],
+      ].map(([id, title, section, role]) => ({
+        id,
+        title,
+        section,
+        role,
+        pages: 6 + ((id * 7) % 31),
+      }));
+      const byId = new Map(MANUALS.map((m) => [m.id, m]));
+
+      // Manuals tagged for the Čekárna screen (in the product: admin-set tags
+      // per module/screen).
+      const CONTEXT = { screen: "Čekárna", ids: [56, 41, 14, 22, 8] };
+
+      // Stand-in for text the server extracts from the uploaded PDFs.
+      const TEXT = {
+        53: {
+          12: [
+            "Žádosti čekající na vyřízení",
+            "Po odeslání žádanky na radioterapii čeká žádost na objednání pacienta na simulaci. Přehled najdete v modulu Radioterapie a požadavky v záložce Žádosti čekající na vyřízení. Vyberte pacienta v seznamu a v pravém panelu zkontrolujte odbornost, lokalitu a plánovanou strategii.",
+          ],
+          13: [
+            "Vyřízené žádosti",
+            "Po objednání pacienta na simulaci se žádost automaticky přesune do záložky Vyřízené žádosti. Pokud je potřeba termín změnit, použijte F3-Opravit; zrušení žádosti provede F5-Smazat.",
+          ],
+        },
+        22: {
+          3: [
+            "Objednání na termín",
+            "Pro objednání pacienta na konkrétní termín vyberte v kalendáři den a klikněte na volný čas v objednací knize. Pacienta zvolte přes Zvolit pacienta nebo načtením QR kódu.",
+          ],
+          7: [
+            "Zrušení objednání",
+            "Ve vybraném termínu zvolte Storno a uveďte důvod. Zrušené objednání zůstává v historii pacienta a v Čekárně se již nezobrazí.",
+          ],
+        },
+        56: {
+          5: [
+            "Čekárna",
+            "V Čekárně se pacient zobrazí po objednání nebo po ručním zápisu tlačítkem F4-Nový. Stav pacienta měníte tlačítky přišel, ošetření, čeká, odbavení a ukončeno v pravém panelu.",
+          ],
+          6: [
+            "Filtrování čekárny",
+            "Rychlé filtry nad tabulkou omezují zobrazení na Moje čekárna, Oddělení nebo Pracoviště. Do pole vedle filtrů lze psát jméno nebo rodné číslo.",
+          ],
+        },
+        41: {
+          4: [
+            "Nová ambulantní zpráva",
+            "Ze záznamu v Čekárně otevřete zprávu tlačítkem F3-Opravit. Rozepsaná zpráva se průběžně ukládá.",
+          ],
+        },
+        14: {
+          2: [
+            "Příjem z Čekárny",
+            "Pacienta, který přišel k hospitalizaci, přijmete z Čekárny přes Přijímací kancelář. Zkontrolujte pojišťovnu přes ověření B2B.",
+          ],
+        },
+      };
+
+      // ---------- State (survives closing the window) ----------
+      const SIZES = {
+        report: { w: 392, h: 440 },
+        list: { w: 392, h: 552 },
+        reader: { w: 760, h: 552 },
+      };
+      const rect = { x: 8, y: 240, ...SIZES.list };
+      let open = true;
+      let tab = "docs";
+      let docsView = "list";
+      let maximized = false;
+      let query = "";
+      let reader = { id: 53, page: 12, query: "" };
+      let reportState = "editing";
+      let message =
+        "Po uložení nové události v ambulanci se zobrazila chyba a záznam v čekárně zmizel.";
+      let view = "list";
+
+      // ---------- Text helpers ----------
+      const esc = (s) =>
+        s.replace(
+          /[&<>"]/g,
+          (c) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot" }[c]};`,
+        );
+      // Diacritics-insensitive, length-preserving fold: "objednani" finds "objednání".
+      const fold = (s) =>
+        [...s].map((c) => c.normalize("NFD")[0].toLowerCase()).join("");
+
+      function mark(text, q) {
+        if (!q) return esc(text);
+        const f = fold(text);
+        const fq = fold(q);
+        let out = "";
+        let i = 0;
+        for (
+          let at = f.indexOf(fq);
+          at !== -1;
+          at = f.indexOf(fq, at + fq.length)
+        ) {
+          out +=
+            esc(text.slice(i, at)) +
+            `<mark>${esc(text.slice(at, at + fq.length))}</mark>`;
+          i = at + fq.length;
+        }
+        return out + esc(text.slice(i));
+      }
+
+      function snippet(text, q) {
+        const at = fold(text).indexOf(fold(q));
+        let start = Math.max(0, at - 36);
+        let end = Math.min(text.length, at + q.length + 56);
+        if (start > 0) start = text.indexOf(" ", start) + 1;
+        if (end < text.length) end = text.lastIndexOf(" ", end);
+        return (
+          (start > 0 ? "…" : "") +
+          mark(text.slice(start, end), q) +
+          (end < text.length ? "…" : "")
+        );
+      }
+
+      const plural = (n, one, few, many) =>
+        n === 1 ? one : n >= 2 && n <= 4 ? few : many;
+
+      // ---------- Návody: browse ----------
+      function row(m, extra = "") {
+        return `<button type="button" class="row" data-open="${m.id}">${FILE}
+          <span class="t">${extra || esc(m.title)}</span><span class="meta">${m.pages} str.</span></button>`;
+      }
+
+      function renderBrowse() {
+        const groups = Map.groupBy(MANUALS, (m) => `${m.section}|${m.role}`);
+        $("browse").innerHTML = `
+          <section class="sec">
+            <h3>Pro tuto obrazovku · <b>${CONTEXT.screen}</b></h3>
+            <div class="card">${CONTEXT.ids
+              .map((id) => byId.get(id))
+              .map((m) => row(m, `${esc(m.title)}<small>${m.role}</small>`))
+              .join("")}</div>
+          </section>
+          <section class="sec">
+            <h3>Všechny návody · ${MANUALS.length}</h3>
+            ${[...groups]
+              .map(([key, list]) => {
+                const [section, role] = key.split("|");
+                const label =
+                  section === "SONIS"
+                    ? `SONIS <span>· ${role}</span>`
+                    : esc(section);
+                return `<details><summary>${CHEV}${label}<span class="n">${list.length}</span></summary>
+                  <div class="rows">${list.map((m) => row(m)).join("")}</div></details>`;
+              })
+              .join("")}
+          </section>
+          <p class="hint">Chybí návod? <button type="button" class="link" data-tab="report">Napište to IT</button> přes Nahlásit problém.</p>`;
+      }
+
+      // ---------- Návody: search ----------
+      function search(q) {
+        const fq = fold(q);
+        return MANUALS.map((m) => {
+          const hits = Object.entries(TEXT[m.id] ?? {})
+            .filter(([, [h, t]]) => fold(`${h} ${t}`).includes(fq))
+            .map(([page, [h, t]]) => ({
+              page: Number(page),
+              text: fold(t).includes(fq) ? t : h,
+            }));
+          return { m, title: fold(m.title).includes(fq), hits };
+        })
+          .filter((r) => r.title || r.hits.length)
+          .sort((a, b) => b.hits.length - a.hits.length || b.title - a.title);
+      }
+
+      function renderList() {
+        const q = query.trim();
+        $("clear").hidden = !query;
+        $("browse").hidden = Boolean(q);
+        $("results").hidden = !q;
+        $("browse").style.display = q ? "none" : "contents";
+        $("results").style.display = q ? "contents" : "none";
+        if (!q) {
+          $("count").textContent =
+            `${MANUALS.length} návodů · hledá se v názvech i v textu PDF`;
+          return;
+        }
+        const results = search(q);
+        const n = results.reduce(
+          (sum, r) => sum + r.hits.length + (r.title ? 1 : 0),
+          0,
+        );
+        const docs = results.length;
+        $("count").textContent = docs
+          ? `${n} ${plural(n, "výskyt", "výskyty", "výskytů")} ${docs >= 2 && docs <= 4 ? "ve" : "v"} ${docs} ${plural(docs, "návodu", "návodech", "návodech")}`
+          : "Žádný výskyt";
+        $("results").innerHTML = docs
+          ? `<section class="sec"><div style="display:grid;gap:8px">${results
+              .map(
+                ({ m, hits }) => `<div class="card hit">
+                  ${row(
+                    m,
+                    `${mark(m.title, q)}<small>${m.section === "SONIS" ? m.role : m.section}</small>`,
+                  ).replace(
+                    `data-open="${m.id}"`,
+                    `data-open="${m.id}" data-page="${hits[0]?.page ?? 1}"`,
+                  )}
+                  ${hits
+                    .map(
+                      (
+                        h,
+                      ) => `<button type="button" class="snip" data-open="${m.id}" data-page="${h.page}">
+                        <span class="pg">str. ${h.page}</span><span>${snippet(h.text, q)}</span></button>`,
+                    )
+                    .join("")}</div>`,
+              )
+              .join("")}</div></section>`
+          : `<div class="empty">${SEARCH}<span>Pro „${esc(q)}“ jsme nic nenašli.</span>
+              <span class="hint">Zkuste jiné slovo, nebo <button type="button" class="link" data-tab="report">napište IT</button>, který návod chybí.</span></div>`;
+      }
+
+      // ---------- Návody: reader ----------
+      function renderReader(scroll = true) {
+        const m = byId.get(reader.id);
+        const [heading, text] = TEXT[m.id]?.[reader.page] ?? [
+          m.title,
+          "Ukázková strana. V prototypu je obsah stránky nahrazen jedním ukázkovým náhledem obrazovky z návodu k modulu Radioterapie.",
+        ];
+        $("r-title").textContent = m.title;
+        $("r-meta").textContent =
+          `${m.section === "SONIS" ? `SONIS · ${m.role}` : m.section} · PDF, ${m.pages} stran`;
+        $("r-page").textContent = `${reader.page} / ${m.pages}`;
+        $("prev").disabled = reader.page <= 1;
+        $("next").disabled = reader.page >= m.pages;
+        $("r-ext").href = `#pdf-${m.id}-page-${reader.page}`;
+        $("r-note").innerHTML = reader.query
+          ? `<button type="button" class="qchip" id="qchip" title="Zrušit zvýraznění">„${esc(reader.query)}“ ${X}</button>`
+          : "";
+        $("sheet").innerHTML = `
+          <div class="run"><span>${esc(m.title)}</span><span>Masarykův onkologický ústav · ONIS</span></div>
+          <h4>${mark(heading, reader.query)}</h4>
+          <p>${mark(text, reader.query)}</p>
+          <figure><img src="../navod-rt-zadosti.png" alt="Náhled obrazovky z návodu" width="1259" height="710" />
+          <figcaption>Obr. ${reader.page}: ${esc(heading)}</figcaption></figure>
+          <div class="run" style="margin:24px 0 0;border:0;padding:0"><span></span><span>${reader.page}</span></div>`;
+        if (scroll) $("sheet-wrap").scrollTop = 0;
+      }
+
+      function openManual(id, page, q) {
+        reader = { id, page, query: q };
+        docsView = "reader";
+        renderReader();
+        render();
+      }
+
+      // ---------- Report tab (identical to A) ----------
+      const attachments = `
+        <section class="attach">
+          <h3>Automaticky se přiloží</h3>
+          <ul>
+            <li>${CHECK}Záznam obrazovky <span class="meta">posledních 15 s</span></li>
+            <li>${CHECK}Chyby systému
+              <span class="chip">neúspěšné požadavky 2×</span>
+              <span class="chip">konzole 1×</span></li>
+            <li>${CHECK}Stránka <span class="meta">Čekárna</span></li>
+          </ul>
+        </section>`;
+      const form = (sending) => `
+        <div class="field">
+          <label for="msg">Co se stalo? <span>Stačí jedna věta.</span></label>
+          <textarea id="msg" ${sending ? "disabled" : ""}></textarea>
+        </div>${attachments}`;
+      const REPORT = {
+        editing: {
+          body: () => form(false),
+          actions: `<button type="button" class="btn" data-do="close">Zrušit</button>
+            <button type="button" class="btn primary" data-do="send">${SEND}Odeslat <kbd>${MOD}↵</kbd></button>`,
+        },
+        sending: {
+          body: () => form(true),
+          actions: `<button type="button" class="btn" disabled>Zrušit</button>
+            <button type="button" class="btn primary" disabled>${SPIN}Odesílám…</button>`,
+        },
+        sent: {
+          body: () => `<div class="result" role="status"><span class="badge">${CHECK}</span>
+            <h3>Hlášení odesláno</h3><p>IT oddělení ho dostalo i se záznamem obrazovky a chybami systému.</p>
+            <span class="num">Číslo hlášení <b>1042</b></span></div>`,
+          actions: `<button type="button" class="btn primary" data-do="close">Zavřít <kbd>Esc</kbd></button>`,
+        },
+      };
+      let timer;
+      function renderReport() {
+        const v = REPORT[reportState];
+        $("body").innerHTML = v.body();
+        $("actions").innerHTML = v.actions;
+        $("close").disabled = reportState === "sending";
+        const textarea = $("body").querySelector("textarea");
+        if (textarea) {
+          textarea.value = message;
+          textarea.oninput = () => (message = textarea.value);
+        }
+      }
+      function send() {
+        reportState = "sending";
+        renderReport();
+        timer = setTimeout(() => {
+          reportState = "sent";
+          renderReport();
+        }, 1400);
+      }
+
+      // ---------- Window: tabs, open/close, sizing ----------
+      function render() {
+        win.hidden = !open;
+        for (const b of document.querySelectorAll(".foot button")) {
+          b.setAttribute(
+            "aria-expanded",
+            String(open && b.dataset.tab === tab),
+          );
+        }
+        $("tab-report").setAttribute("aria-selected", String(tab === "report"));
+        $("tab-docs").setAttribute("aria-selected", String(tab === "docs"));
+        $("p-report").hidden = tab !== "report";
+        $("p-list").hidden = tab !== "docs" || docsView !== "list";
+        $("p-reader").hidden = tab !== "docs" || docsView !== "reader";
+        $("max").innerHTML = maximized ? RESTORE : MAXI;
+        $("max").title = maximized
+          ? "Obnovit velikost"
+          : "Zvětšit na celou obrazovku";
+        win.classList.toggle("max", maximized);
+        // Each view keeps its own size; the bottom-left corner stays anchored.
+        const next = tab === "report" ? "report" : docsView;
+        if (next !== view) {
+          const bottom = rect.y + rect.h;
+          view = next;
+          rect.w = Math.min(SIZES[view].w, FRAME.w - rect.x);
+          rect.h = Math.min(SIZES[view].h, bottom);
+          rect.y = bottom - rect.h;
+          win.classList.add("anim");
+          setTimeout(() => win.classList.remove("anim"), 200);
+        }
+        place();
+        syncSwitcher();
+      }
+
+      function syncSwitcher() {
+        const value = !open
+          ? "closed"
+          : tab === "report"
+            ? "report"
+            : docsView === "reader"
+              ? "reader"
+              : query
+                ? "search"
+                : "docs";
+        document.querySelector(`input[name=state][value=${value}]`).checked =
+          true;
+      }
+
+      function show(nextTab) {
+        open = true;
+        tab = nextTab;
+        render();
+        if (tab === "report") $("msg")?.focus();
+        else if (docsView === "list") $("q").focus();
+      }
+
+      function close() {
+        if (reportState === "sending") return;
+        if (reportState === "sent") {
+          reportState = "editing";
+          message = "";
+          renderReport();
+        }
+        open = false;
+        render();
+        $(`entry-${tab}`).focus();
+      }
+
+      function place() {
+        const r = maximized
+          ? { x: 8, y: 8, w: FRAME.w - 16, h: FRAME.h - 16 }
+          : rect;
+        Object.assign(win.style, {
+          left: `${r.x}px`,
+          top: `${r.y}px`,
+          width: `${r.w}px`,
+          height: `${r.h}px`,
+        });
+      }
+
+      // ---------- Events ----------
+      document.addEventListener("click", (event) => {
+        const el = event.target.closest("[data-open],[data-tab],[data-do]");
+        if (!el) return;
+        if (el.dataset.open) {
+          openManual(
+            Number(el.dataset.open),
+            Number(el.dataset.page ?? 1),
+            query.trim(),
+          );
+        } else if (el.dataset.tab) {
+          const fromFoot = el.closest(".foot");
+          if (fromFoot && open && tab === el.dataset.tab) close();
+          else show(el.dataset.tab);
+        } else if (el.dataset.do === "close") close();
+        else if (el.dataset.do === "send") send();
+      });
+      $("close").addEventListener("click", close);
+      $("max").addEventListener("click", () => {
+        maximized = !maximized;
+        render();
+      });
+      $("q").addEventListener("input", (e) => {
+        query = e.target.value;
+        renderList();
+        syncSwitcher();
+      });
+      $("clear").addEventListener("click", () => {
+        query = $("q").value = "";
+        renderList();
+        syncSwitcher();
+        $("q").focus();
+      });
+      $("back").addEventListener("click", () => {
+        docsView = "list";
+        render();
+      });
+      $("prev").addEventListener("click", () => {
+        reader.page--;
+        renderReader();
+      });
+      $("next").addEventListener("click", () => {
+        reader.page++;
+        renderReader();
+      });
+      $("r-note").addEventListener("click", (e) => {
+        if (!e.target.closest("#qchip")) return;
+        reader.query = "";
+        renderReader(false);
+      });
+      $("r-ext").addEventListener("click", (e) => e.preventDefault());
+
+      $("states").addEventListener("change", (event) => {
+        const s = event.target.value;
+        maximized = false;
+        if (s === "closed") return close();
+        if (s === "report") return show("report");
+        docsView = s === "reader" ? "reader" : "list";
+        query = s === "docs" ? "" : "objednání";
+        $("q").value = query;
+        renderList();
+        if (s === "reader") openManual(53, 12, query);
+        show("docs");
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "F1") {
+          event.preventDefault();
+          if (open && tab === "docs" && docsView === "list") $("q").focus();
+          else show("docs");
+          return;
+        }
+        if (!open) return;
+        if (event.key === "Escape") close();
+        if (
+          event.key === "ArrowLeft" &&
+          event.altKey &&
+          tab === "docs" &&
+          docsView === "reader"
+        )
+          $("back").click();
+        if (
+          event.key === "Enter" &&
+          (event.metaKey || event.ctrlKey) &&
+          tab === "report" &&
+          reportState === "editing"
+        ) {
+          event.preventDefault();
+          send();
+        }
+      });
+
+      // ---------- Move and resize, constrained to the frame (as in A) ----------
+      const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+
+      function track(event, apply) {
+        if (event.button !== 0 || maximized) return;
+        event.preventDefault();
+        const scale = frame.getBoundingClientRect().width / FRAME.w;
+        const start = { ...rect };
+        const target = event.currentTarget;
+        target.setPointerCapture(event.pointerId);
+        const move = (e) => {
+          apply(
+            (e.clientX - event.clientX) / scale,
+            (e.clientY - event.clientY) / scale,
+            start,
+          );
+          SIZES[view] = { w: rect.w, h: rect.h };
+          place();
+        };
+        const end = () => {
+          target.removeEventListener("pointermove", move);
+          target.removeEventListener("pointerup", end);
+          target.removeEventListener("pointercancel", end);
+        };
+        target.addEventListener("pointermove", move);
+        target.addEventListener("pointerup", end);
+        target.addEventListener("pointercancel", end);
+      }
+
+      $("bar").addEventListener("pointerdown", (event) => {
+        if (event.target.closest("button")) return;
+        track(event, (dx, dy, s) => {
+          rect.x = clamp(s.x + dx, 0, FRAME.w - s.w);
+          rect.y = clamp(s.y + dy, 0, FRAME.h - s.h);
+        });
+      });
+      $("bar").addEventListener("dblclick", (event) => {
+        if (!event.target.closest("button")) $("max").click();
+      });
+
+      for (const handle of win.querySelectorAll(".rz")) {
+        const dir = handle.dataset.dir;
+        handle.addEventListener("pointerdown", (event) =>
+          track(event, (dx, dy, s) => {
+            if (dir.includes("e"))
+              rect.w = clamp(s.w + dx, MIN.w, FRAME.w - s.x);
+            if (dir.includes("s"))
+              rect.h = clamp(s.h + dy, MIN.h, FRAME.h - s.y);
+            if (dir.includes("w")) {
+              rect.x = clamp(s.x + dx, 0, s.x + s.w - MIN.w);
+              rect.w = s.x + s.w - rect.x;
+            }
+            if (dir.includes("n")) {
+              rect.y = clamp(s.y + dy, 0, s.y + s.h - MIN.h);
+              rect.h = s.y + s.h - rect.y;
+            }
+          }),
+        );
+      }
+
+      renderBrowse();
+      renderList();
+      renderReader();
+      renderReport();
+      render();
+    </script>
+  </body>
+</html>

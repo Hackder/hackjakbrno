@@ -19,7 +19,9 @@ import { digest, digestText } from "./triage/digest.ts";
 // was given. One call per request, aborted with it (the extension keeps
 // one in flight); never throws: no model means "unavailable", nothing
 // useful "none", and a recorded fault "none" of kind "porucha" without
-// asking the model. Short on purpose: the user waits for it.
+// asking the model. With no manual passage that fits, the model still
+// answers, only from the recording and the text. Short on purpose: the
+// user waits for it.
 
 const UNAVAILABLE: HintResponse = {
   status: "unavailable",
@@ -136,12 +138,8 @@ export async function suggestHint(
         ? []
         : [{ ...first, text: parts.map((part) => part.text).join("\n") }];
     });
-  // No manual fits and no message on screen to explain: nothing to say.
-  if (passages.length === 0 && shown.length === 0) {
-    return { ...UNAVAILABLE, status: "none" };
-  }
-
-  // One model call, JSON out.
+  // One model call, JSON out; without passages too (the search often has
+  // none), when it advises from the recording and the text alone.
   const answer = await chatCompletion(
     endpoint,
     {
@@ -161,7 +159,7 @@ export async function suggestHint(
             }),
             "# ÚRYVKY Z NÁVODŮ",
             passages.length === 0
-              ? "Žádné."
+              ? "Žádné: neraď kroky ani cesty v menu, které nejsou v záznamu nebo textu."
               : passages
                   .map(
                     (passage, at) =>
@@ -201,10 +199,11 @@ export async function suggestHint(
     status: "hint",
     kind,
     text: text.trim(),
+    // Steps come from the passages: without any, the model's would be made up.
     steps: steps
       .map((step) => step.trim())
       .filter((step) => step !== "")
-      .slice(0, MAX_STEPS),
+      .slice(0, passages.length === 0 ? 0 : MAX_STEPS),
     manuals: cited.map(({ documentId, title, anchor, label }) => {
       // The portal's manual page: a PDF's page in the query, a heading's id as the fragment.
       let at = "";

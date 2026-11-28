@@ -8,9 +8,10 @@ import { Icon } from "./icons.tsx";
 // what is being read; then the tip, the manuals it comes from (which open
 // in the report tab's reader) and its steps. Asked again (the user
 // paused typing), the answer shown stays, dimmed, until the new one
-// replaces it. Not sure or nothing found: a prompt to describe the
-// problem; a fault of the system: one neutral line; no answer: nothing.
-// The cited manuals show with every kind.
+// replaces it. Not sure, nothing found or no answer: a card saying there
+// is no suggestion yet, with a prompt to describe the problem (after
+// sending: nothing); a fault of the system: one neutral line. The cited
+// manuals show with every kind.
 
 interface HintProps {
   suggestion: Suggestion;
@@ -24,8 +25,9 @@ interface HintProps {
 export function Hint({ suggestion, read, sent, onOpen }: HintProps) {
   switch (suggestion.status) {
     case "off":
-    case "failed":
       return null;
+    case "failed":
+      return sent ? null : <NoHint busy={false}>{null}</NoHint>;
     case "loading":
       // Nothing shown so far (or nothing to show): the full loading state.
       return suggestion.previous === undefined ||
@@ -95,7 +97,7 @@ interface AnswerProps {
 function Answer({ response, solved, busy, sent, onOpen }: AnswerProps) {
   const { status, kind, text, steps, manuals } = response;
   if (status === "unavailable") {
-    return null;
+    return sent ? null : <NoHint busy={busy}>{null}</NoHint>;
   }
   // The manuals it comes from, for every kind, right under the text, so
   // the link to the manual is in view without scrolling.
@@ -131,16 +133,15 @@ function Answer({ response, solved, busy, sent, onOpen }: AnswerProps) {
     );
   }
   if (status === "none" || kind === "nejasne") {
-    if (sent && refs === false) {
-      return null;
+    if (!sent) {
+      return <NoHint busy={busy}>{refs}</NoHint>;
     }
     return (
-      <Quiet
-        busy={busy}
-        text={sent ? "" : "Popište, co se stalo, a zkusím najít řešení."}
-      >
-        {refs}
-      </Quiet>
+      refs !== false && (
+        <Quiet busy={busy} text="">
+          {refs}
+        </Quiet>
+      )
     );
   }
   return (
@@ -211,6 +212,32 @@ function Helped({
         Vyřešeno
       </button>
     </div>
+  );
+}
+
+/** No suggestion (yet): a card like the answer's, asking for more detail. */
+function NoHint({
+  busy,
+  children,
+}: {
+  busy: boolean;
+  /** The manuals' citations, if any. */
+  children: ComponentChildren;
+}) {
+  return (
+    <section class="suggest" aria-live="polite" aria-busy={busy}>
+      <p class="suggest__head">
+        <Icon name={busy ? "spinner" : "bulb"} size={16} />
+        Zatím pro vás nemám návrh řešení
+      </p>
+      <div class="answer">
+        <p class="answer__lead">
+          Zkuste problém popsat podrobněji: co jste dělali a co se stalo.
+          Hlášení můžete odeslat i tak.
+        </p>
+        {children}
+      </div>
+    </section>
   );
 }
 

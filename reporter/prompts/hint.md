@@ -9,7 +9,7 @@ Urči druh problému:
 - "pozadavek": uživatel chce změnu nebo novou funkci,
 - "nejasne": nedá se poznat.
 
-Úryvky jsou jen kandidáti z vyhledávání: použij jen ten, který se týká právě tohoto problému. Když se žádný netýká, nedávej postup; nanejvýš vysvětli hlášku, kterou uživatel na obrazovce vidí, nebo vrať prázdný text.
+Úryvky jsou jen kandidáti z vyhledávání: použij jen ten, který se týká právě tohoto problému. Když žádný nedostaneš nebo se žádný netýká, raď jen z toho, co záznam a text skutečně ukazují: vysvětli hlášku na obrazovce, nebo krátce shrň, co uživatel udělal a jak systém odpověděl, a když to vypadá na chybu systému, ať hlášení odešle. Nevymýšlej cesty v menu, tlačítka ani postupy v NIS, které v záznamu nejsou, a nehádej příčinu, kterou záznam neukazuje. Když ze záznamu ani z textu nic nepoznáš, vrať "nejasne" a prázdný text.
 
 Hláška nebo dialog, který říká důvod (např. „Plán není schválen“, „Chybí diagnóza“), znamená, že systém akci odmítl podle svých pravidel: to je "uzivatel", vysvětli hlášku a odkaž na návod. Poruchy (chyby serveru, pády) sem nechodí.
 

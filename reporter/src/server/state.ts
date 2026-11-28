@@ -4,8 +4,10 @@ import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { z } from "zod/v4";
 import {
+  type SQL,
   and,
   asc,
+  between,
   desc,
   eq,
   gte,
@@ -76,6 +78,7 @@ import {
 import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
 import { titleWith } from "./triage/title.ts";
+import { exhaustiveCheck } from "./utils.ts";
 import { type Probabilities, ProbabilitiesSchema } from "./triage/decision.ts";
 
 // The app's shared state (the reports, the settings, the portal's users, the manuals) and its only writer. Everything else reads it through the
@@ -982,58 +985,273 @@ export async function saveMetrics({
     .values(events.map((event) => ({ ...event, ...context, receivedAtMs })));
 }
 
-/** One minute of one instance's requests. */
-export interface MetricsMinute {
-  start: Temporal.Instant;
-  ok: number;
+/** Which failures the metrics page counts: every one, or one kind. */
+export const METRIC_FAILURES = ["all", "5xx", "4xx", "network"] as const;
+export type MetricFailure = (typeof METRIC_FAILURES)[number];
+
+/** A failure of the kind; "network": no answer (status 0 or none). */
+function failingSql(failure: MetricFailure) {
+  const failed = sql`${metricEvents.ok} = 0`;
+  switch (failure) {
+    case "all":
+      return failed;
+    case "5xx":
+      return sql`(${failed} and ${metricEvents.status} between 500 and 599)`;
+    case "4xx":
+      return sql`(${failed} and ${metricEvents.status} between 400 and 499)`;
+    case "network":
+      return sql`(${failed} and coalesce(${metricEvents.status}, 0) = 0)`;
+    default:
+      return exhaustiveCheck(failure);
+  }
+}
+
+/** Requests, failures of the kind, and the users who had one. */
+function countsOf(failing: SQL) {
+  return {
+    requests: sql<number>`count(*)`.mapWith(Number),
+    failed:
+      sql<number>`coalesce(sum(case when ${failing} then 1 else 0 end), 0)`.mapWith(
+        Number,
+      ),
+    failingClients:
+      sql<number>`count(distinct case when ${failing} then ${metricEvents.clientId} end)`.mapWith(
+        Number,
+      ),
+  };
+}
+
+/** What the metrics page shows: the last `buckets` buckets before `now`. */
+export interface MetricsQuery {
+  now: Temporal.Instant;
+  bucketMs: number;
+  buckets: number;
+  /** A page origin; null: every instance. */
+  instance: string | null;
+  /** A request name ("GET /api/x/:id"); null: every request. */
+  name: string | null;
+  failure: MetricFailure;
+}
+
+export interface MetricsCounts {
+  requests: number;
+  /** Failures of the query's kind. */
   failed: number;
-  /** Distinct clients with at least one failure. */
+  /** Distinct clients with such a failure. */
   failingClients: number;
 }
 
-/** An instance's last `minutes` minutes, oldest first, every minute present. */
+export interface MetricsBucket extends MetricsCounts {
+  start: Temporal.Instant;
+}
+
+/** An instance's buckets, oldest first, every bucket present. */
 export interface InstanceMetrics {
   /** The page origin, or null for events without one. */
   instance: string | null;
-  minutes: MetricsMinute[];
+  buckets: MetricsBucket[];
 }
 
-/** Every instance with events in the last `count` minutes (by `atMs`). */
-export async function metricsByMinute(
-  now: Temporal.Instant,
-  count: number,
-): Promise<InstanceMetrics[]> {
-  const first = Math.floor(now.epochMilliseconds / 60_000) - count + 1;
-  const minute = sql<number>`${metricEvents.atMs} / 60000`.mapWith(Number);
-  const rows = await db
+export interface RequestMetrics extends MetricsCounts {
+  name: string;
+  /** The latest failure of the kind; null: none. */
+  lastFailure: Temporal.Instant | null;
+  /** 95th percentile of the duration (nearest rank); null: none known. */
+  p95Ms: number | null;
+  /**
+   * The most clients with such a failure within one 5 minutes: many at
+   * once is an outage, many spread over a day is not.
+   */
+  peakClients: number;
+}
+
+export interface MetricsOverview {
+  /** Every instance with events in the range, whatever the filter. */
+  instanceOptions: string[];
+  totals: MetricsCounts & { clients: number };
+  instances: InstanceMetrics[];
+  /** One per request name, unordered. */
+  requests: RequestMetrics[];
+}
+
+/** The window of `RequestMetrics.peakClients`. */
+const PEAK_WINDOW_MS = 5 * 60_000;
+
+/** The events in the query's range and filter, aggregated in SQL. */
+export async function metricsOverview({
+  now,
+  bucketMs,
+  buckets,
+  instance,
+  name,
+  failure,
+}: MetricsQuery): Promise<MetricsOverview> {
+  const first = Math.floor(now.epochMilliseconds / bucketMs) - buckets + 1;
+  const inRange = gte(metricEvents.atMs, first * bucketMs);
+  const where = and(
+    inRange,
+    instance === null ? undefined : eq(metricEvents.instance, instance),
+    name === null ? undefined : eq(metricEvents.name, name),
+  );
+  const failing = failingSql(failure);
+  // Bound numbers are REAL in libSQL: cast back to whole buckets.
+  const bucket =
+    sql<number>`cast(${metricEvents.atMs} / ${bucketMs} as integer)`.mapWith(
+      Number,
+    );
+  // Each name's durations ranked, for the nearest-rank p95.
+  const ranked = db
     .select({
-      instance: metricEvents.instance,
-      minute,
-      ok: sql<number>`sum(${metricEvents.ok})`.mapWith(Number),
-      failed: sql<number>`sum(1 - ${metricEvents.ok})`.mapWith(Number),
-      failingClients:
-        sql<number>`count(distinct case when ${metricEvents.ok} = 0 then ${metricEvents.clientId} end)`.mapWith(
-          Number,
+      name: metricEvents.name,
+      durationMs: metricEvents.durationMs,
+      rank: sql<number>`row_number() over (partition by ${metricEvents.name} order by ${metricEvents.durationMs})`.as(
+        "rank",
+      ),
+      count: sql<number>`count(*) over (partition by ${metricEvents.name})`.as(
+        "count",
+      ),
+    })
+    .from(metricEvents)
+    .where(and(where, isNotNull(metricEvents.durationMs)))
+    .as("ranked");
+  // Each name's failing clients per 5 minutes, for the peak.
+  const windows = db
+    .select({
+      name: metricEvents.name,
+      clients:
+        sql<number>`count(distinct case when ${failing} then ${metricEvents.clientId} end)`.as(
+          "clients",
         ),
     })
     .from(metricEvents)
-    .where(gte(metricEvents.atMs, first * 60_000))
-    .groupBy(metricEvents.instance, minute)
-    .orderBy(metricEvents.instance);
-  // Rows per instance, then every minute of the range, empty ones zero.
-  const byInstance = Map.groupBy(rows, (row) => row.instance);
-  return [...byInstance].map(([instance, instanceRows]) => ({
-    instance,
-    minutes: Array.from({ length: count }, (_, index) => {
-      const row = instanceRows.find((each) => each.minute === first + index);
-      return {
-        start: Temporal.Instant.fromEpochMilliseconds((first + index) * 60_000),
-        ok: row?.ok ?? 0,
-        failed: row?.failed ?? 0,
-        failingClients: row?.failingClients ?? 0,
-      };
-    }),
-  }));
+    .where(where)
+    .groupBy(
+      metricEvents.name,
+      sql`cast(${metricEvents.atMs} / ${PEAK_WINDOW_MS} as integer)`,
+    )
+    .as("windows");
+  const [options, [totals], series, byName, p95s, peaks] = await Promise.all([
+    db
+      .selectDistinct({ instance: metricEvents.instance })
+      .from(metricEvents)
+      .where(and(inRange, isNotNull(metricEvents.instance)))
+      .orderBy(metricEvents.instance),
+    db
+      .select({
+        ...countsOf(failing),
+        clients: sql<number>`count(distinct ${metricEvents.clientId})`.mapWith(
+          Number,
+        ),
+      })
+      .from(metricEvents)
+      .where(where),
+    db
+      .select({ instance: metricEvents.instance, bucket, ...countsOf(failing) })
+      .from(metricEvents)
+      .where(where)
+      .groupBy(metricEvents.instance, bucket)
+      .orderBy(metricEvents.instance),
+    db
+      .select({
+        name: metricEvents.name,
+        ...countsOf(failing),
+        lastFailureMs: sql<
+          number | null
+        >`max(case when ${failing} then ${metricEvents.atMs} end)`,
+      })
+      .from(metricEvents)
+      .where(where)
+      .groupBy(metricEvents.name),
+    db
+      .select({
+        name: ranked.name,
+        p95Ms: sql<number>`min(${ranked.durationMs})`.mapWith(Number),
+      })
+      .from(ranked)
+      .where(sql`${ranked.rank} >= 0.95 * ${ranked.count}`)
+      .groupBy(ranked.name),
+    db
+      .select({
+        name: windows.name,
+        peakClients: sql<number>`max(${windows.clients})`.mapWith(Number),
+      })
+      .from(windows)
+      .groupBy(windows.name),
+  ]);
+  assert(totals !== undefined, "an aggregate without GROUP BY has one row");
+  const p95ByName = new Map(p95s.map((row) => [row.name, row.p95Ms]));
+  const peakByName = new Map(peaks.map((row) => [row.name, row.peakClients]));
+  return {
+    instanceOptions: options.flatMap((row) =>
+      row.instance === null ? [] : [row.instance],
+    ),
+    totals,
+    // Every bucket of the range per instance, empty ones zero.
+    instances: [...Map.groupBy(series, (row) => row.instance)].map(
+      ([rowsInstance, rows]) => ({
+        instance: rowsInstance,
+        buckets: Array.from({ length: buckets }, (_, index) => {
+          const row = rows.find((each) => each.bucket === first + index);
+          return {
+            start: Temporal.Instant.fromEpochMilliseconds(
+              (first + index) * bucketMs,
+            ),
+            requests: row?.requests ?? 0,
+            failed: row?.failed ?? 0,
+            failingClients: row?.failingClients ?? 0,
+          };
+        }),
+      }),
+    ),
+    requests: byName.map(({ lastFailureMs, ...row }) => ({
+      ...row,
+      lastFailure:
+        lastFailureMs === null
+          ? null
+          : Temporal.Instant.fromEpochMilliseconds(lastFailureMs),
+      p95Ms: p95ByName.get(row.name) ?? null,
+      peakClients: peakByName.get(row.name) ?? 0,
+    })),
+  };
+}
+
+/** A request that failed for several users around a report. */
+export interface FailingAround {
+  instance: string;
+  name: string;
+  failingClients: number;
+}
+
+/**
+ * The request that failed for the most users on the report's instance in
+ * the 10 minutes before it; null: none failed.
+ */
+export async function failingBeforeReport(
+  report: Report,
+): Promise<FailingAround | null> {
+  const instance = URL.parse(report.pageUrl)?.origin;
+  if (instance === undefined) {
+    return null;
+  }
+  const end = report.createdAt.epochMilliseconds;
+  const failingClients =
+    sql<number>`count(distinct ${metricEvents.clientId})`.mapWith(Number);
+  const [row] = await db
+    .select({ name: metricEvents.name, failingClients })
+    .from(metricEvents)
+    .where(
+      and(
+        eq(metricEvents.instance, instance),
+        eq(metricEvents.ok, false),
+        between(metricEvents.atMs, end - 10 * 60_000, end),
+      ),
+    )
+    .groupBy(metricEvents.name)
+    .orderBy(desc(failingClients))
+    .limit(1);
+  return row === undefined
+    ? null
+    : { instance, name: row.name, failingClients: row.failingClients };
 }
 
 let cachedSettings: Promise<Settings> | null = null;

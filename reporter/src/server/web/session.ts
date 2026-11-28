@@ -4,7 +4,9 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
 import type { Result } from "../../shared/std.ts";
 import { readSignalsRequired } from "../datastar.tsx";
+import type { MetricFailure } from "../state.ts";
 import type { Classification } from "../triage/classify.ts";
+import type { MetricsRange } from "./metrics.tsx";
 import type { ReportRange } from "./reports.tsx";
 
 // Per-session UI state. A view session is one browser tab: the page load
@@ -21,11 +23,21 @@ export interface ReportsFilter {
   page: number;
 }
 
+/** The metrics page's filter, from its URL (./metrics.tsx). */
+export interface MetricsFilter {
+  range: MetricsRange;
+  /** A page origin; null: every instance. */
+  instance: string | null;
+  /** A request name; null: every request. */
+  name: string | null;
+  failure: MetricFailure;
+}
+
 /** Which page the tab shows; set by the route that loaded it. */
 export type Page =
   | ({ kind: "reports" } & ReportsFilter)
   | { kind: "report"; id: number }
-  | { kind: "metrics" }
+  | ({ kind: "metrics" } & MetricsFilter)
   /**
    * The manuals' tree, filtered to what `query` (from the URL, then typed)
    * finds; `uploaded`: what this tab's last upload added and refused.

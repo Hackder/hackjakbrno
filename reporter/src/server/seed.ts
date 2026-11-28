@@ -44,6 +44,9 @@ const ScenariosSchema = z.object({
       role: z.string(),
       department: z.string(),
       workstation: z.string(),
+      /** The persona's account in the NIS (the ALVAO requester). */
+      nisUser: z.string(),
+      nisDepartment: z.string(),
     }),
   ),
   scenarios: z.array(
@@ -185,20 +188,26 @@ async function seed(): Promise<void> {
         timeZone: TIME_ZONE,
         plainTime: Temporal.PlainTime.from(scenario.time),
       }).epochMilliseconds;
-    return { baseline, identity: { ...persona, nisVersion }, sentAtMs };
+    const { nisUser, nisDepartment, ...person } = persona;
+    return {
+      baseline,
+      report: { ...baseline.report, nisUser, nisDepartment },
+      identity: { ...person, nisVersion },
+      sentAtMs,
+    };
   });
 
   // Oldest first, so ids grow with time as in real use; the replay moves
   // with its report.
-  for (const { baseline, identity, sentAtMs } of planned.toSorted(
+  for (const { baseline, report, identity, sentAtMs } of planned.toSorted(
     (a, b) => a.sentAtMs - b.sentAtMs,
   )) {
     const shift = sentAtMs - baseline.recordedAtMs;
-    const events = baseline.report.events.map((event) => ({
+    const events = report.events.map((event) => ({
       ...event,
       timestamp: event.timestamp + shift,
     }));
-    await saveReport({ ...baseline.report, events }, identity, sentAtMs);
+    await saveReport({ ...report, events }, identity, sentAtMs);
   }
   console.log(
     `Seeded ${String(planned.length)} reports; waiting for triage, ALVAO and IRIS`,

@@ -347,6 +347,11 @@ export function updateTicketPriority(id: number, priority: string): boolean {
   return result.changes > 0;
 }
 
+/** Sets a ticket's name. */
+export function updateTicketName(id: number, name: string): void {
+  db.prepare("UPDATE tickets SET name = ? WHERE id = ?").run(name, id);
+}
+
 export function listActs(
   ticketId: number,
 ): (ActRow & { attachments: AttachmentInfo[] })[] {

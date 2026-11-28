@@ -40,6 +40,7 @@ import {
   createTicket,
   pushAttachments,
   pushPriority,
+  pushTitle,
   ticketPriority,
 } from "./alvao.tsx";
 import { revokeUserDevices } from "./auth/devices.ts";
@@ -75,7 +76,7 @@ import {
   newReportKeys,
   objectStore,
 } from "./storage.ts";
-import { classifyPriority } from "./triage/classify.ts";
+import { classifyPriority, llmEndpoint } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
 import { digest, digestText } from "./triage/digest.ts";
 import { titleWith } from "./triage/title.ts";
@@ -252,8 +253,9 @@ const SIMILAR_TICKET_LIMIT = 3;
 const SIMILAR_TICKET_WAIT_MS = 1500;
 
 // Creates the ALVAO ticket of report `id` unless it has one or is being
-// filed, with the suggestion as its priority if there is one already, and
-// stores the ticket's id. A suggestion stored meanwhile is pushed after.
+// filed, with the suggestion as its priority and the title as its name if
+// there are ones already, and stores the ticket's id. A suggestion or title
+// stored meanwhile is pushed after.
 // Throws when ALVAO fails; the report then stays without a ticket until a
 // retry pass. The attempt is counted before the call, so the next one looks
 // for a ticket this one may have created (createTicket) and never files a
@@ -306,10 +308,12 @@ async function fileTicket(id: number): Promise<void> {
       .set({
         ticketId,
         priorityPush: row.suggestedPriority === null || retry ? null : "pushed",
+        titlePushed: row.title !== null && !retry,
       })
       .where(eq(reports.id, id));
     notify();
     await pushSuggestionLogged(id);
+    await pushTitleLogged(id);
     await pushAttachmentsLogged(id);
   } finally {
     filing.delete(id);
@@ -441,11 +445,44 @@ async function pushSuggestionLogged(id: number): Promise<void> {
   }
 }
 
+// Renames the report's ALVAO ticket to its title once the report has both
+// and it is not there yet; a no-op otherwise. Called after either one is
+// stored and by the retry pass. Throws when ALVAO fails; the report then
+// waits for a retry pass. Two calls at once only send the same name twice.
+async function pushReportTitle(id: number): Promise<void> {
+  const [row] = await db
+    .select({
+      ticketId: reports.ticketId,
+      title: reports.title,
+      message: reports.message,
+      pageTitle: reports.pageTitle,
+    })
+    .from(reports)
+    .where(and(eq(reports.id, id), eq(reports.titlePushed, false)));
+  const ticketId = row?.ticketId ?? null;
+  const title = row?.title ?? null;
+  if (row === undefined || ticketId === null || title === null) {
+    return;
+  }
+  if (!(await pushTitle(await settings(), ticketId, { ...row, title }))) {
+    console.log(`Report ${String(id)}: ticket renamed in ALVAO, left to ONIS`);
+  }
+  await db.update(reports).set({ titlePushed: true }).where(eq(reports.id, id));
+}
+
+async function pushTitleLogged(id: number): Promise<void> {
+  try {
+    await pushReportTitle(id);
+  } catch (error) {
+    console.error(`Report ${String(id)}: title not on its ALVAO ticket`, error);
+  }
+}
+
 /** The longest a report waits between two attempts at its ticket. */
 const MAX_TICKET_BACKOFF_MS = 60 * 60_000;
 
-// Files the reports without a ticket, then pushes the suggestions and the
-// attachments not on their tickets yet; oldest first, one at a time. A
+// Files the reports without a ticket, then pushes the suggestions, the
+// titles and the attachments not on their tickets yet; oldest first, one at a time. A
 // failure is logged and the pass goes on, so one report ALVAO refuses never
 // holds up the others. Each report backs off on its own: after n attempts
 // it waits 2^(n-1) - 1 retry intervals (every pass, then 1, 3, 7...), at
@@ -498,6 +535,27 @@ async function retryTickets(): Promise<void> {
     } catch (error) {
       console.error(
         `Report ${String(id)}: priority not on its ALVAO ticket, retrying later`,
+        error,
+      );
+    }
+  }
+  const untitled = await db
+    .select({ id: reports.id })
+    .from(reports)
+    .where(
+      and(
+        isNotNull(reports.ticketId),
+        isNotNull(reports.title),
+        eq(reports.titlePushed, false),
+      ),
+    )
+    .orderBy(asc(reports.id));
+  for (const { id } of untitled) {
+    try {
+      await pushReportTitle(id);
+    } catch (error) {
+      console.error(
+        `Report ${String(id)}: title not on its ALVAO ticket, retrying later`,
         error,
       );
     }
@@ -729,9 +787,7 @@ async function triage(id: number, input: ReportInput): Promise<void> {
         `Triage #${id}: ${shares}; outside ${outsideMass.toFixed(3)} -> ${priority} (${model}, ${latencyMs} ms)`,
       );
     } else {
-      const model =
-        endpoint.priorityModel === "jev" ? endpoint.jevModel : endpoint.model;
-      console.error(`Triage #${id}: ${model}: ${result.error}`);
+      console.error(`Triage #${id} (${endpoint.priority}): ${result.error}`);
     }
     await db
       .update(reports)
@@ -756,15 +812,20 @@ async function triage(id: number, input: ReportInput): Promise<void> {
 }
 
 /**
- * The report's title (./triage/title.ts), like `triage`: never throws, and
- * a failure leaves the title null, so the portal and ALVAO fall back to the
- * user's text. A title after the ticket exists is not pushed to ALVAO.
+ * The report's title (./triage/title.ts) by the language model, like
+ * `triage`: never throws, and a failure, the title off or no language
+ * model leaves the title null, so the portal and ALVAO fall back to the
+ * user's text. A title after the ticket exists is pushed to ALVAO.
  */
 async function generateTitle(id: number, input: ReportInput): Promise<void> {
   try {
-    const endpoint = await savedEndpoint();
+    const model = await savedEndpoint();
+    const endpoint = model.title === "llm" ? llmEndpoint(model) : null;
+    if (endpoint === null) {
+      return;
+    }
     const started = performance.now();
-    const result = await titleWith(endpoint, {
+    const result = await titleWith(endpoint, model.titlePrompt, {
       text: input.message,
       screen: extractContext(input).screen,
     });
@@ -781,6 +842,7 @@ async function generateTitle(id: number, input: ReportInput): Promise<void> {
       .set({ title: result.value })
       .where(eq(reports.id, id));
     notify();
+    await pushTitleLogged(id);
   } catch (error) {
     console.error(`Title #${id} failed`, error);
   }
@@ -1410,17 +1472,18 @@ export async function saveSettings(
           .onConflictDoUpdate({ target: settingsTable.key, set: row });
       }
     }
-    // Keys no field has any more go, and old keys read as this system's
-    // (LEGACY_KEYS, e.g. `storage.s3` or `iris.url`), now stored under
-    // their new keys.
+    // Keys no field has any more go (but not an old key another system
+    // still reads, e.g. `reports.hint`), and old keys read as this
+    // system's (LEGACY_KEYS, e.g. `storage.s3` or `model.apiKey`), now
+    // stored under their new keys.
     await tx.delete(settingsTable).where(
       or(
         and(
           like(settingsTable.key, `${system}.%`),
-          notInArray(
-            settingsTable.key,
-            [...fields.keys()].map((name) => `${system}.${name}`),
-          ),
+          notInArray(settingsTable.key, [
+            ...[...fields.keys()].map((name) => `${system}.${name}`),
+            ...LEGACY_KEYS.map(({ from }) => from),
+          ]),
         ),
         inArray(
           settingsTable.key,

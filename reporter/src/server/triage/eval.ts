@@ -436,6 +436,7 @@ function cell(text: string): string {
 /** The scenarios run as the server runs a report; see the header comment. */
 async function evalScenarios(
   endpoint: ModelEndpoint,
+  prompts: { priority: string; title: string },
   settings: { variants: number; temperature: number },
 ): Promise<void> {
   function readJson<T>(url: URL, schema: z.ZodType<T>, gzipped: boolean): T {
@@ -462,11 +463,12 @@ async function evalScenarios(
     const recording = digest(report);
     const triage = await classifyWith(
       endpoint,
+      prompts.priority,
       { text: report.message, recording: digestText(recording) },
       settings,
     );
     const started = performance.now();
-    const title = await titleWith(endpoint, {
+    const title = await titleWith(endpoint, prompts.title, {
       text: report.message,
       screen: report.pageTitle,
     });
@@ -610,22 +612,24 @@ async function main(): Promise<void> {
       scenarios: { type: "boolean", default: false },
     },
   });
+  // The saved language model, also when it is not in use.
   const saved = await savedEndpoint();
   const keyVar = values["api-key-env"];
   const endpoint = {
-    ...saved,
-    baseUrl: values["base-url"] ?? saved.baseUrl,
-    model: values.model ?? saved.model,
+    baseUrl: values["base-url"] ?? saved.llmUrl,
+    model: values.model ?? saved.llmModel,
     // oxlint-disable-next-line no-restricted-properties -- a CLI flag names the variable; the server never reads it
-    apiKey: keyVar === undefined ? saved.apiKey : (process.env[keyVar] ?? ""),
+    apiKey: keyVar === undefined ? saved.llmKey : (process.env[keyVar] ?? ""),
+    timeoutMs: saved.llmTimeoutMs,
   };
+  const prompts = { priority: saved.priorityPrompt, title: saved.titlePrompt };
   const variants = Math.round(numberFlag(values.variants, VARIANTS));
   const temperature = numberFlag(
     values.temperature,
     temperatureFor(endpoint.model),
   );
   if (values.scenarios) {
-    await evalScenarios(endpoint, { variants, temperature });
+    await evalScenarios(endpoint, prompts, { variants, temperature });
     return;
   }
   const [path] = positionals;
@@ -652,6 +656,7 @@ async function main(): Promise<void> {
   for (const [index, ticket] of tickets.entries()) {
     const result = await classifyWith(
       endpoint,
+      prompts.priority,
       { text: ticket.text, recording: ticketRecording(ticket) },
       { variants, temperature },
     );

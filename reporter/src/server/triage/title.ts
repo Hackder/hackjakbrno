@@ -1,7 +1,7 @@
 import { type Result, err, ok } from "../../shared/std.ts";
 import { type ModelEndpoint, chatCompletion } from "./classify.ts";
 
-// A short title for the report, written by the triage's model from the
+// A short title for the report, written by the language model from the
 // user's text alone, so ONIS can scan the portal's list and ALVAO's ticket
 // names. Not from the technical context: the model then named slow requests
 // or invented a problem the user never wrote. A separate call: the triage's
@@ -54,10 +54,12 @@ export function cleanTitle(raw: string): string {
 
 /**
  * The title of a report with the user's `text` from `screen` (its module,
- * "" when unknown) by the model at `endpoint`, or why there is none in Czech.
+ * "" when unknown) by the language model at `endpoint` with the title
+ * `prompt`, or why there is none in Czech.
  */
 export async function titleWith(
   endpoint: ModelEndpoint,
+  prompt: string,
   { text, screen }: { text: string; screen: string },
 ): Promise<Result<string, string>> {
   const noDescription = `Hlášení bez popisu: ${screen === "" ? "NIS" : screen}`;
@@ -70,10 +72,7 @@ export async function titleWith(
       messages: [
         {
           role: "system",
-          content: endpoint.titlePrompt.replace(
-            "{{NO_DESCRIPTION}}",
-            NO_DESCRIPTION,
-          ),
+          content: prompt.replace("{{NO_DESCRIPTION}}", NO_DESCRIPTION),
         },
         ...EXAMPLES,
         { role: "user", content: wrapped(text) },

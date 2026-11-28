@@ -103,107 +103,126 @@ interface SystemDefinition {
 export const UNIT_MS = { s: 1000, min: 60_000 };
 
 export const SYSTEMS = {
-  // Local by default: the reports stay on the hospital's network
-  // (error-categorization.md, D2).
+  // Two optional models by protocol, and which one does each task. Local
+  // by default: the reports stay on the hospital's network
+  // (error-categorization.md, D2); the decision model is a cloud service,
+  // so it is off until chosen.
   model: {
-    title: "Model závažnosti",
+    title: "Modely",
     description:
-      "Jazykový model, který posuzuje závažnost příchozích hlášení, přes rozhraní kompatibilní s OpenAI; závažnost může místo něj odhadovat Jev. Otestovat pošle uloženému modelu závažnosti vzorové hlášení a ukáže jeho návrh. Hlášení se uloží vždy hned; model ani ALVAO ho nezdrží.",
+      "Jazykový model a rozhodovací model, oba volitelné, a který z nich dělá kterou úlohu. Úloha bez modelu (vypnutá, nebo její model se nepoužívá či neodpovídá) se nedělá: prioritu nastaví ONIS, hlášení zůstane bez názvu a bez nápovědy. Otestovat pošle vzorové hlášení modelu, který odhaduje prioritu, a ukáže jeho návrh. Hlášení se uloží vždy hned; model ani ALVAO ho nezdrží.",
     groups: {
-      connection: {
-        title: "Připojení",
+      llm: {
+        title: "Jazykový model (LLM)",
         fields: {
-          baseUrl: {
+          llmProtocol: {
+            kind: "choice",
+            label: "Rozhraní",
+            hint: "Chat Completions; odhad priority potřebuje logprobs (Ollama, OpenAI, vLLM).",
+            options: { none: "Nepoužívat", openai: "OpenAI-kompatibilní" },
+            default: "openai",
+          },
+          llmUrl: {
             kind: "url",
             label: "Adresa API",
+            option: "openai",
             hint: "Např. https://api.openai.com/v1 nebo adresa modelu v nemocnici.",
             default: "http://127.0.0.1:11434/v1",
           },
-          model: {
+          llmModel: {
             kind: "text",
             label: "Model",
+            option: "openai",
             hint: "Název modelu tak, jak ho zná server.",
             default: "qwen3:8b",
           },
-          apiKey: {
+          llmKey: {
             kind: "secret",
             label: "API klíč",
+            option: "openai",
             hint: "Místní modely ho často nepotřebují.",
             default: "",
           },
-        },
-      },
-      // Jev returns calibrated probabilities, which the decision step
-      // weighs (triage/jev.ts); the main model keeps the title and hint.
-      priority: {
-        title: "Odhad závažnosti",
-        fields: {
-          priorityModel: {
-            kind: "choice",
-            label: "Model závažnosti",
-            hint: "Kdo odhaduje prioritu. Název a nápovědu píše vždy hlavní model výše. Jev (TypeSafe) vrací kalibrované pravděpodobnosti stupňů; hlášení posílá do cloudu TypeSafe.",
-            options: { main: "Hlavní model", jev: "Jev (TypeSafe)" },
-            default: "main",
-          },
-          jevUrl: {
-            kind: "url",
-            label: "Adresa API Jevu",
-            option: "jev",
-            hint: "Server přidá /systemone.",
-            default: "https://api.typesafe.ai/v1",
-          },
-          jevModel: {
-            kind: "text",
-            label: "Model",
-            option: "jev",
-            hint: "jev-latest (nejnovější vydání) nebo pevná verze, např. jev-1.14.0.",
-            default: "jev-latest",
-          },
-          jevKey: {
-            kind: "secret",
-            label: "API klíč",
-            option: "jev",
-            hint: "Z konzole TypeSafe (console.typesafe.ai).",
-            default: "",
-          },
-          jevTimeoutMs: {
+          // Generous: the first call loads the model into memory.
+          llmTimeoutMs: {
             kind: "duration",
             unit: "s",
             label: "Časový limit",
-            option: "jev",
-            hint: "Jak dlouho čekat na odhad Jevu; po něm zůstane priorita na ONIS.",
+            option: "openai",
+            hint: "Celá odpověď modelu na jednu úlohu jednoho hlášení. První volání model teprve načítá.",
+            default: 60_000,
+            min: 1,
+            max: 600,
+          },
+        },
+      },
+      // Calibrated probabilities per level, which the decision step weighs
+      // as they are (triage/system-one.ts).
+      decision: {
+        title: "Rozhodovací model",
+        fields: {
+          decisionProtocol: {
+            kind: "choice",
+            label: "Rozhraní",
+            hint: "Vrací kalibrované pravděpodobnosti stupňů priority. TypeSafe System One posílá hlášení do cloudu TypeSafe.",
+            options: { none: "Nepoužívat", systemone: "TypeSafe System One" },
+            default: "none",
+          },
+          decisionUrl: {
+            kind: "url",
+            label: "Adresa API",
+            option: "systemone",
+            hint: "Server přidá /systemone.",
+            default: "https://api.typesafe.ai/v1",
+          },
+          decisionModel: {
+            kind: "text",
+            label: "Model",
+            option: "systemone",
+            hint: "jev-latest (nejnovější vydání) nebo pevná verze, např. jev-1.14.0.",
+            default: "jev-latest",
+          },
+          decisionKey: {
+            kind: "secret",
+            label: "API klíč",
+            option: "systemone",
+            hint: "Z konzole TypeSafe (console.typesafe.ai).",
+            default: "",
+          },
+          decisionTimeoutMs: {
+            kind: "duration",
+            unit: "s",
+            label: "Časový limit",
+            option: "systemone",
+            hint: "Jak dlouho čekat na odhad; po něm zůstane priorita na ONIS.",
             default: 10_000,
             min: 1,
             max: 120,
           },
         },
       },
-      prompt: {
-        title: "Prompt",
+      // A task's fields without an option (its prompt) show whatever it is
+      // set to.
+      priority: {
+        title: "Odhad priority",
         fields: {
-          prompt: {
+          priority: {
+            kind: "choice",
+            label: "Model",
+            hint: "Kdo navrhuje prioritu tiketu. Vypnuto, nebo model nepoužívaný či nedostupný: prioritu nastaví ONIS.",
+            options: {
+              llm: "Jazykový model",
+              decision: "Rozhodovací model",
+              off: "Vypnuto",
+            },
+            default: "llm",
+          },
+          priorityPrompt: {
             kind: "prose",
-            label: "Prompt pro závažnost",
-            hint: "Systémový prompt modelu. Pokyn k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká) přidá server. Jev ho dostane jako zadání otázky, bez pokynu k číslici. Když pole vymažete a uložíte, vrátí se výchozí.",
+            label: "Prompt pro prioritu",
+            hint: "Pro jazykový model systémový prompt; pokyn k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká) přidá server. Rozhodovací model ho dostane jako zadání otázky, bez pokynu k číslici. Když pole vymažete a uložíte, vrátí se výchozí.",
             default: PRIORITY_PROMPT,
           },
-          titlePrompt: {
-            kind: "prose",
-            label: "Prompt pro název",
-            hint: "Systémový prompt, podle kterého model napíše název hlášení. {{NO_DESCRIPTION}} se nahradí značkou, kterou model odpoví na nesmyslný text; nechte ji v textu. Když pole vymažete a uložíte, vrátí se výchozí.",
-            default: TITLE_PROMPT,
-          },
-          hintPrompt: {
-            kind: "prose",
-            label: "Prompt pro nápovědu",
-            hint: "Systémový prompt, podle kterého model radí uživateli při psaní hlášení. Tvar odpovědi (JSON) přidá server. Když pole vymažete a uložíte, vrátí se výchozí.",
-            default: HINT_PROMPT,
-          },
-        },
-      },
-      triage: {
-        title: "Posuzování",
-        fields: {
           // A warm local model answers in about 2.5 s and writes the title
           // in under 1 s more, so the ticket is usually created with both;
           // a later suggestion follows as an update, a later title does not.
@@ -211,20 +230,52 @@ export const SYSTEMS = {
             kind: "duration",
             unit: "s",
             label: "Čekání tiketu na návrh",
-            hint: "Jak dlouho nový tiket v ALVAO čeká na návrh priority; pozdější návrh se do tiketu doplní.",
+            hint: "Jak dlouho nový tiket v ALVAO čeká na návrh priority a název; pozdější návrh se do tiketu doplní.",
             default: 4000,
             min: 0,
             max: 60,
           },
-          // Generous: the first call loads the model into memory.
-          timeoutMs: {
-            kind: "duration",
-            unit: "s",
-            label: "Časový limit modelu",
-            hint: "Celá odpověď modelu na jedno hlášení; po něm zůstane priorita na ONIS. První volání model teprve načítá.",
-            default: 60_000,
-            min: 1,
-            max: 600,
+        },
+      },
+      title: {
+        title: "Název hlášení",
+        fields: {
+          title: {
+            kind: "choice",
+            label: "Model",
+            hint: "Kdo píše krátký název hlášení pro portál a tiket. Bez něj stojí místo názvu text uživatele.",
+            options: { llm: "Jazykový model", off: "Vypnuto" },
+            default: "llm",
+          },
+          titlePrompt: {
+            kind: "prose",
+            label: "Prompt pro název",
+            hint: "Systémový prompt, podle kterého model napíše název hlášení. {{NO_DESCRIPTION}} se nahradí značkou, kterou model odpoví na nesmyslný text; nechte ji v textu. Když pole vymažete a uložíte, vrátí se výchozí.",
+            default: TITLE_PROMPT,
+          },
+        },
+      },
+      // One choice for when and whether: only the language model writes
+      // the hint, so "off" is one of its options, not a second setting.
+      hint: {
+        title: "Nápověda při hlášení",
+        fields: {
+          hint: {
+            kind: "choice",
+            label: "Kdy nabídnout možné řešení",
+            hint: "Jazykový model podle záznamu, textu a návodů navrhne uživateli možné řešení. Při otevření okna: hledá hned a znovu, když uživatel přestane psát. Po odeslání: ukáže ho až po odeslání hlášení. Bez jazykového modelu se nenabízí.",
+            options: {
+              open: "Při otevření okna",
+              sent: "Po odeslání",
+              off: "Vypnuto",
+            },
+            default: "open",
+          },
+          hintPrompt: {
+            kind: "prose",
+            label: "Prompt pro nápovědu",
+            hint: "Systémový prompt, podle kterého model radí uživateli při psaní hlášení. Tvar odpovědi (JSON) přidá server. Když pole vymažete a uložíte, vrátí se výchozí.",
+            default: HINT_PROMPT,
           },
         },
       },
@@ -448,23 +499,6 @@ export const SYSTEMS = {
             hint: "Regulární výraz jako u jména.",
             default: "^Karta .+ (\\d+)$",
             optional: true,
-          },
-        },
-      },
-      // One choice, not a toggle leading it: a group's choice must lead it.
-      hint: {
-        title: "Nápověda při hlášení",
-        fields: {
-          hint: {
-            kind: "choice",
-            label: "Kdy nabídnout možné řešení",
-            hint: "Model podle záznamu, textu a návodů navrhne uživateli možné řešení (model závažnosti výše). Při otevření okna: hledá hned a znovu, když uživatel přestane psát. Po odeslání: ukáže ho až po odeslání hlášení.",
-            options: {
-              open: "Při otevření okna",
-              sent: "Po odeslání",
-              off: "Vypnuto",
-            },
-            default: "open",
           },
         },
       },
@@ -706,10 +740,8 @@ for (const system of SYSTEM_IDS) {
         `${system}.${name}: a choice leads its group`,
       );
       assert(
-        lead?.kind === "choice"
-          ? field === lead || Object.hasOwn(options, field?.option ?? "")
-          : field?.option === undefined,
-        `${system}.${name}: the fields of a group led by a choice belong to one of its options, others to none`,
+        field?.option === undefined || Object.hasOwn(options, field.option),
+        `${system}.${name}: a field's option is one of the choice leading its group`,
       );
     }
   }
@@ -758,19 +790,60 @@ function storedSchema(field: FieldDefinition): z.ZodType<SettingValue> {
 
 /**
  * Keys older versions saved, read as their new key while that is not
- * stored (the stored JSON, or what a toggle's `true` became); the next save
- * of the new key's system stores it and deletes the old one.
+ * stored: the stored JSON as it is, or by `values` (old JSON -> new JSON;
+ * an old value not listed is not read). Nothing is written on read; the
+ * next save of the new key's system stores it and deletes the old key in
+ * one transaction (`saveSettings` in state.ts), and until then a save of
+ * another system keeps the old key.
  */
-export const LEGACY_KEYS: { from: string; to: string; on?: string }[] = [
+export const LEGACY_KEYS: {
+  from: string;
+  to: string;
+  values?: Record<string, string>;
+}[] = [
   // The toggle before the storage choice.
-  { from: "storage.s3", to: "storage.backend", on: '"s3"' },
+  { from: "storage.s3", to: "storage.backend", values: { true: '"s3"' } },
   // IRIS's own system before the search choice.
-  { from: "iris.enabled", to: "search.backend", on: '"iris"' },
+  { from: "iris.enabled", to: "search.backend", values: { true: '"iris"' } },
   { from: "iris.url", to: "search.irisUrl" },
   { from: "iris.user", to: "search.irisUser" },
   { from: "iris.password", to: "search.irisPassword" },
   { from: "iris.timeoutMs", to: "search.irisTimeoutMs" },
+  // The severity model's card before the two models and the tasks: the
+  // main model became the language model, Jev the decision model.
+  { from: "model.baseUrl", to: "model.llmUrl" },
+  { from: "model.model", to: "model.llmModel" },
+  { from: "model.apiKey", to: "model.llmKey" },
+  { from: "model.timeoutMs", to: "model.llmTimeoutMs" },
+  { from: "model.jevUrl", to: "model.decisionUrl" },
+  { from: "model.jevModel", to: "model.decisionModel" },
+  { from: "model.jevKey", to: "model.decisionKey" },
+  { from: "model.jevTimeoutMs", to: "model.decisionTimeoutMs" },
+  {
+    from: "model.priorityModel",
+    to: "model.priority",
+    values: { '"main"': '"llm"', '"jev"': '"decision"' },
+  },
+  // Jev chosen for the priority was the only way to use it.
+  {
+    from: "model.priorityModel",
+    to: "model.decisionProtocol",
+    values: { '"jev"': '"systemone"' },
+  },
+  { from: "model.prompt", to: "model.priorityPrompt" },
+  // The hint's choice moved from Hlášení to its model's card.
+  { from: "reports.hint", to: "model.hint" },
 ];
+
+for (const { from } of LEGACY_KEYS) {
+  const [system = "", name] = from.split(".");
+  assert(
+    !SYSTEM_IDS.some(
+      (id) => id === system && fieldsOf(id).some(([each]) => each === name),
+    ),
+    `${from}: an old key cannot also be a field's`,
+  );
+}
 
 /**
  * The settings from the stored values (`system.field` -> JSON); a value
@@ -778,15 +851,15 @@ export const LEGACY_KEYS: { from: string; to: string; on?: string }[] = [
  */
 export function settingsFrom(stored: Map<string, string>): Settings {
   const saved = new Map(stored);
-  for (const { from, to, on } of LEGACY_KEYS) {
+  for (const { from, to, values } of LEGACY_KEYS) {
     const old = stored.get(from);
     if (old === undefined || stored.has(to)) {
       continue;
     }
-    if (on === undefined) {
+    if (values === undefined) {
       saved.set(to, old);
-    } else if (old === "true") {
-      saved.set(to, on);
+    } else if (Object.hasOwn(values, old)) {
+      saved.set(to, values[old] ?? old);
     }
   }
   const systems = SYSTEM_IDS.map((system) => [

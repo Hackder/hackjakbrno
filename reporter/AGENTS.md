@@ -218,26 +218,37 @@ extension --GET /api/config (report opens)--> api.ts: the allowed dictation
 extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 ```
 
+- Models (Nastavení → Modely, system `model`): two optional models, each
+  a choice of protocol led by "Nepoužívat": the language model (LLM,
+  "OpenAI-kompatibilní": Chat Completions, local Ollama by default) and
+  the decision model ("TypeSafe System One", off by default; its default
+  model name is `jev-latest`). One adapter per protocol: `classify.ts`
+  (`llmEndpoint`, `chatCompletion`, `classifyWith`) and
+  `triage/system-one.ts` (`classifySystemOne`). Each task picks its model
+  in its own group, with its prompt there: priority (LLM | decision model
+  | off, `classifyPriority`), title (LLM | off) and hint (open | sent |
+  off: only the LLM writes it, so the hint's one choice is also its
+  on/off; `/api/config` says "off" without an LLM). A task that is off or
+  whose model is "Nepoužívat" is not done, as if the model were down: the
+  priority stays with ONIS, no title, no hint.
 - Triage (`error-categorization.md`): every report gets a priority
-  suggestion from the model in the severity model settings (below; an
-  OpenAI Chat Completions call, local Ollama by default). `saveReport`
+  suggestion from the model the priority task is set to. `saveReport`
   starts it once the report is stored and does not await it (status
   `pending` → `done` | `unavailable`; a report is never lost or delayed by
-  the model, D9). `classify.ts` takes the endpoint as an argument
-  (`savedEndpoint()` in `state.ts`, with the timeout) and never imports
-  `state.ts`, so the two do not form an import cycle. Its tunables (grace
-  wait, model timeout) are settings (system `model`, group Posuzování). The model sees only the text and the technical context
+  the model, D9). `classify.ts` takes the model settings as an argument
+  (`savedEndpoint()` in `state.ts`) and never imports
+  `state.ts`, so the two do not form an import cycle. The grace wait is
+  in the priority group, each model's timeout with its connection. The model sees only the text and the technical context
   from the recording (`triage/context.ts`), never the identity (D11). Its
   first token's logprobs over the digits 1-4 give a distribution
   (`triage/classify.ts`), asked `VARIANTS` times with the few-shot examples
   (`triage/examples.ts`, chat turns, not in the editable prompt) in another
   order, averaged and temperature-scaled per model id
   (`triage/calibration.ts`); a cost matrix turns it into the suggestion
-  (`triage/decision.ts`). Nastavení → Model závažnosti → Odhad závažnosti
-  can switch the priority (only; title and hint stay on the main model)
-  to Jev by TypeSafe (`triage/jev.ts`, `POST <url>/systemone`, one Score
-  question): its probabilities are calibrated, so one call and straight
-  to the decision step. The probabilities are shown on the report detail
+  (`triage/decision.ts`). With the decision model chosen
+  (`triage/system-one.ts`, `POST <url>/systemone`, one Score question)
+  its probabilities are calibrated, so one call and straight to the
+  decision step. The probabilities are shown on the report detail
   only (internal, D7) and logged. The suggestion becomes the ALVAO
   ticket's priority (`alvao.tsx` maps the levels); ONIS sets the final
   priority in ALVAO only (the portal is ALVAO's companion, not a tracker).
@@ -292,8 +303,8 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   per event with the context copied on, plain columns for SQL/Grafana.
   `saveMetrics` does not notify; `/metrics` shows the state at load.
 
-- Settings: every operational setting (the severity model and its
-  prompt, the triage timings, the ALVAO connection, the tickets' fields,
+- Settings: every operational setting (the models, the tasks'
+  prompts, the triage timings, the ALVAO connection, the tickets' fields,
   the dictation engines and Whisper's URL, the object storage, the
   search backend) is declared once in `src/server/settings.ts` (`SYSTEMS`:
   system → group → field: kind, Czech label and hint, default; kinds toggle,
@@ -301,7 +312,8 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   by its first field: a toggle, whose other fields show only while it is
   on, or a choice (exclusive options, e.g. `storage.backend`: "folder" |
   "s3"), whose other fields each belong to one option (`option`) and show
-  only while it is chosen; hidden fields are still sent and kept, and an
+  only while it is chosen (a field of no option, e.g. a task's prompt,
+  always shows below); hidden fields are still sent and kept, and an
   unused option's stored values go only by its "Smazat uložené údaje"
   (`/actions/settings/clear-option`). Every secret is one `<SecretField>`.
   Nastavení renders one card
@@ -315,9 +327,13 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   restart. Modules that `state.ts` imports (`alvao.tsx`, `classify.ts`)
   get their settings as arguments. A secret is never rendered, only its
   last four characters; empty keeps it, Odebrat clears it. A new setting
-  is one entry in `SYSTEMS`, nothing else. "Otestovat" in the model's
-  card (`/actions/settings/test-model`) runs the saved model on a fixed
-  sample report and shows the result or the failure reason on that tab
+  is one entry in `SYSTEMS`, nothing else. A renamed or moved field is an
+  entry in `LEGACY_KEYS` (old key -> new key, optionally old value -> new
+  value): read as the new key while that is not stored, written under it
+  and the old key deleted by the next save of the new key's system, in
+  one transaction; nothing to run after a pull. "Otestovat" in the model's
+  card (`/actions/settings/test-model`) runs the priority task's saved
+  model on a fixed sample report and shows the result or the failure reason on that tab
   only (view state, not stored). The default prompt is ONIS's digit
   prompt (`triage/prompt.ts`); an edited one must still make the model
   answer one digit 1-4.
@@ -384,8 +400,9 @@ src/server/api.ts        the extension's API (CORS for chrome-extension://)
 src/server/identity.ts   who sent a report (a mock user; AD/NIS session later)
 src/server/triage/       priority suggestion: context.ts (from the rrweb
                          events), prompt.ts (ONIS's prompt), classify.ts
-                         (Chat Completions + logprobs), jev.ts (the
-                         optional priority model Jev: calibrated
+                         (the LLM adapter: Chat Completions + logprobs;
+                         picks the priority's model), system-one.ts (the
+                         decision model's adapter: calibrated
                          probabilities, no calibrate()), examples.ts,
                          calibration.ts (ensemble + temperature),
                          decision.ts (cost matrix), eval.ts

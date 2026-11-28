@@ -121,6 +121,13 @@ export const reports = sqliteTable(
     attachmentsPushed: integer("attachments_pushed", { mode: "boolean" })
       .notNull()
       .default(zero),
+    /**
+     * The title is the ticket's name in ALVAO, or was left to ONIS (someone
+     * had renamed the ticket first); set when the ticket is created with it.
+     */
+    titlePushed: integer("title_pushed", { mode: "boolean" })
+      .notNull()
+      .default(zero),
   },
   (table) => [index("reports_created_at_ms").on(table.createdAtMs)],
 );

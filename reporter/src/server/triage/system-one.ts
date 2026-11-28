@@ -1,29 +1,18 @@
 import { z } from "zod/v4";
 import { type Result, err, ok } from "../../shared/std.ts";
-import type { Classification } from "./classify.ts";
+import type { Classification, ModelEndpoint } from "./classify.ts";
 import { PRIORITIES, type Probabilities, decide } from "./decision.ts";
 import { userMessage } from "./prompt.ts";
 
-// Jev by TypeSafe (https://docs.typesafe.ai/api/system-one.md), the
-// optional priority model: a System One model that answers typed questions
-// about a state with calibrated probabilities. So one call, and its four
-// numbers go to `decide()` as they are: no digit, no logprobs, no variants
-// and no `calibrate()` (./calibration.ts is for the chat models'
-// overconfident logprobs). Asked as one Score question (ordered levels, the
-// docs' question type for severity) with ONIS's prompt as its instructions;
-// the few-shot examples (./examples.ts) are chat turns and are not sent.
-
-/** Where Jev is (the model settings' Jev fields). */
-export interface JevEndpoint {
-  /** Includes the version path, e.g. https://api.typesafe.ai/v1. */
-  baseUrl: string;
-  apiKey: string;
-  /** A model id or alias, e.g. jev-latest. */
-  model: string;
-  /** The priority prompt, sent as the question's instructions. */
-  prompt: string;
-  timeoutMs: number;
-}
+// The TypeSafe System One protocol (https://docs.typesafe.ai/api/system-one.md),
+// the decision model's: a model (e.g. TypeSafe's jev-latest) that answers
+// typed questions about a state with calibrated probabilities. So one
+// call, and its four numbers go to `decide()` as they are: no digit, no
+// logprobs, no variants and no `calibrate()` (./calibration.ts is for the
+// language models' overconfident logprobs). Asked as one Score question
+// (ordered levels, the docs' question type for severity) with ONIS's
+// prompt as its instructions; the few-shot examples (./examples.ts) are
+// chat turns and are not sent.
 
 /** The Score levels: a level's position in the array is its score, lowest first. */
 const LEVELS = PRIORITIES.toReversed();
@@ -41,17 +30,18 @@ const SystemOneResponseSchema = z.object({
 });
 
 /**
- * Asks Jev at `endpoint` for the report's priority from its text and its
- * recording's digest (./digest.ts). Never throws: a failure is its reason
- * in Czech, and then ONIS sets the priority by hand, as with the main
- * model.
+ * Asks the decision model at `endpoint` for the report's priority from
+ * its text and its recording's digest (./digest.ts), with `prompt` as the
+ * question's instructions. Never throws: a failure is its reason in Czech,
+ * and then ONIS sets the priority by hand, as with the language model.
  */
-export async function classifyJev(
-  endpoint: JevEndpoint,
+export async function classifySystemOne(
+  endpoint: ModelEndpoint,
+  prompt: string,
   { text, recording }: { text: string; recording: string },
 ): Promise<Result<Classification, string>> {
   if (endpoint.apiKey === "") {
-    return err("Chybí API klíč Jevu.");
+    return err("Rozhodovací model nemá API klíč.");
   }
   const started = performance.now();
   let response: Response;
@@ -71,7 +61,7 @@ export async function classifyJev(
           questions: {
             priority: {
               type: "score",
-              instructions: endpoint.prompt,
+              instructions: prompt,
               criteria: LEVELS,
             },
           },
@@ -79,21 +69,27 @@ export async function classifyJev(
       },
     );
   } catch (error) {
-    return err(`Jev je nedostupný: ${String(error)}`);
+    return err(`Rozhodovací model je nedostupný: ${String(error)}`);
   }
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    return err(`Jev odpověděl HTTP ${response.status}: ${body.slice(0, 500)}`);
+    return err(
+      `Rozhodovací model odpověděl HTTP ${response.status}: ${body.slice(0, 500)}`,
+    );
   }
   const parsed = SystemOneResponseSchema.safeParse(
     await response.json().catch(() => null),
   );
   if (!parsed.success) {
-    return err("Odpověď Jevu nemá pravděpodobnosti stupňů priority.");
+    return err(
+      "Odpověď rozhodovacího modelu nemá pravděpodobnosti stupňů priority.",
+    );
   }
   const shares = levelShares(parsed.data.answers.priority.probabilities);
   if (shares === null) {
-    return err("Jev nedal žádnému stupni priority nenulovou pravděpodobnost.");
+    return err(
+      "Rozhodovací model nedal žádnému stupni priority nenulovou pravděpodobnost.",
+    );
   }
   return ok({
     ...shares,

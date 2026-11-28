@@ -12,3 +12,13 @@ CREATE TABLE Similarity.Report (
   CONSTRAINT ReportKey UNIQUE (ReportId)
 )
 go
+CREATE TABLE Similarity.DocumentChunk (
+  ChunkId INTEGER NOT NULL,
+  DocumentId INTEGER NOT NULL,
+  Text VARCHAR(4000),
+  TextEmb EMBEDDING('minilm', 'Text'),
+  CONSTRAINT ChunkKey UNIQUE (ChunkId)
+)
+go
+CREATE INDEX DocumentIdx ON Similarity.DocumentChunk (DocumentId)
+go

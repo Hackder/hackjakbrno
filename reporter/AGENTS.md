@@ -74,7 +74,10 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   two do not form an import cycle. The model sees only the text and the technical context
   from the recording (`triage/context.ts`), never the identity (D11). Its
   first token's logprobs over the digits 1-4 give a distribution
-  (`triage/classify.ts`), a cost matrix turns it into the suggestion
+  (`triage/classify.ts`), asked `VARIANTS` times with the few-shot examples
+  (`triage/examples.ts`, chat turns, not in the editable prompt) in another
+  order, averaged and temperature-scaled per model id
+  (`triage/calibration.ts`); a cost matrix turns it into the suggestion
   (`triage/decision.ts`). ONIS sets the final priority in the report
   detail; the probabilities are shown there only (internal, D7) and logged.
   Setting the final priority in our portal is a stopgap until the ALVAO
@@ -82,9 +85,11 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   read it back for the eval.
   `pnpm test` runs the unit tests (`node --test`); `pnpm eval:triage
   <tickets.csv> [--split dev|test|all] [--base-url] [--model]
-  [--api-key-env VAR]` scores the same code (the saved model unless
-  overridden) against ONIS's priorities (`triage/eval-format-example.csv` shows the format only, it
-  is not evaluation data).
+  [--api-key-env VAR] [--variants K] [--temperature T] [--fit]` scores the
+  same code (the saved model unless overridden) against ONIS's priorities;
+  `--fit` fits the temperature on dev and compares on test
+  (`triage/eval-format-example.csv` shows the format only;
+  `triage/devset.csv` is synthetic, for tuning until real tickets come).
 
 - Passive metrics: `src/shared/metrics.ts` is the contract (a generic event
   any source fills as far as it can, plus the batch's context); one row
@@ -131,8 +136,10 @@ src/server/api.ts        the extension's API (CORS for chrome-extension://)
 src/server/identity.ts   who sent a report (a mock user; AD/NIS session later)
 src/server/triage/       priority suggestion: context.ts (from the rrweb
                          events), prompt.ts (ONIS's prompt), classify.ts
-                         (Chat Completions + logprobs), decision.ts (cost
-                         matrix), eval.ts (`pnpm eval:triage`), triage.test.ts
+                         (Chat Completions + logprobs), examples.ts,
+                         calibration.ts (ensemble + temperature),
+                         decision.ts (cost matrix), eval.ts
+                         (`pnpm eval:triage`), devset.csv, triage.test.ts
 src/server/state.ts      shared state's only writer and its reads: reports
                          (and their triage, started there), metrics, the
                          severity model's settings, users

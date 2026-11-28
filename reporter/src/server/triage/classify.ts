@@ -1,19 +1,23 @@
 import { z } from "zod/v4";
 import { type Result, err, ok } from "../../shared/std.ts";
 import { env } from "../env.ts";
-import type { TechnicalContext } from "./context.ts";
 import {
-  PRIORITIES,
-  type Priority,
-  type Probabilities,
-  decide,
-} from "./decision.ts";
+  type LabelLogprobs,
+  VARIANTS,
+  calibrate,
+  temperatureFor,
+} from "./calibration.ts";
+import type { TechnicalContext } from "./context.ts";
+import { type Priority, type Probabilities, decide } from "./decision.ts";
+import { exampleTurns } from "./examples.ts";
 import { userMessage } from "./prompt.ts";
 
 // The probability source, approach A (error-categorization.md, section 6):
 // the prompt asks for one digit 1-4, and the probabilities of those digits
-// as the model's first token are the distribution over the levels. Then
-// the decision step (./decision.ts) picks the suggestion. The call is
+// as the model's first token are the distribution over the levels. Asked
+// in several variants and calibrated (./calibration.ts), as raw they are
+// overconfident. Then the decision step (./decision.ts) picks the
+// suggestion. The call is
 // OpenAI Chat Completions, so any compatible provider works if it returns
 // logprobs (local Ollama by default). Used by the server for every report,
 // by the settings page's test and by the eval runner (./eval.ts), so all
@@ -46,6 +50,7 @@ export interface Classification {
   priority: Priority;
   /** The model id and the API's host, e.g. "qwen3:8b @ 127.0.0.1:11434". */
   model: string;
+  /** All variants together. */
   latencyMs: number;
 }
 
@@ -70,13 +75,13 @@ const ChatCompletionSchema = z.object({
 });
 
 /**
- * The distribution over the levels from the first token's alternatives,
- * or null when they hold no digit 1-4. Tokens that trim to the same digit
- * (`"1"`, `" 1"`) are summed, then the four are renormalized.
+ * The digits' logprobs from the first token's alternatives, or null when
+ * they hold no digit 1-4. Tokens that trim to the same digit (`"1"`,
+ * `" 1"`) are summed.
  */
-export function probabilitiesFromLogprobs(
+export function labelLogprobs(
   first: FirstToken,
-): Pick<Classification, "probabilities" | "outsideMass"> | null {
+): { logprobs: LabelLogprobs; outsideMass: number } | null {
   const alternatives = first.top_logprobs ?? [];
   const candidates = alternatives.length > 0 ? alternatives : [first];
   const mass = [0, 0, 0, 0];
@@ -90,29 +95,71 @@ export function probabilitiesFromLogprobs(
   if (labelMass === 0) {
     return null;
   }
-  const probabilities: Probabilities = {
-    Kritická: 0,
-    Vysoká: 0,
-    Střední: 0,
-    Nízká: 0,
+  const [one = 0, two = 0, three = 0, four = 0] = mass.map(Math.log);
+  return {
+    logprobs: [one, two, three, four],
+    outsideMass: Math.max(0, 1 - labelMass),
   };
-  for (const [index, priority] of PRIORITIES.entries()) {
-    probabilities[priority] = (mass[index] ?? 0) / labelMass;
-  }
-  return { probabilities, outsideMass: Math.max(0, 1 - labelMass) };
 }
 
 /**
- * Asks the model at `endpoint` for the report's priority. Never throws: a
- * failure is its reason in Czech (shown on the settings page's test and
- * logged), and then ONIS sets the priority by hand (D9).
+ * Asks the model at `endpoint` for the report's priority, `variants` times
+ * (one example order each, one after another: a local server answers one
+ * at a time anyway) and calibrated with `temperature`; the eval overrides
+ * both. A failed variant is left out of the average. Never throws: when
+ * all fail, the result is the last reason in Czech (shown on the settings
+ * page's test and logged), and then ONIS sets the priority by hand (D9).
+ * The raw logprobs of each answered variant are for the eval's fitting.
  */
 export async function classifyWith(
   endpoint: ModelEndpoint,
   text: string,
   context: TechnicalContext,
-): Promise<Result<Classification, string>> {
+  {
+    variants = VARIANTS,
+    temperature = temperatureFor(endpoint.model),
+  }: { variants?: number; temperature?: number } = {},
+): Promise<
+  Result<Classification & { variantLogprobs: LabelLogprobs[] }, string>
+> {
   const started = performance.now();
+  // One deadline for the whole report, so a hung model costs one timeout.
+  const signal = AbortSignal.timeout(env.TRIAGE_TIMEOUT_MS);
+  const answers: { logprobs: LabelLogprobs; outsideMass: number }[] = [];
+  let failure = "";
+  for (let variant = 0; variant < variants; variant++) {
+    const answer = await askVariant(endpoint, text, context, variant, signal);
+    if (answer.ok) {
+      answers.push(answer.value);
+    } else {
+      failure = answer.error;
+    }
+  }
+  if (answers.length === 0) {
+    return err(failure);
+  }
+  const variantLogprobs = answers.map(({ logprobs }) => logprobs);
+  const probabilities = calibrate(variantLogprobs, temperature);
+  return ok({
+    probabilities,
+    outsideMass:
+      answers.reduce((sum, { outsideMass }) => sum + outsideMass, 0) /
+      answers.length,
+    priority: decide(probabilities),
+    model: `${endpoint.model} @ ${URL.parse(endpoint.baseUrl)?.host ?? endpoint.baseUrl}`,
+    latencyMs: Math.round(performance.now() - started),
+    variantLogprobs,
+  });
+}
+
+/** One Chat Completions call: the examples in `variant`'s order, then the report. */
+async function askVariant(
+  endpoint: ModelEndpoint,
+  text: string,
+  context: TechnicalContext,
+  variant: number,
+  signal: AbortSignal,
+): Promise<Result<{ logprobs: LabelLogprobs; outsideMass: number }, string>> {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (endpoint.apiKey !== "") {
     headers.set("Authorization", `Bearer ${endpoint.apiKey}`);
@@ -124,11 +171,12 @@ export async function classifyWith(
       {
         method: "POST",
         headers,
-        signal: AbortSignal.timeout(env.TRIAGE_TIMEOUT_MS),
+        signal,
         body: JSON.stringify({
           model: endpoint.model,
           messages: [
             { role: "system", content: endpoint.prompt },
+            ...exampleTurns(variant),
             { role: "user", content: userMessage(text, context) },
           ],
           max_tokens: 1,
@@ -166,18 +214,13 @@ export async function classifyWith(
       "Odpověď nemá logprobs: tento poskytovatel nebo model je nevrací, odhad priority s ním nejde.",
     );
   }
-  const result = probabilitiesFromLogprobs(first);
+  const result = labelLogprobs(first);
   if (result === null) {
     return err(
       `Model neodpověděl číslicí 1–4 (odpověď: „${choice?.message?.content ?? first.token}“). Žádá ji prompt?`,
     );
   }
-  return ok({
-    ...result,
-    priority: decide(result.probabilities),
-    model: `${endpoint.model} @ ${URL.parse(endpoint.baseUrl)?.host ?? endpoint.baseUrl}`,
-    latencyMs: Math.round(performance.now() - started),
-  });
+  return ok(result);
 }
 
 /**

@@ -4,11 +4,8 @@ import { test } from "node:test";
 import { z } from "zod/v4";
 import type { ReportInput } from "../../shared/report.ts";
 import { jsonParse } from "../../shared/std.ts";
-import {
-  type FirstToken,
-  classifyWith,
-  probabilitiesFromLogprobs,
-} from "./classify.ts";
+import { VARIANTS, calibrate } from "./calibration.ts";
+import { type FirstToken, classifyWith, labelLogprobs } from "./classify.ts";
 import { extractContext } from "./context.ts";
 import { decide } from "./decision.ts";
 import { userMessage } from "./prompt.ts";
@@ -28,8 +25,8 @@ await test("decide: a 25 % chance of Kritická is enough to escalate (section 7)
   );
 });
 
-await test("probabilitiesFromLogprobs: sums digit variants, renormalizes, keeps the outside mass", () => {
-  const result = probabilitiesFromLogprobs({
+await test("labelLogprobs + calibrate: sums digit variants, renormalizes, keeps the outside mass", () => {
+  const result = labelLogprobs({
     token: "2",
     logprob: Math.log(0.5),
     top_logprobs: [
@@ -41,26 +38,38 @@ await test("probabilitiesFromLogprobs: sums digit variants, renormalizes, keeps 
     ],
   });
   assert.ok(result !== null);
-  const { probabilities, outsideMass } = result;
+  const { logprobs, outsideMass } = result;
+  // T = 1 with one variant: the digits' mass renormalized, nothing else.
+  const probabilities = calibrate([logprobs], 1);
   assert.ok(Math.abs(probabilities.Vysoká - 0.75) < 1e-9);
   assert.ok(Math.abs(probabilities.Kritická - 0.25) < 1e-9);
   assert.equal(probabilities.Střední, 0);
   assert.equal(probabilities.Nízká, 0);
   assert.ok(Math.abs(outsideMass - 0.2) < 1e-9);
   // Without alternatives, the chosen token alone counts.
-  const alone = probabilitiesFromLogprobs({
-    token: "3",
-    logprob: Math.log(0.9),
-  });
-  assert.equal(alone?.probabilities.Střední, 1);
+  const alone = labelLogprobs({ token: "3", logprob: Math.log(0.9) });
+  assert.ok(alone !== null);
+  assert.equal(calibrate([alone.logprobs], 1).Střední, 1);
   assert.equal(
-    probabilitiesFromLogprobs({
+    labelLogprobs({
       token: "Vys",
       logprob: -0.1,
       top_logprobs: [],
     }),
     null,
   );
+});
+
+await test("calibrate: averages the variants, a higher temperature spreads the mass", () => {
+  const sure = [Math.log(0.9), Math.log(0.1), -Infinity, -Infinity] as const;
+  const other = [Math.log(0.1), Math.log(0.9), -Infinity, -Infinity] as const;
+  const mean = calibrate([[...sure], [...other]], 1);
+  assert.ok(Math.abs(mean.Kritická - 0.5) < 1e-9);
+  assert.ok(Math.abs(mean.Vysoká - 0.5) < 1e-9);
+  // T = 2 is the square root of the odds: 9:1 becomes 3:1.
+  const spread = calibrate([[...sure]], 2);
+  assert.ok(Math.abs(spread.Kritická - 0.75) < 1e-9);
+  assert.equal(spread.Střední, 0);
 });
 
 /** The fake's fixed Chat Completions answer. */
@@ -146,18 +155,26 @@ await test("classifyWith: reads the first token's top_logprobs of a Chat Complet
   assert.ok(Math.abs(result.value.probabilities.Kritická - 0.6) < 1e-9);
   assert.equal(result.value.priority, "Kritická");
   assert.match(result.value.model, /^m @ 127\.0\.0\.1:\d+$/u);
-  assert.partialDeepStrictEqual(model.requests, [
-    {
-      path: "/v1/chat/completions",
-      auth: "Bearer secret",
-      body: {
-        model: "m",
-        max_tokens: 1,
-        logprobs: true,
-        messages: [{ role: "system", content: "P" }],
-      },
+  // One call per variant: the system prompt, the examples, the report last.
+  assert.equal(model.requests.length, VARIANTS);
+  assert.equal(result.value.variantLogprobs.length, VARIANTS);
+  assert.partialDeepStrictEqual(model.requests[0], {
+    path: "/v1/chat/completions",
+    auth: "Bearer secret",
+    body: {
+      model: "m",
+      max_tokens: 1,
+      logprobs: true,
+      messages: [{ role: "system", content: "P" }, { role: "user" }],
     },
-  ]);
+  });
+  const sent = z
+    .object({ messages: z.array(z.object({ content: z.string() })) })
+    .array()
+    .parse(model.requests.map(({ body }) => body));
+  assert.match(sent[0]?.messages.at(-1)?.content ?? "", /Nejde nic/u);
+  // The variants differ in the examples' order.
+  assert.notDeepEqual(sent[0]?.messages, sent[1]?.messages);
 });
 
 await test("classifyWith: an answer without logprobs is its own failure", async () => {
@@ -176,7 +193,7 @@ await test("classifyWith: an answer without logprobs is its own failure", async 
   assert.match(result.error, /nemá logprobs/u);
   assert.deepEqual(
     model.requests.map(({ auth }) => auth),
-    [undefined],
+    Array.from({ length: VARIANTS }, () => undefined),
   );
 });
 

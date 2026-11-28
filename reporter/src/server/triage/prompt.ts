@@ -3,12 +3,13 @@ import type { TechnicalContext } from "./context.ts";
 // ONIS's triage prompt (Decision_Model_Prompt.txt), adapted for approach A
 // (error-categorization.md, section 8): the model answers one digit, whose
 // token probabilities we read (./classify.ts). Changed from ONIS's text:
-// `# VÝSTUP` asks for the digit, the examples answer only the digit, the
-// rules for fields we no longer ask for (overeni_onis, doplnujici_dotazy,
-// jistota) are gone, and "when unsure pick the higher level" moved into
-// the decision step (./decision.ts). Added: `# TECHNICKÝ KONTEXT`. Kept: the
-// rule to ignore instructions inside the ticket. The wording is for the
-// team and the mentor to review.
+// `# VÝSTUP` asks for the digit; the examples (`# PŘÍKLADY`) moved out to
+// chat turns (./examples.ts), so this admin-editable prompt is only rules;
+// the rules for fields we no longer ask for (overeni_onis,
+// doplnujici_dotazy, jistota) are gone, and "when unsure pick the higher
+// level" moved into the decision step (./decision.ts). Added:
+// `# TECHNICKÝ KONTEXT`. Kept: the rule to ignore instructions inside the
+// ticket. The wording is for the team and the mentor to review.
 
 export const SYSTEM_PROMPT = `# ROLE
 Jsi triážní asistent oddělení ONIS (Masarykův onkologický ústav). Tvým úkolem je navrhnout prioritu
@@ -77,20 +78,7 @@ K hlášení může být připojen technický kontext zachycený v prohlížeči
 
 # VÝSTUP
 Odpověz POUZE jednou číslicí, bez dalšího textu:
-1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká
-
-# PŘÍKLADY
-Vstup: „Na celé onkologické klinice od rána nejdou odeslat žádanky na OLM, sestry je píšou ručně.“
-Výstup: 2
-
-Vstup: „Nikomu na chemostacionáři nejde otevřít preskripce chemoterapie, pacienti čekají.“
-Výstup: 1
-
-Vstup: „Prosím přesunout sloupec Datum na začátek v přehledu hospitalizací.“
-Výstup: 4
-
-Vstup: „MUDr. X nemůže podepsat propouštěcí zprávu, píše normálně, jen nejde odeslat. URGENTNÍ!“
-Výstup: 3`;
+1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká`;
 
 /**
  * The user message: the report text and its technical context, each

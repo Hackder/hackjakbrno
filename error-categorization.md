@@ -194,6 +194,23 @@ URL, optional API key, model, prompt). The defaults are local Ollama (`http://12
 logprobs cannot be used for approach A: Anthropic's OpenAI-compatible endpoint and OpenAI's
 reasoning models. The "Otestovat" button shows this (and every other failure) on a sample report.
 
+**Calibration (implemented).** Raw, qwen3:8b gives its top digit p ≈ 1 on every ticket, even
+wrong ones, so the decision step never had split probabilities to weigh. Two fixes
+(`triage/calibration.ts`):
+
+- **Few-shot ensemble.** The 8 examples (2 per level, ONIS's 4 among them) are chat turns
+  (`triage/examples.ts`), not part of the admin-editable prompt. Each report is asked `VARIANTS`
+  = 3 times, each time with the examples in another fixed order, and the distributions are
+  averaged. Example order is the usual source of few-shot variance; different orders do flip
+  the answer on borderline tickets. A failed variant is left out; only when all fail is the
+  report unrated (D9).
+- **Temperature scaling.** Each variant's digit logprobs are divided by one temperature T per
+  model id before normalizing (T = 6.97 for qwen3:8b, unknown models T = 1). T is fitted on the
+  dev split by `pnpm eval:triage <csv> --fit` (least log loss), without new model calls.
+
+Cost: ~0.8 s per call warm on qwen3:8b (8 GB GPU), so ~2.3 s per report with 3 variants. It runs
+after the report is stored, so nobody waits on it.
+
 ## 7. Decision step
 
 Notation: `p(i)` is the probability that the true level is `i`, and `C[i][j]` is the cost of
@@ -221,7 +238,7 @@ Start from `Decision_Model_Prompt.txt` and change only what A requires:
 - `# VÝSTUP`: answer with a single digit, `1` = Kritická, `2` = Vysoká, `3` = Střední,
   `4` = Nízká.
 - `# PŘÍKLADY`: trim the outputs to the digit. Today they contain 10 fields that conflict with
-  `# VÝSTUP`.
+  `# VÝSTUP`. (Implemented as chat turns outside the prompt, see "Calibration" in section 6.)
 - `# PRAVIDLA`: drop the rules for fields we no longer output (`overeni_onis`,
   `doplnujici_dotazy`, `jistota`). "When unsure, pick the higher level" moves into the decision
   step.
@@ -263,6 +280,32 @@ only for the final numbers.
   format is broken.
 - If reporter priorities exist: the same metrics for the **reporter vs. ONIS**, which is the
   baseline the model must beat.
+
+**Results so far (2026-11-28, qwen3:8b, synthetic data).** `triage/devset.csv` is 53 Czech
+scenarios written by an AI agent with labels from its reading of ONIS's rules, including the hard
+cases (a "question" hiding an outage, "URGENTNÍ!!!" on a one-user problem, injection attempts,
+an empty text with only errors). It is for tuning only: the numbers below say the method works,
+not how good the model is on real tickets. The labels need a skim by the team and the mentor,
+and the temperature must be refitted on real tickets. Split: 36 dev (fit) / 17 test (below).
+
+| test split (17 tickets)                     | (a) 1 variant, T = 1 (before) | (b) 3 variants, T = 1 | (c) 3 variants, T = 6.97 |
+| ------------------------------------------- | ----------------------------- | --------------------- | ------------------------ |
+| accuracy (after the decision step)          | 52.9 %                        | 58.8 %                | 58.8 %                   |
+| under-prioritized                           | 1 (5.9 %)                     | 0                     | 0                        |
+| over-prioritized                            | 7 (41.2 %)                    | 7 (41.2 %)            | 7 (41.2 %)               |
+| log loss                                    | 4.80                          | 2.06                  | **0.73**                 |
+| Brier score                                 | 0.91                          | 0.51                  | **0.44**                 |
+| mean top p vs. share correct                | 0.99 vs. 53 %                 | 0.88 vs. 71 %         | 0.72 vs. 65 %            |
+| decision step changed the most likely level | 0                             | 4                     | 5                        |
+| outside mass                                | 0.0000                        | 0.0000                | 0.0000                   |
+
+- Calibration works: (a) said 99 % and was right 53 % of the time; in (c) tickets with top
+  p ≤ 0.6 were right 3 of 5 times and those at ~0.85 7 of 8. The decision step now acts.
+- Variants: on test, 5 variants (same T) gave log loss 0.716 vs. 0.734 for 3, for ~2 s more per
+  report, so 3 is the default (`VARIANTS`).
+- The remaining error is the prompt, not the calibration: 5 of 6 "Střední" test tickets were
+  suggested as "Vysoká". The next step is ONIS's real tickets, then the prompt and the costs.
+- Ollama's answers are not bit-for-bit repeatable (log loss of (a) was 4.87 and 4.80 on two runs).
 
 ## 10. Implementation stages (each ends with a team review)
 

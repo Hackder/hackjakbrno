@@ -233,7 +233,11 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   (`triage/examples.ts`, chat turns, not in the editable prompt) in another
   order, averaged and temperature-scaled per model id
   (`triage/calibration.ts`); a cost matrix turns it into the suggestion
-  (`triage/decision.ts`). The probabilities are shown on the report detail
+  (`triage/decision.ts`). Nastavení → Model závažnosti → Odhad závažnosti
+  can switch the priority (only; title and hint stay on the main model)
+  to Jev by TypeSafe (`triage/jev.ts`, `POST <url>/systemone`, one Score
+  question): its probabilities are calibrated, so one call and straight
+  to the decision step. The probabilities are shown on the report detail
   only (internal, D7) and logged. The suggestion becomes the ALVAO
   ticket's priority (`alvao.tsx` maps the levels); ONIS sets the final
   priority in ALVAO only (the portal is ALVAO's companion, not a tracker).
@@ -369,7 +373,9 @@ src/server/api.ts        the extension's API (CORS for chrome-extension://)
 src/server/identity.ts   who sent a report (a mock user; AD/NIS session later)
 src/server/triage/       priority suggestion: context.ts (from the rrweb
                          events), prompt.ts (ONIS's prompt), classify.ts
-                         (Chat Completions + logprobs), examples.ts,
+                         (Chat Completions + logprobs), jev.ts (the
+                         optional priority model Jev: calibrated
+                         probabilities, no calibrate()), examples.ts,
                          calibration.ts (ensemble + temperature),
                          decision.ts (cost matrix), eval.ts
                          (`pnpm eval:triage`), devset.csv, triage.test.ts

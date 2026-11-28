@@ -75,7 +75,7 @@ import {
   newReportKeys,
   objectStore,
 } from "./storage.ts";
-import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
+import { classifyPriority } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
 import { digest, digestText } from "./triage/digest.ts";
 import { titleWith } from "./triage/title.ts";
@@ -654,7 +654,7 @@ export function startRetries(): void {
 async function triage(id: number, input: ReportInput): Promise<void> {
   try {
     const endpoint = await savedEndpoint();
-    const result = await classifyWith(endpoint, {
+    const result = await classifyPriority(endpoint, {
       text: input.message,
       recording: digestText(digest(input)),
     });
@@ -668,7 +668,9 @@ async function triage(id: number, input: ReportInput): Promise<void> {
         `Triage #${id}: ${shares}; outside ${outsideMass.toFixed(3)} -> ${priority} (${model}, ${latencyMs} ms)`,
       );
     } else {
-      console.error(`Triage #${id}: ${endpoint.model}: ${result.error}`);
+      const model =
+        endpoint.priorityModel === "jev" ? endpoint.jevModel : endpoint.model;
+      console.error(`Triage #${id}: ${model}: ${result.error}`);
     }
     await db
       .update(reports)
@@ -1342,7 +1344,7 @@ export async function saveSettings(
  * imports this module: this module runs the triage (`saveReport`), and
  * classify.ts stays a plain function of its endpoint, with no import cycle.
  */
-export async function savedEndpoint(): Promise<ModelEndpoint> {
+export async function savedEndpoint(): Promise<Settings["model"]> {
   return (await settings()).model;
 }
 

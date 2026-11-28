@@ -108,7 +108,7 @@ export const SYSTEMS = {
   model: {
     title: "Model závažnosti",
     description:
-      "Jazykový model, který posuzuje závažnost příchozích hlášení, přes rozhraní kompatibilní s OpenAI. Otestovat pošle uloženému modelu vzorové hlášení a ukáže jeho návrh. Hlášení se uloží vždy hned; model ani ALVAO ho nezdrží.",
+      "Jazykový model, který posuzuje závažnost příchozích hlášení, přes rozhraní kompatibilní s OpenAI; závažnost může místo něj odhadovat Jev. Otestovat pošle uloženému modelu závažnosti vzorové hlášení a ukáže jeho návrh. Hlášení se uloží vždy hned; model ani ALVAO ho nezdrží.",
     groups: {
       connection: {
         title: "Připojení",
@@ -133,13 +133,58 @@ export const SYSTEMS = {
           },
         },
       },
+      // Jev returns calibrated probabilities, which the decision step
+      // weighs (triage/jev.ts); the main model keeps the title and hint.
+      priority: {
+        title: "Odhad závažnosti",
+        fields: {
+          priorityModel: {
+            kind: "choice",
+            label: "Model závažnosti",
+            hint: "Kdo odhaduje prioritu. Název a nápovědu píše vždy hlavní model výše. Jev (TypeSafe) vrací kalibrované pravděpodobnosti stupňů; hlášení posílá do cloudu TypeSafe.",
+            options: { main: "Hlavní model", jev: "Jev (TypeSafe)" },
+            default: "main",
+          },
+          jevUrl: {
+            kind: "url",
+            label: "Adresa API Jevu",
+            option: "jev",
+            hint: "Server přidá /systemone.",
+            default: "https://api.typesafe.ai/v1",
+          },
+          jevModel: {
+            kind: "text",
+            label: "Model",
+            option: "jev",
+            hint: "jev-latest (nejnovější vydání) nebo pevná verze, např. jev-1.14.0.",
+            default: "jev-latest",
+          },
+          jevKey: {
+            kind: "secret",
+            label: "API klíč",
+            option: "jev",
+            hint: "Z konzole TypeSafe (console.typesafe.ai).",
+            default: "",
+          },
+          jevTimeoutMs: {
+            kind: "duration",
+            unit: "s",
+            label: "Časový limit",
+            option: "jev",
+            hint: "Jak dlouho čekat na odhad Jevu; po něm zůstane priorita na ONIS.",
+            default: 10_000,
+            min: 1,
+            max: 120,
+          },
+        },
+      },
       prompt: {
         title: "Prompt",
         fields: {
           prompt: {
             kind: "prose",
             label: "Prompt pro závažnost",
-            hint: "Systémový prompt modelu. Pokyn k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká) přidá server. Když pole vymažete a uložíte, vrátí se výchozí.",
+            hint: "Systémový prompt modelu. Pokyn k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká) přidá server. Jev ho dostane jako zadání otázky, bez pokynu k číslici. Když pole vymažete a uložíte, vrátí se výchozí.",
             default: PRIORITY_PROMPT,
           },
           titlePrompt: {

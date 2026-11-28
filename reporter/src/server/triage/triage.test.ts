@@ -5,9 +5,14 @@ import { z } from "zod/v4";
 import type { ReportInput } from "../../shared/report.ts";
 import { jsonParse } from "../../shared/std.ts";
 import { VARIANTS, calibrate } from "./calibration.ts";
-import { type FirstToken, classifyWith, labelLogprobs } from "./classify.ts";
+import {
+  type FirstToken,
+  classifyPriority,
+  classifyWith,
+  labelLogprobs,
+} from "./classify.ts";
 import { extractContext } from "./context.ts";
-import { decide } from "./decision.ts";
+import { PRIORITIES, decide } from "./decision.ts";
 import { PRIORITY_OUTPUT } from "./prompt.ts";
 import { cleanTitle, titleWith } from "./title.ts";
 
@@ -88,8 +93,11 @@ interface SeenRequest {
   body: unknown;
 }
 
-/** A fake OpenAI-compatible server always answering `answer`. */
-async function fakeModel(answer: ChatAnswer): Promise<{
+/** A fake model server always answering `answer` (with HTTP `status`). */
+async function fakeModel(
+  answer: ChatAnswer | ReturnType<typeof jevAnswer> | { detail: string },
+  status = 200,
+): Promise<{
   baseUrl: string;
   requests: SeenRequest[];
   close: () => void;
@@ -105,6 +113,7 @@ async function fakeModel(answer: ChatAnswer): Promise<{
         auth: req.headers.authorization,
         body: json.ok ? json.value : null,
       });
+      res.statusCode = status;
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify(answer));
     });
@@ -214,6 +223,107 @@ await test("classifyWith: an answer without logprobs is its own failure", async 
     model.requests.map(({ auth }) => auth),
     Array.from({ length: VARIANTS }, () => undefined),
   );
+});
+
+/** Jev's Score answer as its API reference shows it, for our four levels. */
+function jevAnswer(probabilities: Record<string, number>) {
+  return {
+    model: "jev-1.14.0",
+    answers: {
+      priority: {
+        type: "score",
+        score: 1.4,
+        confidence: 0.35,
+        legend: {
+          "0": "Nízká",
+          "1": "Střední",
+          "2": "Vysoká",
+          "3": "Kritická",
+        },
+        probabilities,
+      },
+    },
+    usage: { input_tokens: 900, output_tokens: 20 },
+  };
+}
+
+/** The model settings with Jev chosen at `jevUrl`. */
+function jevSettings(jevUrl: string, jevKey = "jev-key") {
+  return {
+    baseUrl: "http://127.0.0.1:1/v1",
+    model: "main",
+    apiKey: "",
+    priorityModel: "jev" as const,
+    jevUrl,
+    jevModel: "jev-latest",
+    jevKey,
+    jevTimeoutMs: 5000,
+    prompt: "P",
+    titlePrompt: "",
+    hintPrompt: "",
+    graceMs: 0,
+    timeoutMs: 5000,
+  };
+}
+
+const REPORT = { text: "Nejde nic", recording: NO_RECORDING };
+
+await test("classifyPriority: Jev's Score probabilities go to decide() without calibration", async () => {
+  const jev = await fakeModel(
+    jevAnswer({ "0": 0.05, "1": 0.45, "2": 0.4, "3": 0.1 }),
+  );
+  const result = await classifyPriority(jevSettings(jev.baseUrl), REPORT);
+  jev.close();
+  assert.ok(result.ok);
+  const { probabilities, outsideMass, priority, model } = result.value;
+  const expected = { Kritická: 0.1, Vysoká: 0.4, Střední: 0.45, Nízká: 0.05 };
+  for (const level of PRIORITIES) {
+    assert.ok(Math.abs(probabilities[level] - expected[level]) < 1e-9);
+  }
+  assert.ok(outsideMass < 1e-9);
+  // Střední is likeliest, but a 50 % chance of worse costs more.
+  assert.equal(priority, "Vysoká");
+  assert.match(model, /^jev-1\.14\.0 @ 127\.0\.0\.1:\d+$/u);
+  // One call: the report as the state, the prompt as one Score question.
+  assert.deepEqual(jev.requests, [
+    {
+      path: "/v1/systemone",
+      auth: "Bearer jev-key",
+      body: {
+        model: "jev-latest",
+        state: `<hlaseni>\nNejde nic\n</hlaseni>\n<zaznam>\n${NO_RECORDING}\n</zaznam>`,
+        questions: {
+          priority: {
+            type: "score",
+            instructions: "P",
+            criteria: ["Nízká", "Střední", "Vysoká", "Kritická"],
+          },
+        },
+      },
+    },
+  ]);
+});
+
+await test("classifyPriority: what Jev's levels lack of 1 is the outside mass", async () => {
+  const jev = await fakeModel(jevAnswer({ "0": 0.6, "1": 0.2 }));
+  const result = await classifyPriority(jevSettings(jev.baseUrl), REPORT);
+  jev.close();
+  assert.ok(result.ok);
+  assert.ok(Math.abs(result.value.outsideMass - 0.2) < 1e-9);
+  assert.ok(Math.abs(result.value.probabilities.Nízká - 0.75) < 1e-9);
+  assert.equal(result.value.probabilities.Kritická, 0);
+});
+
+await test("classifyPriority: a Jev failure is a reason, like the main model's", async () => {
+  const jev = await fakeModel({ detail: "Invalid API key" }, 401);
+  const refused = await classifyPriority(jevSettings(jev.baseUrl), REPORT);
+  const noKey = await classifyPriority(jevSettings(jev.baseUrl, ""), REPORT);
+  jev.close();
+  assert.ok(!refused.ok);
+  assert.match(refused.error, /HTTP 401.*Invalid API key/u);
+  assert.ok(!noKey.ok);
+  assert.match(noKey.error, /API klíč/u);
+  assert.equal(jev.requests.length, 1);
 });
 
 await test("extractContext: failed or slow requests and console errors from the recording", () => {

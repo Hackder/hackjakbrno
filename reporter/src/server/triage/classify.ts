@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { z } from "zod/v4";
 import { type Result, err, ok } from "../../shared/std.ts";
+import type { Settings } from "../settings.ts";
 import {
   type LabelLogprobs,
   VARIANTS,
@@ -9,6 +10,7 @@ import {
 } from "./calibration.ts";
 import { type Priority, type Probabilities, decide } from "./decision.ts";
 import { exampleTurns } from "./examples.ts";
+import { classifyJev } from "./jev.ts";
 import { PRIORITY_OUTPUT, userMessage } from "./prompt.ts";
 
 // The probability source, approach A (error-categorization.md, section 6):
@@ -266,14 +268,36 @@ export async function chatCompletion(
 }
 
 /**
- * The settings page's test: the saved model on one fixed report, so ONIS
- * sees whether it answers a digit with logprobs before real reports rely
- * on it.
+ * The report's priority from the priority model the settings choose: the
+ * main model (`classifyWith`) or Jev (./jev.ts).
+ */
+export async function classifyPriority(
+  model: Settings["model"],
+  report: { text: string; recording: string },
+): Promise<Result<Classification, string>> {
+  if (model.priorityModel === "jev") {
+    return await classifyJev(
+      {
+        baseUrl: model.jevUrl,
+        apiKey: model.jevKey,
+        model: model.jevModel,
+        prompt: model.prompt,
+        timeoutMs: model.jevTimeoutMs,
+      },
+      report,
+    );
+  }
+  return await classifyWith(model, report);
+}
+
+/**
+ * The settings page's test: the saved priority model on one fixed report,
+ * so ONIS sees whether it answers before real reports rely on it.
  */
 export async function classifySample(
-  endpoint: ModelEndpoint,
+  model: Settings["model"],
 ): Promise<Result<Classification, string>> {
-  return await classifyWith(endpoint, {
+  return await classifyPriority(model, {
     text: "Při ukládání preskripce chemoterapie se objeví chyba a nic se neuloží. Pacientka čeká na chemostacionáři.",
     recording: `OBRAZOVKA: Chemoterapie
 KROKY (čas před otevřením hlášení):

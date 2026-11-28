@@ -90,18 +90,21 @@ export function TreeBranch({
 
 /**
  * A leaf: an icon, its title and a few facts on the right, the row a link
- * to `href`. `children` open under the row (a form for it).
+ * to `href`; a `marked` one (a search found it) stands out. `children`
+ * open under the row (a form for it).
  */
 export function TreeLeaf({
   href,
   leading,
   title,
+  marked = false,
   meta,
   children,
 }: PropsWithChildren<{
   href: string;
   leading: JSX.Element;
   title: string;
+  marked?: boolean;
   meta?: JSX.Element;
 }>) {
   return (
@@ -111,7 +114,14 @@ export function TreeLeaf({
         class="hover:bg-subtle/70 flex items-center gap-2.5 rounded-md px-1.5 py-1.5 transition-colors duration-150 focus-visible:-outline-offset-2"
       >
         {leading}
-        <span class="min-w-0 flex-1 truncate text-sm">{title}</span>
+        <span
+          class={cn(
+            "min-w-0 flex-1 truncate text-sm",
+            marked && "text-accent font-medium",
+          )}
+        >
+          {title}
+        </span>
         {meta !== undefined && (
           <span class="text-fg-3 text-2xs hidden shrink-0 gap-x-3 sm:flex">
             {meta}

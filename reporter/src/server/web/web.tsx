@@ -8,7 +8,7 @@ import { z } from "zod/v4";
 import { staticCacheControl } from "../assets.ts";
 import { listDevices, signedInDevice } from "../auth/devices.ts";
 import { gzipCompress } from "../compress.ts";
-import { datastarSse, readSignals } from "../datastar.tsx";
+import { datastarSse, readSignals, readSignalsRequired } from "../datastar.tsx";
 import { db } from "../db.ts";
 import { devModeApp } from "../dev-mode.tsx";
 import { env } from "../env.ts";
@@ -238,6 +238,7 @@ async function View({
           results={query === "" ? null : await searchManuals(query)}
           uploaded={view.page.uploaded}
           expanded={view.page.expanded ?? {}}
+          searchExpanded={view.page.searchExpanded ?? {}}
           editing={view.page.editing ?? []}
           forms={view.page.forms ?? {}}
         />
@@ -325,6 +326,11 @@ const DocumentFormSchema = z.object({
 const TreeToggleSchema = z.object({
   node: z.string().max(1000),
   open: z.enum(["0", "1"]),
+});
+
+/** The manuals' search, typed; the URL's is cut the same. */
+const DocsSearchSchema = z.object({
+  q: z.string().transform((q) => q.trim().slice(0, 200)),
 });
 
 /** An upload's facts: the tree branch it went into (none: Nezařazené). */
@@ -725,8 +731,22 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     return context.body(null, 204);
   });
 
-  // The tree's view state on this tab: a branch opened or closed, a
-  // manual's form closed (Hotovo).
+  // The tree's view state on this tab: the search's query (a new one opens
+  // all it shows), a branch opened or closed (while searching, for this
+  // query only: clearing it brings back the tab's own), a manual's form
+  // closed (Hotovo).
+  app.post("/actions/documents/search", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const { q } = await readSignalsRequired(context.req, DocsSearchSchema);
+    mutateView(session, (view) => {
+      if (view.page.kind === "docs" && view.page.query !== q) {
+        view.page.query = q;
+        view.page.searchExpanded = {};
+      }
+    });
+    return context.body(null, 204);
+  });
+
   app.post("/actions/documents/toggle", async (context) => {
     const session = await viewSessionOf(context.req);
     const query = TreeToggleSchema.safeParse(context.req.query());
@@ -735,8 +755,16 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     }
     const { node, open } = query.data;
     mutateView(session, (view) => {
-      if (view.page.kind === "docs") {
+      if (view.page.kind !== "docs") {
+        return;
+      }
+      if (view.page.query.trim() === "") {
         view.page.expanded = { ...view.page.expanded, [node]: open === "1" };
+      } else {
+        view.page.searchExpanded = {
+          ...view.page.searchExpanded,
+          [node]: open === "1",
+        };
       }
     });
     return context.body(null, 204);

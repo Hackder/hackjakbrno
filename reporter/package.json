@@ -10,7 +10,7 @@
     "dev:css": "tailwindcss -i ./src/input.css -o ./static/styles.css --watch",
     "start": "pnpm db:push && pnpm css:build && tsx --env-file-if-exists=.env src/server/main.ts",
     "css:build": "tailwindcss -i ./src/input.css -o ./static/styles.css --minify",
-    "db:push": "pnpm storage:migrate && node --env-file-if-exists=.env node_modules/drizzle-kit/bin.cjs push --force",
+    "db:push": "pnpm storage:migrate && node src/server/db-push.ts",
     "storage:migrate": "tsx --env-file-if-exists=.env src/server/storage-migrate.ts",
     "auth:hash": "node src/server/auth-hash.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.static.json && tsc -p src/extension",

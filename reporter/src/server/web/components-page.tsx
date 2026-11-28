@@ -26,6 +26,7 @@ import { SecretField } from "./components/secret.tsx";
 import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { Shares } from "./components/shares.tsx";
 import { Thumbnails } from "./components/thumbnails.tsx";
+import { Tree, TreeBranch, TreeLeaf } from "./components/tree.tsx";
 import { LivePage, RoleBadge } from "./layout.tsx";
 import { busy } from "./post.ts";
 
@@ -396,6 +397,29 @@ export function ComponentsPage({ account }: { account: Account | null }) {
               trailing={<Button label="Odhlásit" variant="ghost" size="sm" />}
             />
           </List>
+        </Section>
+
+        <Section
+          title="Strom"
+          description="Rozbalovací skupiny s počtem a listy, které jsou odkazy."
+        >
+          <Tree>
+            <TreeBranch label="SONIS" count={2} open toggle="">
+              <TreeBranch label="Lékař" count={1} open={false} toggle="" />
+              <TreeLeaf
+                href="/components"
+                leading={
+                  <Icon
+                    icon="file-pdf"
+                    class="text-fg-3 text-base"
+                    aria-hidden
+                  />
+                }
+                title="Chameleon – základní ovládání"
+                meta={<span>PDF, 12 str., 1,2 MB</span>}
+              />
+            </TreeBranch>
+          </Tree>
         </Section>
 
         <Section

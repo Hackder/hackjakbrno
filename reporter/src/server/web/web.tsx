@@ -8,7 +8,7 @@ import { z } from "zod/v4";
 import { staticCacheControl } from "../assets.ts";
 import { listDevices, signedInDevice } from "../auth/devices.ts";
 import { gzipCompress } from "../compress.ts";
-import { datastarSse, readSignals } from "../datastar.tsx";
+import { datastarSse, readSignals, readSignalsRequired } from "../datastar.tsx";
 import { db } from "../db.ts";
 import { devModeApp } from "../dev-mode.tsx";
 import { env } from "../env.ts";
@@ -51,7 +51,7 @@ import { classifySample } from "../triage/classify.ts";
 import { exhaustiveCheck } from "../utils.ts";
 import { type AppEnv, authGate, canManageDevice, mountAuth } from "./auth.tsx";
 import { busyActions } from "./busy.ts";
-import { DocPage, DocsPage } from "./docs.tsx";
+import { DocPage, DocsPage, openedFor } from "./docs.tsx";
 import { ReloadTab } from "./connection.tsx";
 import { Layout } from "./layout.tsx";
 import { METRICS_MINUTES, MetricsPage } from "./metrics.tsx";
@@ -237,6 +237,10 @@ async function View({
           query={query}
           results={query === "" ? null : await searchManuals(query)}
           uploaded={view.page.uploaded}
+          expanded={view.page.expanded ?? {}}
+          searchExpanded={view.page.searchExpanded ?? {}}
+          editing={view.page.editing ?? []}
+          forms={view.page.forms ?? {}}
         />
       );
     }
@@ -310,13 +314,33 @@ function documentId(raw: string | undefined): number {
 /** Several files at the upload's 20 MB each. */
 const UPLOAD_LIMIT = 100 * 1024 * 1024;
 
-/** A manual's edit dialog. */
+/** A manual's facts' form. */
 const DocumentFormSchema = z.object({
   title: z.string().trim().min(1, "Vyplňte název.").max(200),
   section: z.string().trim().max(100),
   audience: z.string().trim().max(100),
   screens: z.string().trim().max(300),
 });
+
+/** A manuals' tree branch (its key, ./docs.tsx) to open or close. */
+const TreeToggleSchema = z.object({
+  node: z.string().max(1000),
+  open: z.enum(["0", "1"]),
+});
+
+/** The manuals' search, typed; the URL's is cut the same. */
+const DocsSearchSchema = z.object({
+  q: z.string().transform((q) => q.trim().slice(0, 200)),
+});
+
+/** An upload's facts: the tree branch it went into (none: Nezařazené). */
+const UploadPlaceSchema = DocumentFormSchema.omit({ title: true })
+  .partial()
+  .transform(({ section = "", audience = "", screens = "" }) => ({
+    section,
+    audience,
+    screens,
+  }));
 
 /** The report list's URL; anything off falls back to the default. */
 const ReportsQuerySchema = z
@@ -638,24 +662,31 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
   });
 
   // Manuals (admins only, ADMIN_ROUTES in ./auth). Each uploaded file is
-  // a new manual titled by it; what was refused shows on this tab.
+  // a new manual titled by it, with the facts of the tree branch it was
+  // uploaded into; on this tab its branch opens with its facts' form, and
+  // what was refused shows.
   app.post("/actions/documents/upload", async (context) => {
     const session = await viewSessionOf(context.req);
     const uploadedBy = context.get("account")?.displayName ?? null;
-    let added = 0;
+    const form = await context.req.formData();
+    const place = UploadPlaceSchema.safeParse(Object.fromEntries(form));
+    if (!place.success) {
+      throw new HTTPException(400, { message: "Neplatné zařazení." });
+    }
+    const ids: number[] = [];
     const errors: string[] = [];
-    for (const file of (await context.req.formData()).getAll("files")) {
+    for (const file of form.getAll("files")) {
       if (!(file instanceof File) || file.name === "") {
         continue;
       }
       const bytes = new Uint8Array(await file.arrayBuffer());
       const result = await addDocument(
         { name: file.name, bytes },
-        {},
+        place.data,
         uploadedBy,
       );
       if (result.ok) {
-        added += 1;
+        ids.push(result.value);
       } else {
         errors.push(result.error);
       }
@@ -664,14 +695,20 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
       if (view.page.kind === "docs") {
         view.page.uploaded = {
           at: Temporal.Now.instant().epochMilliseconds,
-          added,
+          added: ids.length,
           errors,
         };
+        view.page.editing = [...(view.page.editing ?? []), ...ids];
+        if (ids.length > 0) {
+          view.page.expanded = openedFor(view.page.expanded, place.data);
+        }
       }
     });
     return context.body(null, 204);
   });
 
+  // A manual's facts, from its page or its form in the tree (where its
+  // new branch opens).
   app.post("/actions/documents/update", async (context) => {
     const session = await viewSessionOf(context.req);
     const id = documentId(context.req.query("id"));
@@ -679,9 +716,66 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     if (form.success) {
       await updateDocument(id, form.data);
     }
+    const state = form.success ? savedForm() : invalidForm(form.error);
     mutateView(session, (view) => {
       if (view.page.kind === "doc") {
-        view.page.form = form.success ? savedForm() : invalidForm(form.error);
+        view.page.form = state;
+      }
+      if (view.page.kind === "docs") {
+        view.page.forms = { ...view.page.forms, [id]: state };
+        if (form.success) {
+          view.page.expanded = openedFor(view.page.expanded, form.data);
+        }
+      }
+    });
+    return context.body(null, 204);
+  });
+
+  // The tree's view state on this tab: the search's query (a new one opens
+  // all it shows), a branch opened or closed (while searching, for this
+  // query only: clearing it brings back the tab's own), a manual's form
+  // closed (Hotovo).
+  app.post("/actions/documents/search", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const { q } = await readSignalsRequired(context.req, DocsSearchSchema);
+    mutateView(session, (view) => {
+      if (view.page.kind === "docs" && view.page.query !== q) {
+        view.page.query = q;
+        view.page.searchExpanded = {};
+      }
+    });
+    return context.body(null, 204);
+  });
+
+  app.post("/actions/documents/toggle", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const query = TreeToggleSchema.safeParse(context.req.query());
+    if (!query.success) {
+      throw new HTTPException(400, { message: "Neplatná skupina." });
+    }
+    const { node, open } = query.data;
+    mutateView(session, (view) => {
+      if (view.page.kind !== "docs") {
+        return;
+      }
+      if (view.page.query.trim() === "") {
+        view.page.expanded = { ...view.page.expanded, [node]: open === "1" };
+      } else {
+        view.page.searchExpanded = {
+          ...view.page.searchExpanded,
+          [node]: open === "1",
+        };
+      }
+    });
+    return context.body(null, 204);
+  });
+
+  app.post("/actions/documents/done", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const id = documentId(context.req.query("id"));
+    mutateView(session, (view) => {
+      if (view.page.kind === "docs") {
+        view.page.editing = view.page.editing?.filter((each) => each !== id);
       }
     });
     return context.body(null, 204);

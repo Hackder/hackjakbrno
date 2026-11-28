@@ -79,9 +79,24 @@ await test("digest: a recording without a snapshot or with broken events is stil
             },
           },
         },
+        {
+          type: 5,
+          timestamp: 12_004,
+          data: {
+            tag: "network",
+            payload: {
+              atMs: 12_004,
+              name: "PUT /api/y",
+              status: 0,
+              durationMs: 12_000,
+              pending: true,
+            },
+          },
+        },
       ],
     }),
   );
+  assert.ok(text.includes("PUT /api/y bez odpovědi po 12 s (1×)"));
   assert.ok(text.startsWith("OBRAZOVKA: Čekárna"));
   assert.ok(text.includes("žádné zaznamenané kroky"));
   assert.ok(text.includes("Požadavky: GET /api/x HTTP 500 (1×)"));

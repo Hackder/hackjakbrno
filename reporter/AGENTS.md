@@ -60,10 +60,28 @@ the replay). Follow the root
 
 ## Database
 
-`src/server/schema.ts` is pushed to `data/reporter.db` (`drizzle-kit push
---force`) on every `dev`/`start`; there are no migrations and no backwards
-compatibility: wiping the database is fine. `tsx watch` does not re-push,
-so restart `dev` after editing `schema.ts`.
+`src/server/schema.ts` is pushed to `data/reporter.db` (`pnpm db:push`) on
+every `dev`/`start`; there are no migrations and no backwards
+compatibility. `tsx watch` does not re-push, so restart `dev` after
+editing `schema.ts`.
+
+The push must never lose teammates' data, so:
+
+- `db:push` (src/server/db-push.ts) runs `drizzle-kit push` without
+  `--force` and without a terminal: safe changes apply, and anything that
+  would drop or empty a table, drop a column or needs an answer (a rename)
+  makes it fail with nothing changed. `--force` is gone because drizzle-kit
+  0.31 empties a table (`DELETE FROM`) to add a NOT NULL column it thinks
+  has no default, and `--force` did that silently on server start (it hit
+  `reports.search_indexed`).
+- Schema changes are add-only: new tables, and new columns that are
+  nullable or NOT NULL with a default. To rename or drop, write it in
+  `storage-migrate.ts` (runs before the push) or agree on a wipe.
+- Never a falsy literal default (`.default(0)`, `.default(false)`,
+  `.default("")`): drizzle-kit's `!column.default` takes it for no default.
+  Use `zero` from schema.ts for numbers and booleans, `` sql`''` `` for text.
+- If the push fails on your own database and the data does not matter:
+  `rm -r data/reporter.db data/objects && pnpm db:push && pnpm seed`.
 
 ## Demo data
 
@@ -127,7 +145,14 @@ without a terminal.)
 
 Admins manage the manuals in the portal's Návody (upload by button or drop,
 several at once; edit the facts; replace the file; delete), everyone signed
-in reads them there, and the extension's Návody tab shows the same through
+in reads them there as a tree derived from the facts (section, then
+audience, then each screen; empty levels skipped, no section: Nezařazené;
+`web/docs.tsx`). Uploading into a branch (its icon, or a drop on it) gives
+the new manual the branch's facts and opens its form there; which branches
+are open is the tab's view state. Typing in its search (live, the tab's
+query) filters the tree to what `searchManuals` finds, all of it open and
+the found manuals marked, a text hit's place and snippet under them;
+clearing it brings back the tab's own branches. The extension's Návody tab shows the same through
 `/api/manuals*`. A manual is a `documents` row; its file (PDF or Markdown,
 20 MB at most; `format` is the extension point for more) is an object in
 the store (`documents/<uuid>/<name>`, a new key per upload). At upload

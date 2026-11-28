@@ -190,7 +190,8 @@ export async function saveReport(
     throw error;
   }
   notify();
-  const work = Promise.all([triageAndFile(id, input), indexReportLogged(id)]);
+  const indexed = indexReportLogged(id);
+  const work = Promise.all([triageAndFile(id, input, indexed), indexed]);
   background.add(work);
   void work.finally(() => background.delete(work));
   return id;
@@ -224,7 +225,11 @@ async function readEvents(replayKey: string): Promise<RrwebEvent[]> {
 // stored or the grace time (settings: model) has passed, whichever comes
 // first. Resolves when both are done too, so `whenIdle` waits for them.
 // Never throws.
-async function triageAndFile(id: number, input: ReportInput): Promise<void> {
+async function triageAndFile(
+  id: number,
+  input: ReportInput,
+  indexed: Promise<void>,
+): Promise<void> {
   const judged = Promise.all([triage(id, input), generateTitle(id, input)]);
   try {
     const { graceMs } = (await settings()).model;
@@ -232,6 +237,9 @@ async function triageAndFile(id: number, input: ReportInput): Promise<void> {
   } catch (error) {
     console.error(`Report ${String(id)}: reading the settings failed`, error);
   }
+  // The ticket lists similar reports, which needs this one in the search:
+  // usually done by now, else waited for as long as the search itself.
+  await Promise.race([indexed, sleep(SIMILAR_TICKET_WAIT_MS)]);
   await fileTicketLogged(id);
   await judged;
 }

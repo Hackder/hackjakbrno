@@ -27,13 +27,25 @@ export type Page =
   | { kind: "report"; id: number }
   | { kind: "metrics" }
   /**
-   * The manuals, filtered by `query` (from the URL); `uploaded`: what this
-   * tab's last upload added and refused.
+   * The manuals' tree, filtered to what `query` (from the URL, then typed)
+   * finds; `uploaded`: what this tab's last upload added and refused.
    */
-  | { kind: "docs"; query: string; uploaded?: Uploaded }
+  | {
+      kind: "docs";
+      query: string;
+      uploaded?: Uploaded;
+      /** Branches opened or closed on this tab, by key (./docs.tsx). */
+      expanded?: Expanded;
+      /** The same during this query, which opens all it shows. */
+      searchExpanded?: Expanded;
+      /** Manuals uploaded on this tab: their facts open in the tree. */
+      editing?: number[];
+      /** Their forms' outcomes, by id. */
+      forms?: Partial<Record<string, FormState>>;
+    }
   /**
    * A manual, its PDF opened at `page` (`page=N`, from the URL); `form`: its
-   * edit dialog's or file replacement's outcome.
+   * facts' form's outcome, `fileError`: the file replacement's.
    */
   | {
       kind: "doc";
@@ -54,6 +66,9 @@ export type Page =
       /** The last "Otestovat" on this tab; a save clears it (stale then). */
       modelTest?: Result<Classification, string>;
     };
+
+/** The manuals tree's branches opened or closed on a tab, by key. */
+export type Expanded = Partial<Record<string, boolean>>;
 
 /** An upload's outcome on this tab; `at` (epoch ms) empties its input. */
 export interface Uploaded {

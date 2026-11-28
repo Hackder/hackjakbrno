@@ -42,7 +42,7 @@ interface At {
 /** A manual's start. */
 const TOP: At = { anchor: "", label: "" };
 
-interface Reading {
+export interface Reading {
   manual: Manual;
   at: At;
 }
@@ -485,29 +485,49 @@ function Marked({ text, query }: MarkedProps) {
 interface ReaderProps {
   reading: Reading;
   back: RefObject<HTMLButtonElement | null>;
+  /** Shown on the back button; without it, an icon "Zpět na seznam". */
+  backLabel?: string;
   onBack: () => void;
 }
 
 // A PDF in the browser's own viewer in a frame, opened at the page (its
 // anchor is the viewer's fragment; it has the page navigation and its own
-// search); a Markdown manual as the HTML
-// the server rendered.
-function Reader({ reading: { manual, at }, back, onBack }: ReaderProps) {
+// search); a Markdown manual as the HTML the server rendered, at the
+// heading of the anchor, its section marked. Also the report tab's reader
+// of a suggestion's manuals (Hint.tsx).
+export function Reader({
+  reading: { manual, at },
+  back,
+  backLabel,
+  onBack,
+}: ReaderProps) {
   const file = `${SERVER_URL}/api/manuals/${String(manual.id)}/file`;
   const src = at.anchor === "" ? file : `${file}#${at.anchor}`;
   return (
     <>
       <div class="reader-head">
-        <button
-          ref={back}
-          type="button"
-          class="btn btn--ghost btn--icon"
-          aria-label="Zpět na seznam"
-          title="Zpět na seznam (Backspace)"
-          onClick={onBack}
-        >
-          <Icon name="back" size={16} />
-        </button>
+        {backLabel === undefined ? (
+          <button
+            ref={back}
+            type="button"
+            class="btn btn--ghost btn--icon"
+            aria-label="Zpět na seznam"
+            title="Zpět na seznam (Backspace)"
+            onClick={onBack}
+          >
+            <Icon name="back" size={16} />
+          </button>
+        ) : (
+          <button
+            ref={back}
+            type="button"
+            class="btn btn--ghost"
+            onClick={onBack}
+          >
+            <Icon name="back" size={16} />
+            {backLabel}
+          </button>
+        )}
         <div class="reader-head__title">
           <b title={manual.title}>{manual.title}</b>
           <small>
@@ -562,7 +582,8 @@ function ReaderNote({ text }: { text: string }) {
 }
 
 // A Markdown manual's HTML, fetched when it opens, scrolled to the
-// heading of `anchor` (its id). The server rendered it and escaped any
+// heading of `anchor` (its id), whose section (up to the next heading of
+// its level or higher) is marked. The server rendered it and escaped any
 // HTML in the Markdown, so it is safe to insert; its links open in a new
 // tab.
 function Markdown({ id, anchor }: { id: number; anchor: string }) {
@@ -580,6 +601,22 @@ function Markdown({ id, anchor }: { id: number; anchor: string }) {
     }
     const heading =
       anchor === "" ? null : element.querySelector(`#${CSS.escape(anchor)}`);
+    for (const marked of element.querySelectorAll(".cited")) {
+      marked.classList.remove("cited");
+    }
+    heading?.classList.add("cited");
+    // "H2" <= "H3": a heading of the same level or higher ends the section.
+    const level = heading?.tagName ?? "";
+    for (
+      let part = heading?.nextElementSibling ?? null;
+      part !== null;
+      part = part.nextElementSibling
+    ) {
+      if (/^H[1-6]$/.test(part.tagName) && part.tagName <= level) {
+        break;
+      }
+      part.classList.add("cited");
+    }
     element.scrollTo({
       top:
         heading === null

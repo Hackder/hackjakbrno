@@ -9,9 +9,11 @@ import {
   type SearchResult,
   SearchResultSchema,
 } from "../../shared/manuals.ts";
+import { type HintResponse, HintResponseSchema } from "../../shared/hint.ts";
 import {
   ConsoleErrorSchema,
   FailedRequestSchema,
+  type HintRequest,
   type ReportInput,
 } from "../../shared/report.ts";
 import { jsonParse } from "../../shared/std.ts";
@@ -123,6 +125,22 @@ export async function transcribe(audio: Blob): Promise<TranscribeResult> {
       message: "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.",
     }
   );
+}
+
+/**
+ * The server's help suggestion for the report so far; undefined when it
+ * failed or `signal` aborted it (which aborts the server's work too).
+ */
+export async function requestHint(
+  request: HintRequest,
+  signal: AbortSignal,
+): Promise<HintResponse | undefined> {
+  signal.addEventListener("abort", () => {
+    browser.runtime
+      .sendMessage({ kind: "hintAbort" } satisfies RuntimeMessage)
+      .catch(() => undefined);
+  });
+  return ask({ kind: "hint", request }, HintResponseSchema);
 }
 
 /** The server's config, or the last one it gave; undefined: never had one. */

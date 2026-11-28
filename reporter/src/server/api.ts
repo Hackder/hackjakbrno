@@ -6,9 +6,10 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
 import type { ClientConfig } from "../shared/config.ts";
 import { MetricBatchSchema } from "../shared/metrics.ts";
-import { ReportInputSchema } from "../shared/report.ts";
+import { HintRequestSchema, ReportInputSchema } from "../shared/report.ts";
 import type { ManualHtmlSchema } from "../shared/manuals.ts";
 import { CONTENT_TYPES } from "./documents.ts";
+import { suggestHint } from "./hint.ts";
 import { identityOf } from "./identity.ts";
 import { listManuals, searchManuals } from "./manuals.ts";
 import {
@@ -103,12 +104,30 @@ export const api = new Hono()
       return context.body(null, 204);
     },
   )
+  // The report window's help suggestion (hint.ts); aborted with the request.
+  .post(
+    "/api/hint",
+    bodyLimit({
+      maxSize: REPORT_BODY_LIMIT,
+      onError: (context) =>
+        context.json(
+          { error: "too_large", message: "Záznam je příliš velký." },
+          413,
+        ),
+    }),
+    sValidator("json", HintRequestSchema, rejectInvalid("Neplatný dotaz")),
+    async (context) =>
+      context.json(
+        await suggestHint(context.req.valid("json"), context.req.raw.signal),
+      ),
+  )
   // What the extension follows of the settings; public, read-only.
   .get("/api/config", async (context) => {
     const { dictation, reports } = await settings();
     return context.json({
       dictation: { google: dictation.google, whisper: dictation.whisper },
       attachments: reports.attachments,
+      hint: reports.hint,
     } satisfies ClientConfig);
   })
   // Dictation's Whisper engine: one part of a recording in, its text out.

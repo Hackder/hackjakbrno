@@ -1,6 +1,7 @@
 import type { ComponentChildren, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
+import type { HintManual } from "../../shared/hint.ts";
 import { NIS_MENU, SEGMENT_MS } from "../core/config.ts";
 import {
   addAttachments,
@@ -11,10 +12,13 @@ import {
   setDraft,
   show,
   submit,
+  type Suggestion,
   type Tab,
 } from "../core/store.ts";
+import { loadManuals } from "../core/transport.ts";
 import { Dictation } from "./Dictation.tsx";
-import { Docs } from "./Docs.tsx";
+import { Docs, Reader, type Reading } from "./Docs.tsx";
+import { Hint } from "./Hint.tsx";
 import { ImageButton, ImageList } from "./Images.tsx";
 import { Icon } from "./icons.tsx";
 import { useStoreState } from "./useStoreState.ts";
@@ -132,8 +136,11 @@ export function App() {
     const recorded =
       draft !== undefined &&
       performance.now() - draft.opened > CONFIRM_AFTER_MS;
+    // A suggestion that solved the problem: nothing left to report.
+    const solved =
+      state.suggestion.status === "done" && state.suggestion.solved === true;
     const worthKeeping = hasText || hasImages || recorded;
-    if (worthKeeping && !confirming) {
+    if (worthKeeping && !solved && !confirming) {
       show("report");
       setConfirming(true);
     } else {
@@ -226,6 +233,7 @@ export function App() {
           ) : (
             <ReportContent
               report={report}
+              suggestion={state.suggestion}
               images={state.attachments}
               onClose={close}
             />
@@ -288,37 +296,104 @@ export function App() {
 
 interface ReportContentProps {
   report: ReportState;
+  suggestion: Suggestion;
   /** Whether the settings let the report take images. */
   images: boolean;
   onClose: () => void;
 }
 
-function ReportContent({ report, images, onClose }: ReportContentProps) {
+// The report's pane, or the reader of a suggestion's manual over it (the
+// pane stays mounted, hidden, so it keeps its scroll and focus).
+function ReportContent({
+  report,
+  suggestion,
+  images,
+  onClose,
+}: ReportContentProps) {
+  const [reading, setReading] = useState<Reading>();
+  const back = useRef<HTMLButtonElement>(null);
+  useEffect(() => back.current?.focus(), [reading]);
+  // A new report starts without the last one's reader.
+  useEffect(() => {
+    if (report.status === "opening") {
+      setReading(undefined);
+    }
+  }, [report.status]);
+
+  // The manual's facts (format, pages) from the list; without it, from the anchor.
+  function open({ id, title, anchor, label }: HintManual) {
+    void loadManuals().then((manuals) => {
+      const manual = manuals?.find((listed) => listed.id === id) ?? {
+        id,
+        title,
+        section: "",
+        audience: "",
+        screens: "",
+        format: anchor.startsWith("page=") ? "pdf" : "markdown",
+        pages: null,
+      };
+      setReading({ manual, at: { anchor, label } });
+    });
+  }
+
+  let content;
   switch (report.status) {
     case "idle":
     case "opening":
-      return <div class="pane" />;
+      content = <div class="pane" />;
+      break;
     case "editing":
     case "sending":
-      return (
+      content = (
         <ReportForm
           draft={report.draft}
           sending={report.status === "sending"}
+          suggestion={suggestion}
           images={images}
+          onOpen={open}
           onClose={onClose}
         />
       );
+      break;
     case "sent":
-      return <Sent id={report.id} onClose={onClose} />;
+      content = (
+        <Sent
+          id={report.id}
+          suggestion={suggestion}
+          onOpen={open}
+          onClose={onClose}
+        />
+      );
+      break;
     case "failed":
-      return <Failed error={report.error} onClose={onClose} />;
+      content = <Failed error={report.error} onClose={onClose} />;
+      break;
   }
+  return (
+    <>
+      <div class="pane" hidden={reading !== undefined}>
+        {content}
+      </div>
+      {reading !== undefined && (
+        <div class="pane">
+          <Reader
+            reading={reading}
+            back={back}
+            backLabel="Zpět k hlášení"
+            onBack={() => setReading(undefined)}
+          />
+        </div>
+      )}
+    </>
+  );
 }
 
 interface ReportFormProps {
   draft: Draft;
   sending: boolean;
+  suggestion: Suggestion;
   images: boolean;
+  onOpen: (manual: HintManual) => void;
   onClose: () => void;
 }
 
@@ -327,7 +402,14 @@ function hasFiles(event: DragEvent): boolean {
   return event.dataTransfer?.types.includes("Files") === true;
 }
 
-function ReportForm({ draft, sending, images, onClose }: ReportFormProps) {
+function ReportForm({
+  draft,
+  sending,
+  suggestion,
+  images,
+  onOpen,
+  onClose,
+}: ReportFormProps) {
   const textarea = useFocusOnMount<HTMLTextAreaElement>();
   const [imageError, setImageError] = useState("");
   // Files dragged over the form: a drop overlay covers it.
@@ -392,13 +474,21 @@ function ReportForm({ draft, sending, images, onClose }: ReportFormProps) {
         <Dictation field={textarea} />
         <ImageList draft={draft} sending={sending} error={imageError} />
         <Attachments draft={draft} />
+        <Hint
+          suggestion={suggestion}
+          read={readByHint(draft)}
+          sent={false}
+          onOpen={onOpen}
+        />
       </div>
       <div class="actions">
         {images && (
           <ImageButton draft={draft} sending={sending} onAttach={attach} />
         )}
         <button type="button" class="btn" disabled={sending} onClick={onClose}>
-          Zrušit
+          {suggestion.status === "done" && suggestion.solved === true
+            ? "Zavřít"
+            : "Zrušit"}
         </button>
         <button
           type="button"
@@ -421,6 +511,16 @@ function ReportForm({ draft, sending, images, onClose }: ReportFormProps) {
       </div>
     </div>
   );
+}
+
+/** What the suggestion is made from, as its loading state names it. */
+function readByHint({ pageTitle, pageUrl, message, recording }: Draft) {
+  const errors = recording.failedRequests + recording.consoleErrors;
+  return [
+    `Záznam obrazovky: ${pageTitle === "" ? pageUrl : pageTitle}`,
+    errors > 0 ? `Chyby systému: ${String(errors)}×` : "",
+    message.trim() === "" ? "" : "Váš popis",
+  ].filter((item) => item !== "");
 }
 
 /** Seconds as "42 s" or "3 min 05 s". */
@@ -514,14 +614,19 @@ function ConfirmDiscard({ onBack, onDiscard }: ConfirmDiscardProps) {
 
 interface SentProps {
   id: number;
+  suggestion: Suggestion;
+  onOpen: (manual: HintManual) => void;
   onClose: () => void;
 }
 
-function Sent({ id, onClose }: SentProps) {
+function Sent({ id, suggestion, onOpen, onClose }: SentProps) {
   const ref = useFocusOnMount<HTMLButtonElement>();
   return (
     <div class="pane">
-      <Result tone="ok">
+      <Result
+        tone="ok"
+        after={<Hint suggestion={suggestion} read={[]} sent onOpen={onOpen} />}
+      >
         <h3>Hlášení odesláno</h3>
         <p>IT oddělení ho dostalo i se záznamem obrazovky.</p>
         <span class="result__number">
@@ -579,9 +684,11 @@ function Failed({ error, onClose }: FailedProps) {
 interface ResultProps {
   tone: "ok" | "error";
   children: ComponentChildren;
+  /** Under the result, e.g. the suggestion after sending. */
+  after?: ComponentChildren;
 }
 
-function Result({ tone, children }: ResultProps) {
+function Result({ tone, children, after }: ResultProps) {
   return (
     <div class="body">
       <div
@@ -593,6 +700,7 @@ function Result({ tone, children }: ResultProps) {
         </span>
         {children}
       </div>
+      {after}
     </div>
   );
 }

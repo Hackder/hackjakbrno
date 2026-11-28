@@ -94,8 +94,11 @@ async function loadConfig(): Promise<ClientConfig | null> {
   }
 }
 
+// Each tab's hint request in flight, by tab id.
+const hints = new Map<number, AbortController>();
+
 export default defineBackground(() => {
-  browser.runtime.onMessage.addListener((raw, _sender, sendResponse) => {
+  browser.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     const message = RuntimeMessageSchema.safeParse(raw);
     if (!message.success) {
       sendResponse({
@@ -130,6 +133,28 @@ export default defineBackground(() => {
       case "config":
         void loadConfig().then(sendResponse);
         return true;
+      case "hint": {
+        const tab = sender.tab?.id ?? -1;
+        hints.get(tab)?.abort();
+        const controller = new AbortController();
+        hints.set(tab, controller);
+        void client.api.hint
+          .$post(
+            { json: message.data.request },
+            { init: { signal: controller.signal } },
+          )
+          .then((response) => response.json())
+          .then(sendResponse, () => sendResponse(null))
+          .finally(() => {
+            if (hints.get(tab) === controller) {
+              hints.delete(tab);
+            }
+          });
+        return true;
+      }
+      case "hintAbort":
+        hints.get(sender.tab?.id ?? -1)?.abort();
+        return false;
       case "manuals":
         void client.api.manuals
           .$get()

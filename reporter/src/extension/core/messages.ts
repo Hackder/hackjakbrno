@@ -1,7 +1,11 @@
 import { z } from "zod/v4";
 
 import { type MetricEvent, MetricEventSchema } from "../../shared/metrics.ts";
-import { ReportInputSchema, RrwebEventSchema } from "../../shared/report.ts";
+import {
+  HintRequestSchema,
+  ReportInputSchema,
+  RrwebEventSchema,
+} from "../../shared/report.ts";
 
 // The isolated content script and the page-world recorder talk over
 // window.postMessage, which the page can also see; tag every message.
@@ -67,11 +71,16 @@ export function metricsMessage(events: MetricEvent[]): MetricsMessage {
 // Content script -> background worker, over browser.runtime.sendMessage.
 // One variant per kind; the background answers each with its own result
 // (the manuals' kinds with the server's JSON, or null when it failed;
-// "config" with the server's, else the last one it gave; "metrics" with
-// nothing: it is fire-and-forget).
+// "config" with the server's, else the last one it gave; "hint" with the
+// server's, or null when it failed or was aborted; "metrics" and
+// "hintAbort" with nothing).
 export const RuntimeMessageSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("report"), report: ReportInputSchema }),
   z.object({ kind: z.literal("config") }),
+  // A tab has one hint request in flight: a new one aborts the previous,
+  // "hintAbort" aborts it.
+  z.object({ kind: z.literal("hint"), request: HintRequestSchema }),
+  z.object({ kind: z.literal("hintAbort") }),
   z.object({ kind: z.literal("manuals") }),
   z.object({
     kind: z.literal("search"),

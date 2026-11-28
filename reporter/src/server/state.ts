@@ -17,6 +17,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { type HintResponse, HintResponseSchema } from "../shared/hint.ts";
 import type { MetricBatch } from "../shared/metrics.ts";
 import {
   type AttachmentType,
@@ -122,7 +123,7 @@ export async function saveReport(
   identity: Identity,
   createdAtMs: number = Temporal.Now.instant().epochMilliseconds,
 ): Promise<number> {
-  const { events, attachments, ...fields } = input;
+  const { events, attachments, hint, ...fields } = input;
   const first = events.at(0)?.timestamp ?? 0;
   const last = events.at(-1)?.timestamp ?? 0;
   const keys = newReportKeys();
@@ -146,6 +147,7 @@ export async function saveReport(
         .insert(reports)
         .values({
           ...fields,
+          hint: hint === undefined ? null : JSON.stringify(hint),
           createdAtMs,
           replayKey: keys.replay,
           durationMs: Math.max(0, last - first),
@@ -707,27 +709,33 @@ type ReportRow = typeof reports.$inferSelect;
 
 /**
  * A stored report: the row, `createdAtMs` as an instant
- * and the triage probabilities parsed from their JSON column.
+ * and the triage probabilities and the hint parsed from their JSON columns.
  */
 export interface Report extends Omit<
   ReportRow,
-  "createdAtMs" | "triageProbabilities"
+  "createdAtMs" | "triageProbabilities" | "hint"
 > {
   createdAt: Temporal.Instant;
   triageProbabilities: Probabilities | null;
+  hint: HintResponse | null;
 }
 
 function toReport({
   createdAtMs,
   triageProbabilities,
+  hint,
   ...rest
 }: ReportRow): Report {
   const json = jsonParse(triageProbabilities ?? "null");
+  const hintJson = jsonParse(hint ?? "null");
   return {
     ...rest,
     createdAt: Temporal.Instant.fromEpochMilliseconds(createdAtMs),
     triageProbabilities: json.ok
       ? (ProbabilitiesSchema.nullable().safeParse(json.value).data ?? null)
+      : null,
+    hint: hintJson.ok
+      ? (HintResponseSchema.nullable().safeParse(hintJson.value).data ?? null)
       : null,
   };
 }

@@ -12,7 +12,7 @@ export const METRIC_TEXT_MAX = 2_000;
 const text = z.string().max(METRIC_TEXT_MAX);
 
 export const MetricEventSchema = z.object({
-  /** When it ended, epoch milliseconds. */
+  /** When it ended (or, pending, when it was seen), epoch milliseconds. */
   atMs: z.number().int(),
   /** What recorded it, e.g. "http". */
   source: z.string().max(50),
@@ -26,6 +26,12 @@ export const MetricEventSchema = z.object({
   /** The request's URL; may be another host than the page. */
   url: text.optional(),
   error: text.optional(),
+  /**
+   * Still without an answer when the report was collected (status 0,
+   * durationMs so far, atMs then). Only in a report's replay, never in a
+   * metrics batch: it is no outcome yet.
+   */
+  pending: z.literal(true).optional(),
   /** The NIS instance the page runs on: the page's origin. */
   instance: text.optional(),
   /** The page (screen) the user was on. */

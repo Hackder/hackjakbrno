@@ -16,19 +16,21 @@ import {
 } from "drizzle-orm";
 import type { MetricBatch } from "../shared/metrics.ts";
 import {
+  type AttachmentType,
   ConsoleErrorSchema,
   FailedRequestSchema,
   type ReportInput,
   RrwebEventSchema,
 } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
-import { createTicket, pushPriority } from "./alvao.tsx";
+import { createTicket, pushAttachments, pushPriority } from "./alvao.tsx";
 import { revokeUserDevices } from "./auth/devices.ts";
 import { hashPassword } from "./auth/password.ts";
 import { db } from "./db.ts";
 import type { Identity } from "./identity.ts";
 import {
   metricEvents,
+  reportAttachments,
   reports,
   settings as settingsTable,
   users,
@@ -85,35 +87,51 @@ export async function saveReport(
   input: ReportInput,
   identity: Identity,
 ): Promise<number> {
-  const { events, ...fields } = input;
+  const { events, attachments, ...fields } = input;
   const first = events.at(0)?.timestamp ?? 0;
   const last = events.at(-1)?.timestamp ?? 0;
-  const [row] = await db
-    .insert(reports)
-    .values({
-      ...fields,
-      createdAtMs: Temporal.Now.instant().epochMilliseconds,
-      eventsGzip: await gzipAsync(JSON.stringify(events)),
-      durationMs: Math.max(0, last - first),
-      consoleErrors: events.filter(
-        (event) => ConsoleErrorSchema.safeParse(event).success,
-      ).length,
-      failedRequests: events.filter(
-        (event) => FailedRequestSchema.safeParse(event).success,
-      ).length,
-      reporterName: identity.name,
-      reporterLogin: identity.login,
-      reporterRole: identity.role,
-      reporterDepartment: identity.department,
-      reporterWorkstation: identity.workstation,
-      nisVersion: identity.nisVersion,
-      triageStatus: "pending",
-    })
-    .returning({ id: reports.id });
-  assert(row !== undefined, "an insert of one row returns that row");
+  const eventsGzip = await gzipAsync(JSON.stringify(events));
+  // The report and its images in one transaction: none is stored without the other.
+  const id = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(reports)
+      .values({
+        ...fields,
+        createdAtMs: Temporal.Now.instant().epochMilliseconds,
+        eventsGzip,
+        durationMs: Math.max(0, last - first),
+        consoleErrors: events.filter(
+          (event) => ConsoleErrorSchema.safeParse(event).success,
+        ).length,
+        failedRequests: events.filter(
+          (event) => FailedRequestSchema.safeParse(event).success,
+        ).length,
+        reporterName: identity.name,
+        reporterLogin: identity.login,
+        reporterRole: identity.role,
+        reporterDepartment: identity.department,
+        reporterWorkstation: identity.workstation,
+        nisVersion: identity.nisVersion,
+        triageStatus: "pending",
+        attachmentsPushed: attachments.length === 0,
+      })
+      .returning({ id: reports.id });
+    assert(row !== undefined, "an insert of one row returns that row");
+    if (attachments.length > 0) {
+      await tx.insert(reportAttachments).values(
+        attachments.map(({ name, type, dataBase64 }) => ({
+          reportId: row.id,
+          name,
+          type,
+          data: Buffer.from(dataBase64, "base64"),
+        })),
+      );
+    }
+    return row.id;
+  });
   notify();
-  void triageAndFile(row.id, input);
-  return row.id;
+  void triageAndFile(id, input);
+  return id;
 }
 
 // Starts the triage and files the ticket once the suggestion is stored or
@@ -164,6 +182,7 @@ async function fileTicket(id: number): Promise<void> {
       .where(eq(reports.id, id));
     notify();
     await pushSuggestionLogged(id);
+    await pushAttachmentsLogged(id);
   } finally {
     filing.delete(id);
   }
@@ -174,6 +193,54 @@ async function fileTicketLogged(id: number): Promise<void> {
     await fileTicket(id);
   } catch (error) {
     console.error(`Report ${String(id)}: no ALVAO ticket`, error);
+  }
+}
+
+// Reports whose attachments are being sent; two at once would add them twice.
+const pushingAttachments = new Set<number>();
+
+// Adds the report's attachments to its ALVAO ticket (one log item) once it
+// has a ticket and they are not there yet; a no-op otherwise. Called after
+// the ticket is stored and by the retry pass. Throws when ALVAO fails; the
+// report then waits for a retry pass. Never holds up the ticket.
+async function pushReportAttachments(id: number): Promise<void> {
+  if (pushingAttachments.has(id)) {
+    return;
+  }
+  pushingAttachments.add(id);
+  try {
+    const [row] = await db
+      .select({ ticketId: reports.ticketId })
+      .from(reports)
+      .where(and(eq(reports.id, id), eq(reports.attachmentsPushed, false)));
+    const ticketId = row?.ticketId ?? null;
+    if (ticketId === null) {
+      return;
+    }
+    const attachments = await db
+      .select()
+      .from(reportAttachments)
+      .where(eq(reportAttachments.reportId, id))
+      .orderBy(asc(reportAttachments.id));
+    await pushAttachments(await settings(), ticketId, attachments);
+    await db
+      .update(reports)
+      .set({ attachmentsPushed: true })
+      .where(eq(reports.id, id));
+    notify();
+  } finally {
+    pushingAttachments.delete(id);
+  }
+}
+
+async function pushAttachmentsLogged(id: number): Promise<void> {
+  try {
+    await pushReportAttachments(id);
+  } catch (error) {
+    console.error(
+      `Report ${String(id)}: attachments not on its ALVAO ticket`,
+      error,
+    );
   }
 }
 
@@ -230,8 +297,8 @@ async function pushSuggestionLogged(id: number): Promise<void> {
   }
 }
 
-// Files the reports without a ticket, then pushes the suggestions not on
-// their tickets yet; oldest first, one at a time. The pass ends at the
+// Files the reports without a ticket, then pushes the suggestions and the
+// attachments not on their tickets yet; oldest first, one at a time. The pass ends at the
 // first failure: ALVAO is probably still down.
 // TEMPORARY: everything at start and every retry interval; see
 // BACKLOG.md ("Retries of external calls") for the proper version.
@@ -269,6 +336,24 @@ async function retryTickets(): Promise<void> {
     } catch (error) {
       console.error(
         `Report ${String(id)}: priority not on its ALVAO ticket, retrying later`,
+        error,
+      );
+      return;
+    }
+  }
+  const withoutAttachments = await db
+    .select({ id: reports.id })
+    .from(reports)
+    .where(
+      and(isNotNull(reports.ticketId), eq(reports.attachmentsPushed, false)),
+    )
+    .orderBy(asc(reports.id));
+  for (const { id } of withoutAttachments) {
+    try {
+      await pushReportAttachments(id);
+    } catch (error) {
+      console.error(
+        `Report ${String(id)}: attachments not on its ALVAO ticket, retrying later`,
         error,
       );
       return;
@@ -459,6 +544,45 @@ export async function readReportEventsGzip(id: number): Promise<Buffer | null> {
     .from(reports)
     .where(eq(reports.id, id));
   return row?.eventsGzip ?? null;
+}
+
+/** A report's attachment without its data, for the report detail. */
+export interface AttachmentInfo {
+  id: number;
+  name: string;
+  type: AttachmentType;
+}
+
+/** The report's attachments, in the order they were attached. */
+export async function listAttachments(
+  reportId: number,
+): Promise<AttachmentInfo[]> {
+  return db
+    .select({
+      id: reportAttachments.id,
+      name: reportAttachments.name,
+      type: reportAttachments.type,
+    })
+    .from(reportAttachments)
+    .where(eq(reportAttachments.reportId, reportId))
+    .orderBy(asc(reportAttachments.id));
+}
+
+/** One attachment of a report with its data; null when there is none. */
+export async function readAttachment(
+  reportId: number,
+  id: number,
+): Promise<{ type: AttachmentType; data: Buffer } | null> {
+  const [row] = await db
+    .select({ type: reportAttachments.type, data: reportAttachments.data })
+    .from(reportAttachments)
+    .where(
+      and(
+        eq(reportAttachments.reportId, reportId),
+        eq(reportAttachments.id, id),
+      ),
+    );
+  return row ?? null;
 }
 
 /**

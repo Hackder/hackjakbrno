@@ -23,6 +23,7 @@ import {
 import { Confirm, Dialog } from "./components/popover.tsx";
 import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { Shares } from "./components/shares.tsx";
+import { Thumbnails } from "./components/thumbnails.tsx";
 import { LivePage, RoleBadge } from "./layout.tsx";
 import { busy } from "./post.ts";
 
@@ -331,6 +332,23 @@ export function ComponentsPage({ account }: { account: Account | null }) {
               trailing={<Button label="Odhlásit" variant="ghost" size="sm" />}
             />
           </List>
+        </Section>
+
+        <Section
+          title="Náhledy obrázků"
+          description="Mřížka náhledů; klik otevře obrázek celý."
+        >
+          <Panel class="p-5">
+            <Thumbnails
+              images={[
+                { src: "/static/favicon.svg", name: "tiskova-chyba.png" },
+                {
+                  src: "/favicon.ico",
+                  name: "dialog-s-velmi-dlouhym-nazvem-souboru.png",
+                },
+              ]}
+            />
+          </Panel>
         </Section>
 
         <Section title="Prázdný stav">

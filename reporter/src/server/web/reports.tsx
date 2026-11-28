@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from "hono/jsx";
 import { deviceLabel } from "../auth/devices.ts";
-import type { Account, Report } from "../state.ts";
+import type { Account, AttachmentInfo, Report } from "../state.ts";
 import type { Classification } from "../triage/classify.ts";
 import { PRIORITIES } from "../triage/decision.ts";
 import { exhaustiveCheck } from "../utils.ts";
@@ -17,6 +17,7 @@ import {
 } from "./components/panel.tsx";
 import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { percent, Shares } from "./components/shares.tsx";
+import { Thumbnails } from "./components/thumbnails.tsx";
 import { LivePage } from "./layout.tsx";
 import { busy } from "./post.ts";
 import { Replay } from "./replay.tsx";
@@ -510,11 +511,14 @@ export function ReportPage({
   sessionId,
   account,
   report,
+  attachments,
   alvaoWebUrl,
 }: {
   sessionId: string;
   account: Account | null;
   report: Report | null;
+  /** The images the user attached to it. */
+  attachments: AttachmentInfo[];
   /** ALVAO's web app (a setting), for the ticket's link; "": no link. */
   alvaoWebUrl: string;
 }) {
@@ -564,6 +568,19 @@ export function ReportPage({
             </p>
           </div>
           <Replay eventsUrl={`/reports/${report.id}/events`} />
+          {attachments.length > 0 && (
+            <Panel class="mt-6 p-4 sm:p-5">
+              <h2 class="mb-3 text-sm font-medium">
+                {`Přiložené obrázky (${String(attachments.length)})`}
+              </h2>
+              <Thumbnails
+                images={attachments.map((attachment) => ({
+                  src: `/reports/${String(report.id)}/attachments/${String(attachment.id)}`,
+                  name: attachment.name,
+                }))}
+              />
+            </Panel>
+          )}
           <div class="mt-6 grid items-start gap-6 lg:grid-cols-2">
             <Panel class="p-4 sm:p-5">
               <h2 class="text-sm font-medium">Kontext</h2>

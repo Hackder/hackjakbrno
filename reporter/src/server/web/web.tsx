@@ -18,9 +18,11 @@ import {
   BUILT_IN_ADMIN,
   findAccount,
   findReport,
+  listAttachments,
   listReports,
   listUsers,
   metricsByMinute,
+  readAttachment,
   readReportEventsGzip,
   saveSettings,
   savedEndpoint,
@@ -145,6 +147,7 @@ async function View({
           sessionId={sessionId}
           account={shown}
           report={await findReport(view.page.id)}
+          attachments={await listAttachments(view.page.id)}
           alvaoWebUrl={(await settings()).alvao.webUrl}
         />
       );
@@ -385,6 +388,20 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
       "Content-Type": "application/json",
       "Content-Encoding": "gzip",
       "X-Uncompressed-Length": String(events.readUInt32LE(events.length - 4)),
+    });
+  });
+  /** An image the report came with, for its thumbnail and full view. */
+  app.get("/reports/:id/attachments/:attachmentId", async (context) => {
+    const attachment = await readAttachment(
+      reportId(context.req.param("id")),
+      reportId(context.req.param("attachmentId")),
+    );
+    if (attachment === null) {
+      return context.text("Příloha neexistuje.", 404);
+    }
+    return context.body(new Uint8Array(attachment.data), 200, {
+      "Content-Type": attachment.type,
+      "Cache-Control": "private, max-age=31536000, immutable",
     });
   });
   app.get(

@@ -922,3 +922,82 @@ mark {
   font-size: 13px;
   color: #7a1f22;
 }
+
+/* Attached images: the picker in the footer, thumbnails with a remove
+   button, and the overlay while files are dragged over the form. */
+.images {
+  display: grid;
+  gap: 8px;
+}
+.images__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.images__item {
+  position: relative;
+}
+.images__item img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  object-fit: cover;
+  background: #fff;
+}
+.images__remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: #c50f19;
+}
+.images__remove:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.images__remove:focus-visible {
+  outline: 2px solid var(--header);
+  outline-offset: 1px;
+}
+.images__button {
+  margin-right: auto;
+  margin-left: -8px;
+  color: var(--muted);
+}
+.images__error {
+  margin: 0;
+  font-size: 13px;
+  color: #7a1f22;
+}
+.pane {
+  position: relative;
+}
+.drop {
+  position: absolute;
+  inset: 8px;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  border: 2px dashed var(--header);
+  border-radius: 4px;
+  font-weight: 500;
+  color: var(--header);
+  background: #f0f0f4e6;
+}
+.drop > * {
+  pointer-events: none;
+}

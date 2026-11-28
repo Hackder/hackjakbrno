@@ -3,7 +3,8 @@ import { z } from "zod/v4";
 // The contract between the extension and the server: what one problem
 // report carries. The server validates it on `POST /api/report`
 // (src/server/api.ts); the extension builds it. Every field but `events`
-// is a column of the same name in src/server/schema.ts.
+// and `attachments` (a table of their own) is a column of the same name in
+// src/server/schema.ts.
 
 /**
  * One rrweb event. Only the fields every event has are checked; the rest
@@ -42,6 +43,28 @@ export const ConsoleErrorSchema = z.object({
   }),
 });
 
+// Images the user attached (a printer dialog, a PDF viewer, another
+// program: what the replay cannot see). Base64 in the JSON body: runtime
+// messages to the background worker carry JSON only.
+export const ATTACHMENT_TYPES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+] as const;
+export type AttachmentType = (typeof ATTACHMENT_TYPES)[number];
+export const MAX_ATTACHMENTS = 5;
+export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
+
+export const AttachmentTypeSchema = z.enum(ATTACHMENT_TYPES);
+
+export const AttachmentInputSchema = z.object({
+  name: z.string().max(255),
+  type: AttachmentTypeSchema,
+  dataBase64: z.base64().max(Math.ceil(MAX_ATTACHMENT_BYTES / 3) * 4),
+});
+export type AttachmentInput = z.infer<typeof AttachmentInputSchema>;
+
 export const ReportInputSchema = z.object({
   /** What the user wrote; may be empty. */
   message: z.string().max(10_000),
@@ -50,5 +73,6 @@ export const ReportInputSchema = z.object({
   userAgent: z.string().max(1_000),
   /** The recorded session replay, oldest first; empty if the recorder failed. */
   events: z.array(RrwebEventSchema),
+  attachments: z.array(AttachmentInputSchema).max(MAX_ATTACHMENTS),
 });
 export type ReportInput = z.infer<typeof ReportInputSchema>;

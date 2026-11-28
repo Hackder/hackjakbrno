@@ -275,6 +275,22 @@ export const SYSTEMS = {
       },
     },
   },
+  reports: {
+    title: "Hlášení",
+    description: "Co rozšíření nabízí v hlášení problému.",
+    groups: {
+      attachments: {
+        fields: {
+          attachments: {
+            kind: "toggle",
+            label: "Přílohy (obrázky)",
+            hint: "Uživatel může k hlášení přiložit obrázky (vložit, přetáhnout, vybrat). Vypnuté: server přílohy odmítne.",
+            default: true,
+          },
+        },
+      },
+    },
+  },
 } as const satisfies Record<string, SystemDefinition>;
 
 export type SystemId = keyof typeof SYSTEMS;

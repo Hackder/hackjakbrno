@@ -17,6 +17,7 @@ const ICONS = {
   back: "M19 12H5M11 6l-6 6 6 6",
   mic: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3",
   stop: "M7 7h10v10H7Z",
+  image: "M4 5h16v14H4ZM4 16l5-5 5 5 2-2 4 4M15 9v.1",
   external:
     "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
 };

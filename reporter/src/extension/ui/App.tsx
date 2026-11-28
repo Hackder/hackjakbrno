@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { NIS_MENU, SEGMENT_MS } from "../core/config.ts";
 import {
+  addAttachments,
   discard,
   type Draft,
   minimize,
@@ -14,6 +15,7 @@ import {
 } from "../core/store.ts";
 import { Dictation } from "./Dictation.tsx";
 import { Docs } from "./Docs.tsx";
+import { ImageButton, ImageList } from "./Images.tsx";
 import { Icon } from "./icons.tsx";
 import { useStoreState } from "./useStoreState.ts";
 import { Window } from "./Window.tsx";
@@ -113,17 +115,19 @@ export function App() {
   }
 
   // Close (×, Zrušit) drops the report and its recording; it asks first
-  // when there is text or more than a few seconds of showing the problem.
+  // when there is text, an image or more than a few seconds of showing the
+  // problem.
   function close() {
     const draft =
       report.status === "editing" || report.status === "failed"
         ? report.draft
         : undefined;
     const hasText = draft !== undefined && draft.message.trim() !== "";
+    const hasImages = (draft?.attachments.length ?? 0) > 0;
     const recorded =
       draft !== undefined &&
       performance.now() - draft.opened > CONFIRM_AFTER_MS;
-    const worthKeeping = hasText || recorded;
+    const worthKeeping = hasText || hasImages || recorded;
     if (worthKeeping && !confirming) {
       show("report");
       setConfirming(true);
@@ -212,7 +216,11 @@ export function App() {
               onDiscard={close}
             />
           ) : (
-            <ReportContent report={report} onClose={close} />
+            <ReportContent
+              report={report}
+              images={state.attachments}
+              onClose={close}
+            />
           )}
         </div>
         <div class="tabpanel" role="tabpanel" hidden={tab !== "docs"}>
@@ -274,10 +282,12 @@ export function App() {
 
 interface ReportContentProps {
   report: ReportState;
+  /** Whether the settings let the report take images. */
+  images: boolean;
   onClose: () => void;
 }
 
-function ReportContent({ report, onClose }: ReportContentProps) {
+function ReportContent({ report, images, onClose }: ReportContentProps) {
   switch (report.status) {
     case "idle":
     case "opening":
@@ -288,6 +298,7 @@ function ReportContent({ report, onClose }: ReportContentProps) {
         <ReportForm
           draft={report.draft}
           sending={report.status === "sending"}
+          images={images}
           onClose={onClose}
         />
       );
@@ -301,13 +312,63 @@ function ReportContent({ report, onClose }: ReportContentProps) {
 interface ReportFormProps {
   draft: Draft;
   sending: boolean;
+  images: boolean;
   onClose: () => void;
 }
 
-function ReportForm({ draft, sending, onClose }: ReportFormProps) {
+/** Whether a drag carries files (not text or a link from the page). */
+function hasFiles(event: DragEvent): boolean {
+  return event.dataTransfer?.types.includes("Files") === true;
+}
+
+function ReportForm({ draft, sending, images, onClose }: ReportFormProps) {
   const textarea = useFocusOnMount<HTMLTextAreaElement>();
+  const [imageError, setImageError] = useState("");
+  // Files dragged over the form: a drop overlay covers it.
+  const [dropping, setDropping] = useState(false);
+
+  function attach(files: File[]) {
+    void addAttachments(files).then(setImageError);
+  }
+
+  // Pasting an image (Win+Shift+S puts a snip on the clipboard) or dropping
+  // files attaches them, when the settings allow images; only inside the
+  // form, so the NIS page keeps its own paste and drop. Pasted text goes
+  // into the text box as usual.
+  const taking = images && !sending;
   return (
-    <div class="pane">
+    <div
+      class="pane"
+      onPaste={(event) => {
+        const files = [...(event.clipboardData?.files ?? [])];
+        if (files.length > 0 && taking) {
+          event.preventDefault();
+          event.stopPropagation();
+          attach(files);
+        }
+      }}
+      onDragEnter={(event) => {
+        if (hasFiles(event) && taking) {
+          setDropping(true);
+        }
+      }}
+    >
+      {dropping && (
+        <div
+          class="drop"
+          onDragOver={(event) => event.preventDefault()}
+          onDragLeave={() => setDropping(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setDropping(false);
+            attach([...(event.dataTransfer?.files ?? [])]);
+          }}
+        >
+          <Icon name="image" size={28} />
+          Přiložit obrázek
+        </div>
+      )}
       <div class="body">
         <label class="field">
           <span class="field__label">
@@ -323,9 +384,13 @@ function ReportForm({ draft, sending, onClose }: ReportFormProps) {
           />
         </label>
         <Dictation field={textarea} />
+        <ImageList draft={draft} sending={sending} error={imageError} />
         <Attachments draft={draft} />
       </div>
       <div class="actions">
+        {images && (
+          <ImageButton draft={draft} sending={sending} onAttach={attach} />
+        )}
         <button type="button" class="btn" disabled={sending} onClick={onClose}>
           Zrušit
         </button>
@@ -425,8 +490,8 @@ function ConfirmDiscard({ onBack, onDiscard }: ConfirmDiscardProps) {
       <Result tone="error">
         <h3>Zahodit rozepsané hlášení?</h3>
         <p>
-          Napsaný text i záznam obrazovky se ztratí. Okno můžete místo toho
-          minimalizovat (Esc) a hlášení dokončit později.
+          Napsaný text, obrázky i záznam obrazovky se ztratí. Okno můžete místo
+          toho minimalizovat (Esc) a hlášení dokončit později.
         </p>
       </Result>
       <div class="actions">

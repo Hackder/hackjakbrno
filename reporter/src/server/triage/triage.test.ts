@@ -229,6 +229,7 @@ await test("extractContext: failed or slow requests and console errors from the 
     pageUrl: "http://nis.local/chemo/42",
     pageTitle: "Chemoterapie",
     userAgent: "test",
+    attachments: [],
     events: [
       { type: 4, timestamp: 0, data: { href: "http://nis.local/chemo/42" } },
       network(200, 120, "http://nis.local/api/ok"),

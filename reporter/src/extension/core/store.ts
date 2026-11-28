@@ -1,6 +1,11 @@
 import { browser } from "wxt/browser";
 
-import type { ReportInput } from "../../shared/report.ts";
+import {
+  AttachmentTypeSchema,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS,
+  type ReportInput,
+} from "../../shared/report.ts";
 import { screenTitle } from "./config.ts";
 import {
   ENGINES,
@@ -18,7 +23,10 @@ import {
 
 // The fields the user edits in the form, with their initial values. A new
 // form field: add it to ReportInput, here, and to the form.
-const EMPTY_FIELDS = { message: "" } satisfies Partial<ReportInput>;
+const EMPTY_FIELDS = {
+  message: "",
+  attachments: [],
+} satisfies Partial<ReportInput>;
 export type DraftFields = Pick<ReportInput, keyof typeof EMPTY_FIELDS>;
 
 /** The report being written: everything but the events, which the recording holds. */
@@ -67,6 +75,8 @@ export interface State {
   engine: EngineName;
   /** The engines the server's settings allow, in the switch's order. */
   engines: EngineName[];
+  /** Whether the server's settings let reports take images. */
+  attachments: boolean;
   dictation: DictationState;
 }
 
@@ -78,6 +88,7 @@ let state: State = {
   engine: "whisper",
   // The server's default, until it tells otherwise.
   engines: ["google"],
+  attachments: true,
   dictation: { status: "off" },
 };
 const listeners = new Set<() => void>();
@@ -145,7 +156,7 @@ export function discard() {
 // The recorder holds its buffer from the click on: the problem happened just
 // before it, and the user may go on showing it in the NIS while writing. The
 // server's config comes meanwhile, so the form shows the allowed dictation
-// at once. Discarding while the recording is collected cancels the report.
+// and attachments at once. Discarding while the recording is collected cancels the report.
 async function startReport() {
   const opening: ReportState = { status: "opening" };
   setState({ report: opening });
@@ -168,6 +179,7 @@ async function startReport() {
         allowed === undefined
           ? state.engines
           : EngineNameSchema.options.filter((name) => allowed[name]),
+      attachments: config?.attachments ?? state.attachments,
       report: {
         status: "editing",
         draft: { ...EMPTY_FIELDS, ...page, recording, opened },
@@ -203,6 +215,49 @@ export function setDraft(patch: Partial<DraftFields>) {
   if (report.status === "editing") {
     setState({
       report: { ...report, draft: { ...report.draft, ...patch } },
+    });
+  }
+}
+
+/**
+ * Adds image files (pasted, dropped, picked) to the draft, as many as the
+ * limits allow; returns why the others were left out, or "".
+ */
+export async function addAttachments(files: File[]): Promise<string> {
+  const errors = new Set<string>();
+  const added: ReportInput["attachments"] = [];
+  for (const file of files) {
+    const type = AttachmentTypeSchema.safeParse(file.type);
+    if (!type.success) {
+      errors.add("Jen obrázky (PNG, JPEG, WebP, GIF).");
+    } else if (file.size > MAX_ATTACHMENT_BYTES) {
+      errors.add(
+        `Obrázek nad ${String(MAX_ATTACHMENT_BYTES / 1024 / 1024)} MB.`,
+      );
+    } else {
+      const dataBase64 = new Uint8Array(await file.arrayBuffer()).toBase64();
+      added.push({ name: file.name, type: type.data, dataBase64 });
+    }
+  }
+  // The draft as it is now, after the files were read.
+  const { report } = state;
+  if (report.status !== "editing" || !state.attachments) {
+    return "";
+  }
+  const { attachments } = report.draft;
+  const room = MAX_ATTACHMENTS - attachments.length;
+  if (added.length > room) {
+    errors.add(`Nejvýše ${String(MAX_ATTACHMENTS)} obrázků.`);
+  }
+  setDraft({ attachments: [...attachments, ...added.slice(0, room)] });
+  return [...errors].join(" ");
+}
+
+export function removeAttachment(index: number) {
+  const { report } = state;
+  if (report.status === "editing") {
+    setDraft({
+      attachments: report.draft.attachments.filter((_, at) => at !== index),
     });
   }
 }

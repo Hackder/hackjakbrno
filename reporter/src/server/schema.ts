@@ -6,6 +6,7 @@ import {
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
+import { ATTACHMENT_TYPES } from "../shared/report.ts";
 import { PRIORITIES } from "./triage/decision.ts";
 
 // Instants are epoch milliseconds, which keeps `Date` out of the way.
@@ -60,8 +61,34 @@ export const reports = sqliteTable(
 
     /** The priority ONIS set; null until they do. */
     finalPriority: text("final_priority", { enum: PRIORITIES }),
+
+    /**
+     * The attachments are on the ALVAO ticket (a log item of it); set at
+     * ingest when there are none.
+     */
+    attachmentsPushed: integer("attachments_pushed", { mode: "boolean" })
+      .notNull()
+      .default(false),
   },
   (table) => [index("reports_created_at_ms").on(table.createdAtMs)],
+);
+
+/**
+ * The images a report came with (src/shared/report.ts), stored with it in
+ * one transaction; read by the report detail and sent to ALVAO.
+ */
+export const reportAttachments = sqliteTable(
+  "report_attachments",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    reportId: integer("report_id")
+      .notNull()
+      .references(() => reports.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    type: text("type", { enum: ATTACHMENT_TYPES }).notNull(),
+    data: blob("data", { mode: "buffer" }).notNull(),
+  },
+  (table) => [index("report_attachments_report_id").on(table.reportId)],
 );
 
 /**

@@ -137,6 +137,18 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   the same name + the view in `web/reports.tsx`.
 - The events are one gzipped JSON blob, served as is to the player
   (`GET /reports/:id/events`, `Content-Encoding: gzip`).
+- Attachments: optional images (limits and types in `shared/report.ts`),
+  base64 in the report's JSON, stored by `saveReport` in the same
+  transaction as the report (`report_attachments`, a blob each), served at
+  `GET /reports/:id/attachments/:attachmentId` (behind the gate) and shown
+  on the detail (`<Thumbnails>`). After the ticket exists they go to ALVAO
+  as one log item (`pushAttachments`, `POST /tickets/{id}/log` with
+  `attachments`; flag `attachmentsPushed`, retried like the priority; set at
+  ingest when there are none). Setting Hlášení → Přílohy (default on, in
+  `/api/config`): off, the extension offers none and the API rejects them.
+  In the extension: paste, drop (overlay) or the footer's icon button, only
+  inside the report form; part of the draft (`addAttachments` in
+  `store.ts`, `ui/Images.tsx`).
 - The server never waits on an external system: the model and ALVAO are
   background, retried updates of the stored report. After the insert,
   `saveReport` starts the triage and, once it is stored or after

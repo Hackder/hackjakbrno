@@ -1,15 +1,27 @@
 import assert from "node:assert/strict";
+import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
 import { z } from "zod/v4";
-import { asc, desc, eq, getTableColumns, gte, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  isNotNull,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import type { MetricBatch } from "../shared/metrics.ts";
 import { type ReportInput, RrwebEventSchema } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
-import { createTicket } from "./alvao.tsx";
+import { createTicket, pushPriority } from "./alvao.tsx";
 import { revokeUserDevices } from "./auth/devices.ts";
 import { hashPassword } from "./auth/password.ts";
 import { db } from "./db.ts";
+import { env } from "./env.ts";
 import type { Identity } from "./identity.ts";
 import {
   metricEvents,
@@ -39,6 +51,36 @@ const gunzipAsync = promisify(gunzip);
 /** Pause between passes that create the tickets ALVAO did not take earlier. */
 const TICKET_RETRY_MS = 5 * 60_000;
 
+// How long a new report's ticket waits for the model's suggestion: a warm
+// local model answers in about 2.5 s, so the ticket is usually created with
+// its priority and ONIS never sees it change. A later suggestion follows as
+// an update (`pushSuggestion`). The report is stored before the wait.
+const TRIAGE_GRACE_MS = 3000;
+
+/** The tunables of triage and ticketing; see `triageSettings`. */
+export interface TriageSettings {
+  /** How long a new report's ticket waits for the suggestion. */
+  graceMs: number;
+  /** One deadline for the model's whole answer to a report. */
+  timeoutMs: number;
+  /** Pause between retry passes (tickets, priority updates). */
+  retryIntervalMs: number;
+}
+
+/**
+ * The tunables of triage and ticketing, read at use time so that a change
+ * applies at once. Today the constants above and an env default; Juraj
+ * will back them with settings in Nastavení (like `modelSettings`), hence
+ * async and the one place they are read.
+ */
+export function triageSettings(): Promise<TriageSettings> {
+  return Promise.resolve({
+    graceMs: TRIAGE_GRACE_MS,
+    timeoutMs: env.TRIAGE_TIMEOUT_MS,
+    retryIntervalMs: TICKET_RETRY_MS,
+  });
+}
+
 type Listener = () => void;
 const listeners = new Set<Listener>();
 
@@ -57,8 +99,8 @@ function notify(): void {
 /**
  * Ingests a report from the extension: the one place a report enters the
  * app. Every contract field is stored in its column of the same name, with
- * who sent it. Then its triage starts, not awaited (see `triage`), and its
- * ALVAO ticket is created. Returns its id.
+ * who sent it. Returns its id; then, not awaited, its triage runs and its
+ * ALVAO ticket is created (`triageAndFile`).
  */
 export async function saveReport(
   input: ReportInput,
@@ -82,17 +124,27 @@ export async function saveReport(
     .returning({ id: reports.id });
   assert(row !== undefined, "an insert of one row returns that row");
   notify();
-  void triage(row.id, input);
-  void fileTicketLogged(row.id);
+  void triageAndFile(row.id, input);
   return row.id;
+}
+
+// Starts the triage and files the ticket once the suggestion is stored or
+// the grace time (`triageSettings`) has passed, whichever comes first.
+// Never throws.
+async function triageAndFile(id: number, input: ReportInput): Promise<void> {
+  const { graceMs } = await triageSettings();
+  await Promise.race([triage(id, input), sleep(graceMs)]);
+  await fileTicketLogged(id);
 }
 
 // Reports whose ticket is being created; a report is never sent twice at once.
 const filing = new Set<number>();
 
 // Creates the ALVAO ticket of report `id` unless it has one or is being
-// filed, and stores the ticket's id. Throws when ALVAO fails; the report
-// then stays without a ticket until a retry pass.
+// filed, with the suggestion as its priority if there is one already, and
+// stores the ticket's id. A suggestion stored meanwhile is pushed after.
+// Throws when ALVAO fails; the report then stays without a ticket until a
+// retry pass.
 async function fileTicket(id: number): Promise<void> {
   if (filing.has(id)) {
     return;
@@ -108,8 +160,15 @@ async function fileTicket(id: number): Promise<void> {
     assert(json.ok, "stored events are the JSON we wrote");
     const events = z.array(RrwebEventSchema).parse(json.value);
     const ticketId = await createTicket(id, { ...fields, events });
-    await db.update(reports).set({ ticketId }).where(eq(reports.id, id));
+    await db
+      .update(reports)
+      .set({
+        ticketId,
+        priorityPush: row.suggestedPriority === null ? null : "pushed",
+      })
+      .where(eq(reports.id, id));
     notify();
+    await pushSuggestionLogged(id);
   } finally {
     filing.delete(id);
   }
@@ -123,8 +182,60 @@ async function fileTicketLogged(id: number): Promise<void> {
   }
 }
 
-// Files the reports without a ticket, oldest first, one at a time. The pass
-// ends at the first failure: ALVAO is probably still down.
+// Puts the model's suggestion onto the report's ALVAO ticket once the
+// report has both and it is not there yet; a no-op otherwise. Called after
+// either one is stored and by the retry pass. Throws when ALVAO fails; the
+// report then stays unpushed until a retry pass. Two calls at once only
+// send the same priority twice.
+async function pushSuggestion(id: number): Promise<void> {
+  const [row] = await db
+    .select({
+      ticketId: reports.ticketId,
+      suggestedPriority: reports.suggestedPriority,
+      priorityPush: reports.priorityPush,
+    })
+    .from(reports)
+    .where(eq(reports.id, id));
+  if (row === undefined) {
+    return;
+  }
+  const { ticketId, suggestedPriority, priorityPush } = row;
+  if (
+    ticketId === null ||
+    suggestedPriority === null ||
+    priorityPush !== null
+  ) {
+    return;
+  }
+  const pushed = await pushPriority(ticketId, suggestedPriority);
+  if (!pushed) {
+    console.log(
+      `Report ${String(id)}: ticket priority changed in ALVAO, left to ONIS`,
+    );
+  }
+  await db
+    .update(reports)
+    .set({ priorityPush: pushed ? "pushed" : "leftToOnis" })
+    .where(eq(reports.id, id));
+  notify();
+}
+
+async function pushSuggestionLogged(id: number): Promise<void> {
+  try {
+    await pushSuggestion(id);
+  } catch (error) {
+    console.error(
+      `Report ${String(id)}: priority not on its ALVAO ticket`,
+      error,
+    );
+  }
+}
+
+// Files the reports without a ticket, then pushes the suggestions not on
+// their tickets yet; oldest first, one at a time. The pass ends at the
+// first failure: ALVAO is probably still down.
+// TEMPORARY: a fixed "everything at start and every 5 minutes"; see
+// BACKLOG.md ("Retries of external calls") for the proper version.
 async function retryTickets(): Promise<void> {
   const pending = await db
     .select({ id: reports.id })
@@ -142,6 +253,28 @@ async function retryTickets(): Promise<void> {
       return;
     }
   }
+  const unpushed = await db
+    .select({ id: reports.id })
+    .from(reports)
+    .where(
+      and(
+        isNotNull(reports.ticketId),
+        isNotNull(reports.suggestedPriority),
+        isNull(reports.priorityPush),
+      ),
+    )
+    .orderBy(asc(reports.id));
+  for (const { id } of unpushed) {
+    try {
+      await pushSuggestion(id);
+    } catch (error) {
+      console.error(
+        `Report ${String(id)}: priority not on its ALVAO ticket, retrying later`,
+        error,
+      );
+      return;
+    }
+  }
 }
 
 async function retryTicketsLogged(): Promise<void> {
@@ -152,10 +285,22 @@ async function retryTicketsLogged(): Promise<void> {
   }
 }
 
-/** Retries the missing tickets now and every `TICKET_RETRY_MS`. */
+// One retry pass, then the next one after the interval, read each time.
+async function retryTicketsForever(): Promise<void> {
+  await retryTicketsLogged();
+  // A failed settings read must not end the retries: fall back to the default.
+  let retryIntervalMs = TICKET_RETRY_MS;
+  try {
+    ({ retryIntervalMs } = await triageSettings());
+  } catch (error) {
+    console.error("Reading the retry interval failed", error);
+  }
+  setTimeout(() => void retryTicketsForever(), retryIntervalMs).unref();
+}
+
+/** Retries the missing tickets now and then every `retryIntervalMs`. */
 export function startTicketRetries(): void {
-  void retryTicketsLogged();
-  setInterval(() => void retryTicketsLogged(), TICKET_RETRY_MS).unref();
+  void retryTicketsForever();
 }
 
 /**
@@ -201,6 +346,7 @@ async function triage(id: number, input: ReportInput): Promise<void> {
       )
       .where(eq(reports.id, id));
     notify();
+    await pushSuggestionLogged(id);
   } catch (error) {
     console.error(`Triage #${id} failed`, error);
   }
@@ -404,7 +550,8 @@ export async function modelSettings(): Promise<ModelSettings> {
  */
 export async function savedEndpoint(): Promise<ModelEndpoint> {
   const { baseUrl, apiKey, model, severityPrompt } = await modelSettings();
-  return { baseUrl, apiKey, model, prompt: severityPrompt };
+  const { timeoutMs } = await triageSettings();
+  return { baseUrl, apiKey, model, prompt: severityPrompt, timeoutMs };
 }
 
 /** Changes the given settings, keeps the rest, and notifies. */

@@ -270,6 +270,14 @@ const AttachmentInfoSchema = z.object({
 export type AttachmentInfo = z.infer<typeof AttachmentInfoSchema>;
 
 /** The ticket's log, newest first, each item with its attachments (without content). */
+/** Sets a ticket's priority; false when there is no such ticket. */
+export function updateTicketPriority(id: number, priority: string): boolean {
+  const result = db
+    .prepare("UPDATE tickets SET priority = ? WHERE id = ?")
+    .run(priority, id);
+  return result.changes > 0;
+}
+
 export function listActs(
   ticketId: number,
 ): (ActRow & { attachments: AttachmentInfo[] })[] {

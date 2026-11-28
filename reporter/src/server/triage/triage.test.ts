@@ -148,6 +148,7 @@ await test("classifyWith: reads the first token's top_logprobs of a Chat Complet
     apiKey: "secret",
     model: "m",
     prompt: "P",
+    timeoutMs: 5000,
   };
   const result = await classifyWith(endpoint, "Nejde nic", NO_CONTEXT);
   model.close();
@@ -186,6 +187,7 @@ await test("classifyWith: an answer without logprobs is its own failure", async 
     apiKey: "",
     model: "m",
     prompt: "P",
+    timeoutMs: 5000,
   };
   const result = await classifyWith(endpoint, "Nejde nic", NO_CONTEXT);
   model.close();

@@ -6,6 +6,7 @@ import {
 } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
 import { env } from "./env.ts";
+import type { Priority } from "./triage/decision.ts";
 
 // ALVAO Service Desk, the hospital's helpdesk: every report becomes a
 // ticket there, created through its REST API v1.4 by an application
@@ -17,8 +18,20 @@ const TIMEOUT_MS = 10_000;
 /** Errors of each kind listed in the ticket; the replay shows them all. */
 const LISTED_ERRORS = 10;
 
+// ONIS's levels (the model's suggestion, triage/) as ALVAO ticket
+// priorities. Only the level goes to ALVAO, never the probabilities (D7).
+// ALVAO's fifth level, Planning, is not one of ONIS's.
+const ALVAO_PRIORITY = {
+  Kritická: "Critical",
+  Vysoká: "High",
+  Střední: "Medium",
+  Nízká: "Low",
+} as const satisfies Record<Priority, string>;
+/** A ticket created without a priority gets this one. */
+const DEFAULT_PRIORITY = "Medium";
+
 const PersonSchema = z.object({ id: z.number().int() });
-const TicketSchema = z.object({ id: z.number().int() });
+const TicketSchema = z.object({ id: z.number().int(), priority: z.string() });
 
 /** SD.CreateTicketRequest, the fields we fill. */
 interface CreateTicketRequest {
@@ -26,16 +39,29 @@ interface CreateTicketRequest {
   serviceId: number;
   name: string;
   descriptionHtml: string;
+  /** ALVAO's default (Medium) when left out. */
+  priority?: (typeof ALVAO_PRIORITY)[Priority];
 }
 
-/** GET `path`, or POST `body` to it; throws on a failed call or an unexpected answer. */
+/** SD.UpdateTicketRequest: only the properties to change. */
+interface UpdateTicketRequest {
+  priority: (typeof ALVAO_PRIORITY)[Priority];
+}
+
+/**
+ * GET `path`, or POST or PATCH `body` to it; throws on a failed call or an
+ * unexpected answer. An empty answer (204) is parsed as undefined.
+ */
 async function call<T>(
   path: string,
   schema: z.ZodType<T>,
-  body?: CreateTicketRequest,
+  request?:
+    | { method: "POST"; body: CreateTicketRequest }
+    | { method: "PATCH"; body: UpdateTicketRequest },
 ): Promise<T> {
+  const body = request?.body;
   const response = await fetch(`${env.ALVAO_URL}${path}`, {
-    method: body === undefined ? "GET" : "POST",
+    method: request?.method ?? "GET",
     headers: {
       Authorization: AUTHORIZATION,
       Accept: "application/json",
@@ -49,6 +75,9 @@ async function call<T>(
     throw new Error(
       `ALVAO ${path} answered ${String(response.status)}: ${text.slice(0, 500)}`,
     );
+  }
+  if (text === "") {
+    return schema.parse(undefined);
   }
   const json = jsonParse(text);
   if (!json.ok) {
@@ -139,10 +168,13 @@ function Description({ id, report }: DescriptionProps) {
   );
 }
 
-/** Creates the ticket of report `id`; returns the ticket's id. */
+/**
+ * Creates the ticket of report `id`, with the model's suggestion as its
+ * priority when there is one (else ALVAO's default); returns its id.
+ */
 export async function createTicket(
   id: number,
-  report: ReportInput,
+  report: ReportInput & { suggestedPriority: Priority | null },
 ): Promise<number> {
   // OData string literal: a quote is doubled.
   const query = encodeURIComponent(env.ALVAO_REQUESTER.replaceAll("'", "''"));
@@ -154,10 +186,46 @@ export async function createTicket(
     throw new Error(`ALVAO finds no requester "${env.ALVAO_REQUESTER}"`);
   }
   const ticket = await call("/tickets", TicketSchema, {
-    requester: { id: requester.id },
-    serviceId: env.ALVAO_SERVICE_ID,
-    name: ticketName(report),
-    descriptionHtml: String(await (<Description id={id} report={report} />)),
+    method: "POST",
+    body: {
+      requester: { id: requester.id },
+      serviceId: env.ALVAO_SERVICE_ID,
+      name: ticketName(report),
+      descriptionHtml: String(await (<Description id={id} report={report} />)),
+      ...(report.suggestedPriority !== null && {
+        priority: ALVAO_PRIORITY[report.suggestedPriority],
+      }),
+    },
   });
   return ticket.id;
+}
+
+/**
+ * Sets the priority of ticket `ticketId` to the model's suggestion, unless
+ * a person has changed it in ALVAO since: that is when it is neither the
+ * default it was created with nor the suggestion (pushed earlier), and then
+ * it returns false and leaves the priority to ONIS. A person who sets
+ * exactly the default by hand is not told apart from it.
+ * PATCH /tickets/{id} with only the priority, answered 204: the shape of
+ * ALVAO's UpdateTicket in its Power Platform connector's API definition,
+ * not yet tried against the hospital's ALVAO.
+ */
+export async function pushPriority(
+  ticketId: number,
+  priority: Priority,
+): Promise<boolean> {
+  const path = `/tickets/${String(ticketId)}`;
+  const wanted = ALVAO_PRIORITY[priority];
+  const { priority: current } = await call(path, TicketSchema);
+  if (current === wanted) {
+    return true;
+  }
+  if (current !== DEFAULT_PRIORITY) {
+    return false;
+  }
+  await call(path, z.undefined(), {
+    method: "PATCH",
+    body: { priority: wanted },
+  });
+  return true;
 }

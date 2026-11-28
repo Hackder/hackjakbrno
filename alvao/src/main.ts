@@ -18,6 +18,7 @@ import {
   listTickets,
   type Person,
   type TicketRow,
+  updateTicketPriority,
 } from "./db.ts";
 import { ticketListPage, ticketPage } from "./page.ts";
 
@@ -61,6 +62,13 @@ const CreateTicketRequestSchema = z.object({
   descriptionHtml: z.string().default(""),
   priority: z.enum(PRIORITIES).default("Medium"),
   attachments: z.array(AttachmentInputSchema).default([]),
+});
+
+// PATCH /tickets/{id}: "set only properties to change" (ALVAO's UpdateTicket,
+// as in its Power Platform connector's API definition). Of its columns only
+// the priority, the one the reporter changes.
+const UpdateTicketRequestSchema = z.object({
+  priority: z.enum(PRIORITIES).optional(),
 });
 
 const CreateActRequestSchema = z.object({
@@ -214,6 +222,22 @@ const api = new Hono()
           findTicket(context.req.valid("param").id) ?? notFound("Ticket"),
         ),
       ),
+  )
+  .patch(
+    "/tickets/:id",
+    sValidator("param", IdParamSchema, rejectInvalid),
+    sValidator("json", UpdateTicketRequestSchema, rejectInvalid),
+    (context) => {
+      const { id } = context.req.valid("param");
+      const { priority } = context.req.valid("json");
+      if (findTicket(id) === undefined) {
+        notFound("Ticket");
+      }
+      if (priority !== undefined) {
+        updateTicketPriority(id, priority);
+      }
+      return context.body(null, 204);
+    },
   )
   .get(
     "/tickets/:id/log",

@@ -53,16 +53,23 @@ Extension (in NIS)           Report server (hospital network)                   
    user-editable fields.
 5. **Classification.** This runs the local model (section 5) and the decision step (section 7).
    When it runs depends on the severity decision (section 4).
-6. **Ticket.** The server maps the report to ALVAO's ticket fields. The field mapping needs the
-   ALVAO REST API documentation, which the mentor can supply.
+6. **Ticket.** The server maps the report to ALVAO's ticket fields (done, against ALVAO REST API
+   v1.4: `reporter/src/server/alvao.tsx`). The report is stored first, and the user's answer
+   never waits on an external system (model or ALVAO): each is a background, retried update of
+   the stored report. The ticket waits for step 5 at most 3 s; if the suggestion is there, the
+   ticket is created with the model's level as its priority (Kritická→Critical, Vysoká→High,
+   Střední→Medium, Nízká→Low), else without one (ALVAO's default, Medium), and the suggestion
+   follows as an update once it comes (`PATCH /tickets/{id}`). It first reads the ticket and keeps out when someone has already changed the
+   priority in ALVAO (neither the default nor ours): a person's choice wins, the report is marked
+   "left to ONIS" and not retried. ALVAO down: retried at start and every 5 minutes.
 7. **ALVAO** creates the ticket through REST, with no separate login for the user.
 8. **Confirmation.** The user sees that the report was received, and the ticket number if ALVAO
    answered in time.
 
-**Final priority (stopgap).** Until the ALVAO integration exists, ONIS sets the final priority in
-our portal's report detail, next to the model's suggestion. This is temporary: once tickets go to
-ALVAO (BACKLOG, "Core flow"), ONIS sets the final priority there, as today, and the server reads
-it back from ALVAO for the evaluation (section 9). The portal then shrinks to the replay page.
+**Final priority.** Tickets now go to ALVAO with the model's priority (at creation or as a later
+update), and ONIS sets the final priority there, as today. Reading it back from ALVAO for the evaluation (section 9) is the next
+step (not built). Until then the portal's report detail keeps its final-priority buttons as a
+stopgap; once the read-back exists they go away and the portal shrinks to the replay page.
 
 **Failure behaviour.** Reporting must never be blocked:
 
@@ -155,11 +162,12 @@ number follows if ALVAO has answered, through the response or a status endpoint 
 
 - `classify(text, context) → { probabilities, priorita | null }`. `null` means the model is
   unavailable (D9). Its input excludes identity and `userSeverity` (D11).
-- The ALVAO ticket gets the model priority, the user's severity if any, the enriched identity,
-  the text and the context. The field mapping depends on ALVAO's API.
-- The final priority: for now ONIS sets it in our portal (`setFinalPriority`), a stopgap until
-  the ALVAO integration. Then ONIS sets it in ALVAO and we read it back for the evaluation; the
-  portal's control goes away.
+- The ALVAO ticket (done, `alvao.tsx`) gets the text, the context and a link to the replay, and the
+  model priority (the level only, D7): at creation when the suggestion comes within 3 s, else as a
+  later update, never over a priority someone changed in ALVAO. The user's severity and the enriched identity
+  are not in it yet.
+- The final priority: ONIS sets it in ALVAO. Reading it back for the evaluation is not built yet;
+  until then our portal's control (`setFinalPriority`) stays as a stopgap.
 
 ## 6. Why probabilities, and how to get them
 
@@ -320,14 +328,15 @@ and the temperature must be refitted on real tickets. Split: 36 dev (fit) / 17 t
    - the contracts (section 5);
    - the cost matrix (section 7);
    - the prompt diff (section 8).
-3. **Data:** get the mentor's tickets and the ALVAO API docs; check the format; split dev/test.
+3. **Data:** get the mentor's tickets (the ALVAO API is done: REST v1.4, faked in `alvao/`); check
+   the format; split dev/test.
 4. **Build:** keep the modules small and comment them (why, and which ONIS rule each one
    implements):
    - the report endpoint;
    - enrichment;
    - the prompt and the probability source (A);
    - the decision step, as a pure function with unit tests;
-   - the ALVAO client with retry;
+   - the ALVAO client with retry (done, with the model priority);
    - the eval runner.
 
 ## 11. Open questions

@@ -51,12 +51,16 @@ stripping does not do JSX.
 ```
 extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
               (201 { id })   (+ identity.ts)     |  | notify
-                                                 |  | then triage, not awaited
+                                                 |  | then, not awaited:
                                                  v
-                    triage/classify.ts --model--> state.ts --> SQLite, notify
+  a. triage/classify.ts --model--> state.ts --> SQLite (suggestion)
+  b. after a, or after 3 s if a is slower:
+     state.ts --createTicket (alvao.tsx, priority if any)--> ALVAO
+              <--ticketId-- (stored)
+  c. suggestion after the ticket: state.ts --pushPriority (GET, PATCH)--> ALVAO
+  (each step stores its result and notifies; the retry pass redoes b, c)
 portal tab <--SSE /updates (whole page, morphed)-- updates.ts
 portal: POST /actions/set-final-priority --> setFinalPriority --> state.ts
-state.ts --createTicket (alvao.tsx)--> ALVAO --ticketId--> state.ts
 
 extension --POST /api/transcribe (one part)--> api.ts --transcribe.ts--> whisper-server
           <--{ text }-- (the audio is forwarded, never stored)
@@ -70,8 +74,11 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   starts it once the report is stored and does not await it (status
   `pending` → `done` | `unavailable`; a report is never lost or delayed by
   the model, D9). `classify.ts` takes the endpoint as an argument
-  (`savedEndpoint()` in `state.ts`) and never imports `state.ts`, so the
-  two do not form an import cycle. The model sees only the text and the technical context
+  (`savedEndpoint()` in `state.ts`, with the timeout) and never imports
+  `state.ts`, so the two do not form an import cycle. The hookup's
+  tunables (grace wait, model timeout, retry interval) are read only
+  through `triageSettings()` in `state.ts`, at use time: constants and an
+  env default today, settings in Nastavení later. The model sees only the text and the technical context
   from the recording (`triage/context.ts`), never the identity (D11). Its
   first token's logprobs over the digits 1-4 give a distribution
   (`triage/classify.ts`), asked `VARIANTS` times with the few-shot examples
@@ -80,9 +87,10 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   (`triage/calibration.ts`); a cost matrix turns it into the suggestion
   (`triage/decision.ts`). ONIS sets the final priority in the report
   detail; the probabilities are shown there only (internal, D7) and logged.
-  Setting the final priority in our portal is a stopgap until the ALVAO
-  integration (BACKLOG, "Core flow"): then ONIS sets it in ALVAO and we
-  read it back for the eval.
+  The suggestion becomes the ALVAO ticket's priority (`alvao.tsx` maps the
+  levels); ONIS sets the final priority in ALVAO. Reading it back from ALVAO for the eval is the next
+  step (not built); until then the portal's final-priority buttons stay as
+  a stopgap.
   `pnpm test` runs the unit tests (`node --test`); `pnpm eval:triage
   <tickets.csv> [--split dev|test|all] [--base-url] [--model]
   [--api-key-env VAR] [--variants K] [--temperature T] [--fit]` scores the
@@ -118,10 +126,20 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   the same name + the view in `web/reports.tsx`.
 - The events are one gzipped JSON blob, served as is to the player
   (`GET /reports/:id/events`, `Content-Encoding: gzip`).
-- After the insert, `saveReport` creates the ALVAO ticket in the background
-  (`alvao.tsx`) and stores its id (`ticketId`); when ALVAO fails the error
-  is logged and the report stays without one until a retry pass: at server
-  start and every 5 minutes, oldest first, ending at the first failure.
+- The server never waits on an external system: the model and ALVAO are
+  background, retried updates of the stored report. After the insert,
+  `saveReport` starts the triage and, once it is stored or after
+  the grace time (`triageSettings()`, 3 s), creates the ALVAO ticket (`alvao.tsx`) and
+  stores its id (`ticketId`). A suggestion there by then is the ticket's
+  priority (`priorityPush` "pushed"); otherwise ALVAO's default, and when
+  the report later has both a suggestion and a ticket (after either one,
+  and in the retry pass), `pushSuggestion` sets the ticket's priority to
+  the suggestion (`PATCH /tickets/{id}`), unless the ticket's priority is
+  neither the default nor ours: someone changed it in ALVAO, which wins
+  (`priorityPush` "leftToOnis", logged, not retried). When ALVAO fails the
+  error is logged and the report waits for a retry pass: at server start
+  and every 5 minutes, tickets then pushes, oldest first, ending at the
+  first failure (temporary; BACKLOG.md has the proper version).
   Locally the `ALVAO_*`
   defaults point at the fake ALVAO (`pnpm --filter @hack/alvao dev`).
 
@@ -144,7 +162,7 @@ src/server/state.ts      shared state's only writer and its reads: reports
                          (and their triage, started there), metrics, the
                          severity model's settings, users
 src/server/alvao.tsx     ALVAO REST client: requester lookup, the ticket
-                         (description, link to the replay)
+                         (description, link to the replay), the priority update
 src/server/transcribe.ts dictation: audio to whisper-server, text back
 src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
                          search; src/shared/manuals.ts is their contract

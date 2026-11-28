@@ -45,6 +45,12 @@ export const reports = sqliteTable("reports", {
   triageOutsideMass: real("triage_outside_mass"),
   triageModel: text("triage_model"),
   triageLatencyMs: integer("triage_latency_ms"),
+  /**
+   * The suggestion on the ALVAO ticket: null not yet (no suggestion or no
+   * ticket yet, or ALVAO failed), "pushed", or "leftToOnis" (someone had
+   * changed the ticket's priority in ALVAO first, so we keep out).
+   */
+  priorityPush: text("priority_push", { enum: ["pushed", "leftToOnis"] }),
 
   /** The priority ONIS set; null until they do. */
   finalPriority: text("final_priority", { enum: PRIORITIES }),

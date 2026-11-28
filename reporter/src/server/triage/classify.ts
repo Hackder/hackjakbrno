@@ -1,6 +1,5 @@
 import { z } from "zod/v4";
 import { type Result, err, ok } from "../../shared/std.ts";
-import { env } from "../env.ts";
 import {
   type LabelLogprobs,
   VARIANTS,
@@ -35,6 +34,8 @@ export interface ModelEndpoint {
   model: string;
   /** The system prompt. */
   prompt: string;
+  /** One deadline for the whole report, so a hung model costs one timeout. */
+  timeoutMs: number;
 }
 
 /** What one classification gives ONIS and the eval. */
@@ -123,8 +124,7 @@ export async function classifyWith(
   Result<Classification & { variantLogprobs: LabelLogprobs[] }, string>
 > {
   const started = performance.now();
-  // One deadline for the whole report, so a hung model costs one timeout.
-  const signal = AbortSignal.timeout(env.TRIAGE_TIMEOUT_MS);
+  const signal = AbortSignal.timeout(endpoint.timeoutMs);
   const answers: { logprobs: LabelLogprobs; outsideMass: number }[] = [];
   let failure = "";
   for (let variant = 0; variant < variants; variant++) {

@@ -12,7 +12,7 @@ import type { Priority } from "./triage/decision.ts";
 // ticket there, created through its REST API v1.4 by an application
 // account (HTTP Basic). The ticket carries the user's text, the page, the
 // errors, and links to the replay in this portal. The connection and the
-// ticket's fields are settings (sections alvao and tickets), passed in by
+// ticket's fields are settings (system alvao), passed in by
 // state.ts at use time.
 
 /** Errors of each kind listed in the ticket; the replay shows them all. */
@@ -175,29 +175,29 @@ function Description({ id, report, portalUrl }: DescriptionProps) {
  * priority when there is one (else ALVAO's default); returns its id.
  */
 export async function createTicket(
-  { alvao, tickets }: Settings,
+  { alvao }: Settings,
   id: number,
   report: ReportInput & { suggestedPriority: Priority | null },
 ): Promise<number> {
   // OData string literal: a quote is doubled.
-  const query = encodeURIComponent(tickets.requester.replaceAll("'", "''"));
+  const query = encodeURIComponent(alvao.requester.replaceAll("'", "''"));
   const [requester] = await call(
     alvao,
     `/users/suggestRequesters(query='${query}')`,
     z.array(PersonSchema),
   );
   if (requester === undefined) {
-    throw new Error(`ALVAO finds no requester "${tickets.requester}"`);
+    throw new Error(`ALVAO finds no requester "${alvao.requester}"`);
   }
   const ticket = await call(alvao, "/tickets", TicketSchema, {
     method: "POST",
     body: {
       requester: { id: requester.id },
-      serviceId: tickets.serviceId,
+      serviceId: alvao.serviceId,
       name: ticketName(report),
       descriptionHtml: String(
         await (
-          <Description id={id} report={report} portalUrl={tickets.portalUrl} />
+          <Description id={id} report={report} portalUrl={alvao.portalUrl} />
         ),
       ),
       ...(report.suggestedPriority !== null && {

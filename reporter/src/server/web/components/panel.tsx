@@ -16,6 +16,24 @@ export function Panel({
   );
 }
 
+/**
+ * A part of a panel's content, under a hairline (none on the first part)
+ * and a small subheading: things of one kind in one panel.
+ */
+export function PanelGroup({
+  title,
+  children,
+}: PropsWithChildren<{ title?: string | undefined }>) {
+  return (
+    <div class="border-t p-4 first:border-t-0 sm:p-5">
+      {title !== undefined && (
+        <h3 class="text-fg-2 mb-3 text-xs font-medium">{title}</h3>
+      )}
+      {children}
+    </div>
+  );
+}
+
 /** The grey strip at the foot of a panel or dialog, with its buttons. */
 export function PanelFooter({ children }: PropsWithChildren) {
   return (

@@ -167,6 +167,10 @@ kbd {
     0 2px 4px #0b223a33,
     0 12px 32px #0b223a59;
 }
+/* Focused only to keep Esc while a control inside is disabled. */
+.window:focus {
+  outline: none;
+}
 .window--max {
   inset: 8px;
 }

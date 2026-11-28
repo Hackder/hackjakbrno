@@ -80,7 +80,7 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   the model, D9). `classify.ts` takes the endpoint as an argument
   (`savedEndpoint()` in `state.ts`, with the timeout) and never imports
   `state.ts`, so the two do not form an import cycle. Its tunables (grace
-  wait, model timeout) are settings (section `triage`). The model sees only the text and the technical context
+  wait, model timeout) are settings (system `model`, group Posuzování). The model sees only the text and the technical context
   from the recording (`triage/context.ts`), never the identity (D11). Its
   first token's logprobs over the digits 1-4 give a distribution
   (`triage/classify.ts`), asked `VARIANTS` times with the few-shot examples
@@ -108,19 +108,21 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 
 - Settings: every operational setting (the severity model and its
   prompt, the triage timings, the ALVAO connection, the tickets' fields,
-  the dictation engines and Whisper's URL) is declared once in `src/server/settings.ts` (`SECTIONS`:
-  section → field: kind, Czech label and hint, default; kinds toggle,
-  text, url, secret, prose, number, duration). Nastavení renders one form per section
-  from it (admin-only, `/actions/settings?section=`), validates with the
+  the dictation engines and Whisper's URL) is declared once in `src/server/settings.ts` (`SYSTEMS`:
+  system → group → field: kind, Czech label and hint, default; kinds toggle,
+  text, url, secret, prose, number, duration). Nastavení renders one card
+  and form per system (model, ALVAO, dictation), its groups under small
+  subheadings (`<PanelGroup>`), from it (admin-only,
+  `/actions/settings?system=`), validates with the
   schema derived from it, and stores only values that differ from the
-  default (table `settings`, key `section.field`, JSON value). Read them
-  with `settings()` in `state.ts`, typed (`(await settings()).alvao.url`),
+  default (table `settings`, key `system.field`, so a field's name is unique within its system; JSON value). Read them
+  with `settings()` in `state.ts`, typed by system, groups flattened (`(await settings()).alvao.retryIntervalMs`),
   at use time: cached until the next save, so a save applies without a
   restart. Modules that `state.ts` imports (`alvao.tsx`, `classify.ts`)
   get their settings as arguments. A secret is never rendered, only its
   last four characters; empty keeps it, Odebrat clears it. A new setting
-  is one entry in `SECTIONS`, nothing else. "Otestovat" in the model's
-  section (`/actions/settings/test-model`) runs the saved model on a fixed
+  is one entry in `SYSTEMS`, nothing else. "Otestovat" in the model's
+  card (`/actions/settings/test-model`) runs the saved model on a fixed
   sample report and shows the result or the failure reason on that tab
   only (view state, not stored). The default prompt is ONIS's digit
   prompt (`triage/prompt.ts`); an edited one must still make the model
@@ -147,7 +149,7 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   neither the default nor ours: someone changed it in ALVAO, which wins
   (`priorityPush` "leftToOnis", logged, not retried). When ALVAO fails the
   error is logged and the report waits for a retry pass: at server start
-  and every retry interval (setting, 5 min; a save of the ALVAO or ticket
+  and every retry interval (setting, 5 min; a save of the ALVAO
   settings runs a pass at once), tickets then pushes, oldest first, ending
   at the first failure (temporary; BACKLOG.md has the proper version).
   The ALVAO defaults point at the fake ALVAO (`pnpm --filter @hack/alvao
@@ -204,7 +206,7 @@ good page. The password gate denies by default (`PUBLIC_ROUTES` in
 portal login. Pages are built only from the shared components in `web/components/`
 (`<Icon>`; buttons and fields in `form.tsx`, tags in `badge.tsx`, shares as bars (a model's
 probabilities) in `shares.tsx`, page
-headers, sections, panels, lists and empty states in `panel.tsx`,
+headers, sections, panels and their groups, lists and empty states in `panel.tsx`,
 confirmations, menus and dialogs in `popover.tsx`); a repeated piece of
 markup becomes one. In development `/components` shows them all. No
 string `style`. UI text is Czech. A form

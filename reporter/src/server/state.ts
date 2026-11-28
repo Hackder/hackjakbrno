@@ -34,10 +34,11 @@ import {
   users,
 } from "./schema.ts";
 import {
-  SECTIONS,
-  type SectionId,
+  SYSTEMS,
   type SettingValue,
   type Settings,
+  type SystemId,
+  fieldsOf,
   settingsFrom,
 } from "./settings.ts";
 import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
@@ -116,12 +117,12 @@ export async function saveReport(
 }
 
 // Starts the triage and files the ticket once the suggestion is stored or
-// the grace time (settings: triage) has passed, whichever comes first.
+// the grace time (settings: model) has passed, whichever comes first.
 // Never throws.
 async function triageAndFile(id: number, input: ReportInput): Promise<void> {
   try {
-    const { triage: tunables } = await settings();
-    await Promise.race([triage(id, input), sleep(tunables.graceMs)]);
+    const { graceMs } = (await settings()).model;
+    await Promise.race([triage(id, input), sleep(graceMs)]);
   } catch (error) {
     console.error(`Report ${String(id)}: reading the settings failed`, error);
   }
@@ -292,7 +293,8 @@ async function retryTicketsForever(): Promise<void> {
   clearTimeout(retryTimer);
   await retryTicketsLogged();
   // A failed settings read must not end the retries: fall back to the default.
-  let interval: number = SECTIONS.alvao.fields.retryIntervalMs.default;
+  let interval: number =
+    SYSTEMS.alvao.groups.sending.fields.retryIntervalMs.default;
   try {
     interval = (await settings()).alvao.retryIntervalMs;
   } catch (error) {
@@ -553,21 +555,20 @@ export function settings(): Promise<Settings> {
 }
 
 /**
- * Saves the given fields of a section (validated by `sectionFormSchema`),
+ * Saves the given fields of a system (validated by `systemFormSchema`),
  * keeps the rest, and notifies. A value equal to its default is not
  * stored, so a changed default applies. A save of ALVAO's settings retries
  * the reports waiting for it at once.
  */
 export async function saveSettings(
-  section: SectionId,
+  system: SystemId,
   values: Record<string, SettingValue>,
 ): Promise<void> {
-  const fields: Record<string, { default: SettingValue }> =
-    SECTIONS[section].fields;
+  const fields = new Map(fieldsOf(system));
   await db.transaction(async (tx) => {
     for (const [name, value] of Object.entries(values)) {
-      const key = `${section}.${name}`;
-      if (value === fields[name]?.default) {
+      const key = `${system}.${name}`;
+      if (value === fields.get(name)?.default) {
         await tx.delete(settingsTable).where(eq(settingsTable.key, key));
       } else {
         const row = { key, value: JSON.stringify(value) };
@@ -580,7 +581,7 @@ export async function saveSettings(
   });
   cachedSettings = null;
   notify();
-  if (section === "alvao" || section === "tickets") {
+  if (system === "alvao") {
     void retryTicketsForever();
   }
 }
@@ -592,8 +593,7 @@ export async function saveSettings(
  * classify.ts stays a plain function of its endpoint, with no import cycle.
  */
 export async function savedEndpoint(): Promise<ModelEndpoint> {
-  const { model, triage: tunables } = await settings();
-  return { ...model, timeoutMs: tunables.timeoutMs };
+  return (await settings()).model;
 }
 
 export type Role = "viewer" | "admin";

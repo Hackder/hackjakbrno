@@ -165,6 +165,20 @@ export function Window({
       class={`window${maximized ? " window--max" : ""}${dragging ? " window--dragging" : ""}`}
       aria-label={label}
       hidden={!shown}
+      tabIndex={-1}
+      // A control disabled while focused (dictation starting, sending)
+      // drops the focus to the page, where Esc and Ctrl/⌘+Enter no longer
+      // reach the window: the window takes it back.
+      onFocusOut={(event) => {
+        const { target, relatedTarget } = event;
+        if (
+          relatedTarget === null &&
+          target instanceof Element &&
+          target.matches(":disabled")
+        ) {
+          ref.current?.focus();
+        }
+      }}
       style={
         maximized
           ? undefined

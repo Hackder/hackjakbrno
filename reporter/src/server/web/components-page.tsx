@@ -17,6 +17,7 @@ import {
   PageHeader,
   Panel,
   PanelFooter,
+  PanelGroup,
   Section,
 } from "./components/panel.tsx";
 import { Confirm, Dialog } from "./components/popover.tsx";
@@ -241,6 +242,41 @@ export function ComponentsPage({ account }: { account: Account | null }) {
                 value="Urči závažnost…"
               />
             </div>
+          </Panel>
+        </Section>
+
+        <Section
+          title="Skupiny v panelu"
+          description="Části jednoho systému: tenká čára a malý nadpis, jedno Uložit."
+        >
+          <Panel>
+            <div>
+              <PanelGroup title="Připojení">
+                <div class="grid items-start gap-4 sm:grid-cols-2">
+                  <TextField
+                    label="Adresa REST API"
+                    name="demo-group-url"
+                    value="http://127.0.0.1:5191/AlvaoRestApi/v1"
+                  />
+                  <TextField
+                    label="Uživatel"
+                    name="demo-group-user"
+                    value="reporter"
+                  />
+                </div>
+              </PanelGroup>
+              <PanelGroup title="Odesílání">
+                <TextField
+                  label="Opakování po výpadku (min)"
+                  name="demo-group-retry"
+                  type="number"
+                  value="5"
+                />
+              </PanelGroup>
+            </div>
+            <PanelFooter>
+              <Button label="Uložit" variant="primary" class="ml-auto" />
+            </PanelFooter>
           </Panel>
         </Section>
 

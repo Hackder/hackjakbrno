@@ -121,32 +121,52 @@ export function ListHeading({ children }: PropsWithChildren) {
 
 /**
  * A row of a <List>: something on the left (an icon or avatar), the title
- * with a line of facts under it, and what goes on the right (badges, time,
- * buttons). With `href` the whole row is a link.
+ * with plain text at its right (`aside`: a time), a line of facts under it
+ * ending in the row's tags (`tags`, right-aligned; on a narrow screen they
+ * wrap under the facts), and what goes on the right (buttons). With
+ * `href` the whole row is a link.
  */
 export function ListRow({
   id,
   href,
   leading,
   title,
+  aside,
   meta,
+  tags,
   trailing,
 }: {
   id?: string;
   href?: string;
   leading?: JSX.Element;
   title: JSX.Element | string;
+  aside?: string;
   meta?: JSX.Element;
+  tags?: JSX.Element;
   trailing?: JSX.Element;
 }) {
   const content = (
     <>
       {leading}
       <span class="min-w-0 flex-1">
-        <span class="block min-w-0">{title}</span>
-        {meta !== undefined && (
-          <span class="text-fg-3 text-2xs mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
-            {meta}
+        <span class="flex min-w-0 items-baseline gap-3">
+          <span class="min-w-0 flex-1">{title}</span>
+          {aside !== undefined && (
+            <span class="text-fg-3 shrink-0 text-xs tabular-nums">{aside}</span>
+          )}
+        </span>
+        {(meta !== undefined || tags !== undefined) && (
+          <span class="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+            {meta !== undefined && (
+              <span class="text-fg-3 text-2xs flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+                {meta}
+              </span>
+            )}
+            {tags !== undefined && (
+              <span class="flex flex-wrap items-center gap-1 sm:ml-auto sm:justify-end">
+                {tags}
+              </span>
+            )}
           </span>
         )}
       </span>

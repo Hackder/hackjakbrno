@@ -304,16 +304,22 @@ export function ComponentsPage({ account }: { account: Account | null }) {
             <ListRow
               href="/components"
               title="Řádek, který je odkazem"
+              aside="16:46"
               meta={
                 <>
                   <span>Chemoterapie</span>
                   <span>nis-a.mou.cz</span>
                 </>
               }
-              trailing={
-                <Badge variant="neutral" icon="play">
-                  0:42
-                </Badge>
+              tags={
+                <>
+                  <Badge variant="neutral" icon="play">
+                    0:42
+                  </Badge>
+                  <Badge variant="ok" icon="check-circle">
+                    ALVAO T48213SD
+                  </Badge>
+                </>
               }
             />
             <ListRow

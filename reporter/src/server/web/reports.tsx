@@ -245,17 +245,13 @@ function ReportRow({ report }: { report: Report }) {
       id={`report-${report.id}`}
       href={`/reports/${report.id}`}
       title={
-        <span class="flex items-baseline gap-3">
-          <span
-            class={`min-w-0 flex-1 max-sm:line-clamp-2 sm:truncate ${empty ? "text-fg-3 italic" : ""}`}
-          >
-            {empty ? "Bez popisu, jen záznam" : report.message}
-          </span>
-          <span class="text-fg-3 shrink-0 text-xs tabular-nums sm:hidden">
-            {clockTime(report.createdAt)}
-          </span>
+        <span
+          class={`block max-sm:line-clamp-2 sm:truncate ${empty ? "text-fg-3 italic" : ""}`}
+        >
+          {empty ? "Bez popisu, jen záznam" : report.message}
         </span>
       }
+      aside={clockTime(report.createdAt)}
       meta={
         <>
           <span class="text-fg-2 flex min-w-0 items-center gap-1">
@@ -264,25 +260,13 @@ function ReportRow({ report }: { report: Report }) {
           </span>
           <span class="max-md:hidden">{hostOf(report.pageUrl)}</span>
           <span class="max-md:hidden">{deviceLabel(report.userAgent)}</span>
-          <span class="flex w-full flex-wrap items-center gap-1 sm:hidden">
-            <PriorityBadge report={report} />
-            <ReportBadges report={report} />
-            <span class="ml-auto">
-              <TicketBadge ticketId={report.ticketId} />
-            </span>
-          </span>
         </>
       }
-      trailing={
+      tags={
         <>
-          <span class="hidden items-center gap-1 sm:flex">
-            <PriorityBadge report={report} />
-            <ReportBadges report={report} />
-          </span>
-          <span class="hidden w-36 shrink-0 flex-col items-end gap-1 sm:flex">
-            <span class="text-fg-3 text-xs tabular-nums">
-              {clockTime(report.createdAt)}
-            </span>
+          <PriorityBadge report={report} />
+          <ReportBadges report={report} />
+          <span class="ml-1">
             <TicketBadge ticketId={report.ticketId} />
           </span>
         </>

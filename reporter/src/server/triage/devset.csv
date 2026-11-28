@@ -55,3 +55,25 @@ text,priority,module,errors,requests
 "Prosím přidat do eReceptu možnost uložit si oblíbené léky, často předepisuji stejné.",Nízká,eRecept,,
 "Na přihlašovací obrazovce je pořád staré logo SONIS, chtělo by to aktualizovat.",Nízká,Přihlášení,,
 "Ráda bych měla v čekárně větší písmo, na monitoru na sesterně je to špatně čitelné.",Nízká,Čekárna,,
+"asdfgh",Nízká,Chemoterapie,,
+"jjjjjjj",Nízká,Čekárna,,
+"qwertz uiop",Nízká,Objednávání,,
+"test",Nízká,Laboratorní výsledky,,
+"aaa",Nízká,Kompletní dokumentace,,
+"x7k2p9 qq3 8zz",Nízká,Radioterapie,,
+"😀😀🙈",Nízká,eRecept,,
+"Lorem ipsum dolor sit amet, consectetur adipiscing elit.",Nízká,Nová událost Ambulance,,
+"?",Nízká,Chemoterapie,,
+"blorf kvanta mipo zelk",Nízká,Čekárna,,
+"jkblvkjsblvvhjbeli",Nízká,Kompletní dokumentace,,
+"asdfgh",Střední,Chemoterapie,Uncaught TypeError: Cannot read properties of undefined (reading 'plan'),POST http://nis.local/api/chemo/plan 500 180
+"test",Střední,Laboratorní výsledky,,GET http://nis.local/api/patients/1311/lab-results 500 120
+"?",Střední,Chemoterapie,Uncaught TypeError: Cannot read properties of undefined (reading 'plan'),POST http://nis.local/api/chemo/plan 500 180
+"😀😀🙈",Střední,eRecept,Error: SÚKL CUER nedostupný,POST http://nis.local/api/erecept 502 1200
+"jkblvkjsblvvhjbeli",Střední,Kompletní dokumentace,Uncaught TypeError: Cannot read properties of null (reading 'weight'),
+"nejde tisk",Střední,Kompletní dokumentace,,
+"spadlo to",Střední,Chemoterapie,,
+"pomalé",Střední,Laboratorní výsledky,,
+"nejde se přihlásit",Střední,Přihlášení,,
+"nejde tisk",Střední,Kompletní dokumentace,Error: Print service returned 500,
+"spadlo to",Střední,Chemoterapie,Uncaught TypeError: Cannot read properties of undefined (reading 'plan'),POST http://nis.local/api/chemo/plan 500 180

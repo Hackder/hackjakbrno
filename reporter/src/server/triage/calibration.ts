@@ -28,10 +28,11 @@ export const VARIANTS = 3;
 /**
  * The fitted temperature per model id; another model gets 1 (uncalibrated)
  * until it is fitted on its own. qwen3:8b: fitted with VARIANTS = 3 on the
- * dev split of the synthetic ./devset.csv (2026-11-28; the same T fits 3,
- * 4 and 5 variants), to be refitted on ONIS's real tickets (D8).
+ * dev split of the synthetic ./devset.csv (2026-11-28, refitted after the
+ * gibberish rule and rows; 6.97 before), to be refitted on ONIS's real
+ * tickets (D8).
  */
-const TEMPERATURES = new Map([["qwen3:8b", 6.97]]);
+const TEMPERATURES = new Map([["qwen3:8b", 6.64]]);
 
 export function temperatureFor(model: string): number {
   return TEMPERATURES.get(model) ?? 1;

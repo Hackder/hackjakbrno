@@ -2,7 +2,8 @@ import type { TechnicalContext } from "./context.ts";
 import { userMessage } from "./prompt.ts";
 
 // The few-shot examples: two per level, ONIS's four from its prompt plus
-// four more, sent as chat turns (the report as the user, the digit as the
+// four more, and two gibberish reports (no errors: 4; with errors: the
+// context decides, 3), sent as chat turns (the report as the user, the digit as the
 // assistant) in the form of a real report, so the admin-editable system
 // prompt holds only the rules. Each ensemble variant (./calibration.ts)
 // sends them in another fixed order: the order, and which level comes
@@ -134,6 +135,36 @@ const EXAMPLES: Example[] = [
       },
     },
     digit: "1",
+  },
+  {
+    text: "sdfsdf",
+    context: {
+      screen: "Objednávání",
+      url: "http://nis.local/objednavani",
+      recording: NOTHING_RECORDED,
+    },
+    digit: "4",
+  },
+  {
+    text: "kkkk lll",
+    context: {
+      screen: "Objednávání",
+      url: "http://nis.local/objednavani",
+      recording: {
+        consoleErrors: [
+          "Uncaught TypeError: Cannot read properties of undefined (reading 'slots')",
+        ],
+        requests: [
+          {
+            method: "GET",
+            url: "http://nis.local/api/booking/books/3/slots",
+            status: 500,
+            durationMs: 160,
+          },
+        ],
+      },
+    },
+    digit: "3",
   },
 ];
 

@@ -116,6 +116,7 @@ export const ADMIN_ROUTES = new Set([
   "POST /actions/documents/update",
   "POST /actions/documents/replace",
   "POST /actions/documents/delete",
+  "POST /actions/documents/done",
 ]);
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

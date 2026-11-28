@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   index,
   integer,
@@ -10,6 +11,16 @@ import { ATTACHMENT_TYPES } from "../shared/report.ts";
 import { PRIORITIES } from "./triage/decision.ts";
 
 // Instants are epoch milliseconds, which keeps `Date` out of the way.
+
+/**
+ * The default of NOT NULL number and boolean columns (`false` reads back as
+ * false). Never a falsy literal like `.default(0)` or `.default(false)`:
+ * drizzle-kit's push takes those for "no default" and empties the table to
+ * add such a column (see AGENTS.md, Database). Written `(+0)` rather than
+ * `0` so that the push reads the database's default back as the same text
+ * and sees no change.
+ */
+const zero = sql`(+0)`;
 
 /**
  * Problem reports sent by the extension (src/shared/report.ts). The rrweb
@@ -38,9 +49,9 @@ export const reports = sqliteTable(
     /** The replay's object (gzipped JSON of the rrweb events). */
     replayKey: text("replay_key").notNull(),
     // Read off the events once, at ingest (`saveReport`), for the list.
-    durationMs: integer("duration_ms").notNull().default(0),
-    consoleErrors: integer("console_errors").notNull().default(0),
-    failedRequests: integer("failed_requests").notNull().default(0),
+    durationMs: integer("duration_ms").notNull().default(zero),
+    consoleErrors: integer("console_errors").notNull().default(zero),
+    failedRequests: integer("failed_requests").notNull().default(zero),
 
     // Who sent it (src/server/identity.ts). Null on reports from before.
     reporterName: text("reporter_name"),
@@ -71,11 +82,11 @@ export const reports = sqliteTable(
     /** In IRIS's search (src/server/search/iris.ts) yet. */
     similarityIndexed: integer("similarity_indexed", { mode: "boolean" })
       .notNull()
-      .default(false),
+      .default(zero),
     /** In the built-in search (src/server/search/builtin.ts) yet. */
     searchIndexed: integer("search_indexed", { mode: "boolean" })
       .notNull()
-      .default(false),
+      .default(zero),
 
     /**
      * The attachments are on the ALVAO ticket (a log item of it); set at
@@ -83,7 +94,7 @@ export const reports = sqliteTable(
      */
     attachmentsPushed: integer("attachments_pushed", { mode: "boolean" })
       .notNull()
-      .default(false),
+      .default(zero),
   },
   (table) => [index("reports_created_at_ms").on(table.createdAtMs)],
 );
@@ -194,7 +205,9 @@ export const documents = sqliteTable("documents", {
   /** "Určeno pro": Obecné, Lékař, Sestra… */
   audience: text("audience").notNull(),
   /** The NIS screens it is for, free text, for "Pro tuto obrazovku". */
-  screens: text("screens").notNull().default(""),
+  screens: text("screens")
+    .notNull()
+    .default(sql`''`),
   format: text("format", { enum: DOCUMENT_FORMATS }),
   objectKey: text("object_key"),
   /** The uploaded file's name. */
@@ -211,7 +224,7 @@ export const documents = sqliteTable("documents", {
    * An indexer (IRIS, later) has this version (`updatedAtMs`) of its
    * chunks and facts; every change resets it.
    */
-  indexed: integer("indexed", { mode: "boolean" }).notNull().default(false),
+  indexed: integer("indexed", { mode: "boolean" }).notNull().default(zero),
 });
 
 /** A manual's text in chunks (src/shared/manuals.ts `ChunkText`). */

@@ -124,6 +124,8 @@ const EventSchema = z.union([
         name: z.string(),
         status: z.number(),
         durationMs: z.number(),
+        /** Still without an answer when the report was sent. */
+        pending: z.literal(true).optional(),
       }),
     }),
   }),
@@ -164,6 +166,7 @@ export interface DigestRequest {
   name: string;
   status: number;
   durationMs: number;
+  pending?: true;
   count: number;
 }
 
@@ -392,12 +395,12 @@ export function digest(
         break;
       }
       case "request": {
-        const { atMs, name, status, durationMs } = event.data.payload;
+        const { atMs, name, status, durationMs, pending } = event.data.payload;
         if (status !== 0 && status < 400 && durationMs < SLOW_REQUEST_MS) {
           break;
         }
         const start = atMs - durationMs;
-        requests.push({ name, status, durationMs });
+        requests.push({ name, status, durationMs, pending });
         const owner = steps.findLast(
           (s) =>
             s.kind === "click" &&
@@ -408,7 +411,9 @@ export function digest(
           owner.effects = owner.effects.filter(
             (effect) => effect !== "beze změny",
           );
-          owner.effects.push(requestText({ name, status, durationMs }));
+          owner.effects.push(
+            requestText({ name, status, durationMs, pending }),
+          );
         }
         break;
       }
@@ -480,11 +485,11 @@ export function digest(
 
   // Failed and slow requests and console errors, each once.
   const counted = new Map<string, DigestRequest>();
-  for (const { name, status, durationMs } of requests) {
-    const key = `${name} ${String(status)}`;
+  for (const { name, status, durationMs, pending } of requests) {
+    const key = `${name} ${String(status)} ${String(pending)}`;
     const seen = counted.get(key);
     if (seen === undefined) {
-      counted.set(key, { name, status, durationMs, count: 1 });
+      counted.set(key, { name, status, durationMs, pending, count: 1 });
     } else {
       seen.count++;
       seen.durationMs = Math.max(seen.durationMs, durationMs);
@@ -732,7 +737,11 @@ function requestText({
   name,
   status,
   durationMs,
+  pending,
 }: Omit<DigestRequest, "count">): string {
+  if (pending === true) {
+    return `${name} bez odpovědi po ${String(seconds(durationMs))} s`;
+  }
   if (status === 0) {
     return `${name} bez odpovědi`;
   }
@@ -1100,11 +1109,17 @@ function seconds(ms: number): number {
   return Math.round(ms / 1000);
 }
 
-/** Whether an event is on our own report UI (the recorder's blocked node). */
+/**
+ * Whether an event marks the report moment: the recorder's `report-open`
+ * event, or (older recordings) one on our own report UI, its blocked node.
+ */
 function blockedId(event: ReportInput["events"][number]): boolean {
   return BlockedSchema.safeParse(event).success;
 }
-const BlockedSchema = z.object({
-  type: z.literal(3),
-  data: z.object({ id: z.literal(-1) }),
-});
+const BlockedSchema = z.union([
+  z.object({
+    type: z.literal(5),
+    data: z.object({ tag: z.literal("report-open") }),
+  }),
+  z.object({ type: z.literal(3), data: z.object({ id: z.literal(-1) }) }),
+]);

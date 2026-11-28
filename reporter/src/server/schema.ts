@@ -22,6 +22,11 @@ export const reports = sqliteTable(
     id: integer("id").primaryKey({ autoIncrement: true }),
     createdAtMs: integer("created_at_ms").notNull(),
     message: text("message").notNull(),
+    /**
+     * A short title the model wrote (src/server/triage/title.ts); null until
+     * then, when it failed, or on reports from before.
+     */
+    title: text("title"),
     pageUrl: text("page_url").notNull(),
     pageTitle: text("page_title").notNull(),
     userAgent: text("user_agent").notNull(),

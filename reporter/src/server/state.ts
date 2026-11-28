@@ -48,6 +48,7 @@ import {
 import { type Hit, index, reportKeys, search } from "./similarity.ts";
 import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
+import { titleWith } from "./triage/title.ts";
 import {
   type Priority,
   type Probabilities,
@@ -160,13 +161,16 @@ async function readEvents(eventsGzip: Buffer): Promise<RrwebEvent[]> {
   return z.array(RrwebEventSchema).parse(json.value);
 }
 
-// Starts the triage and files the ticket once the suggestion is stored or
-// the grace time (settings: model) has passed, whichever comes first.
-// Never throws.
+// Starts the triage and the title and files the ticket once both are
+// stored or the grace time (settings: model) has passed, whichever comes
+// first. Never throws.
 async function triageAndFile(id: number, input: ReportInput): Promise<void> {
   try {
     const { graceMs } = (await settings()).model;
-    await Promise.race([triage(id, input), sleep(graceMs)]);
+    await Promise.race([
+      Promise.all([triage(id, input), generateTitle(id, input)]),
+      sleep(graceMs),
+    ]);
   } catch (error) {
     console.error(`Report ${String(id)}: reading the settings failed`, error);
   }
@@ -528,6 +532,38 @@ async function triage(id: number, input: ReportInput): Promise<void> {
     await pushSuggestionLogged(id);
   } catch (error) {
     console.error(`Triage #${id} failed`, error);
+  }
+}
+
+/**
+ * The report's title (./triage/title.ts), like `triage`: never throws, and
+ * a failure leaves the title null, so the portal and ALVAO fall back to the
+ * user's text. A title after the ticket exists is not pushed to ALVAO.
+ */
+async function generateTitle(id: number, input: ReportInput): Promise<void> {
+  try {
+    const endpoint = await savedEndpoint();
+    const started = performance.now();
+    const result = await titleWith(
+      endpoint,
+      input.message,
+      extractContext(input),
+    );
+    const ms = Math.round(performance.now() - started);
+    if (!result.ok) {
+      console.error(`Title #${id}: ${endpoint.model}: ${result.error}`);
+      return;
+    }
+    console.log(
+      `Title #${id}: "${result.value}" (${endpoint.model}, ${ms} ms)`,
+    );
+    await db
+      .update(reports)
+      .set({ title: result.value })
+      .where(eq(reports.id, id));
+    notify();
+  } catch (error) {
+    console.error(`Title #${id} failed`, error);
   }
 }
 

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { z } from "zod/v4";
 import { type Result, err, ok } from "../../shared/std.ts";
 import {
@@ -74,6 +75,15 @@ const ChatCompletionSchema = z.object({
     )
     .min(1),
 });
+type ChatChoice = z.infer<typeof ChatCompletionSchema>["choices"][number];
+
+/** What a caller of `chatCompletion` asks for: the messages and the answer's shape. */
+interface ChatRequest {
+  messages: { role: "system" | "user" | "assistant"; content: string }[];
+  max_tokens: number;
+  logprobs?: boolean;
+  top_logprobs?: number;
+}
 
 /**
  * The digits' logprobs from the first token's alternatives, or null when
@@ -160,6 +170,50 @@ async function askVariant(
   variant: number,
   signal: AbortSignal,
 ): Promise<Result<{ logprobs: LabelLogprobs; outsideMass: number }, string>> {
+  const answer = await chatCompletion(
+    endpoint,
+    {
+      messages: [
+        { role: "system", content: endpoint.prompt },
+        ...exampleTurns(variant),
+        { role: "user", content: userMessage(text, context) },
+      ],
+      max_tokens: 1,
+      logprobs: true,
+      top_logprobs: TOP_LOGPROBS,
+    },
+    signal,
+  );
+  if (!answer.ok) {
+    return answer;
+  }
+  const choice = answer.value;
+  const first = choice.logprobs?.content?.[0];
+  if (first === undefined) {
+    // Anthropic's compatible endpoint and OpenAI's reasoning models.
+    return err(
+      "Odpověď nemá logprobs: tento poskytovatel nebo model je nevrací, odhad priority s ním nejde.",
+    );
+  }
+  const result = labelLogprobs(first);
+  if (result === null) {
+    return err(
+      `Model neodpověděl číslicí 1–4 (odpověď: „${choice.message?.content ?? first.token}“). Žádá ji prompt?`,
+    );
+  }
+  return ok(result);
+}
+
+/**
+ * One Chat Completions call to `endpoint`'s model, at temperature 0 and
+ * without thinking; returns the first choice, or why there is none in
+ * Czech. Shared by the triage variants and the title (./title.ts).
+ */
+export async function chatCompletion(
+  endpoint: ModelEndpoint,
+  request: ChatRequest,
+  signal: AbortSignal,
+): Promise<Result<ChatChoice, string>> {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (endpoint.apiKey !== "") {
     headers.set("Authorization", `Bearer ${endpoint.apiKey}`);
@@ -174,20 +228,14 @@ async function askVariant(
         signal,
         body: JSON.stringify({
           model: endpoint.model,
-          messages: [
-            { role: "system", content: endpoint.prompt },
-            ...exampleTurns(variant),
-            { role: "user", content: userMessage(text, context) },
-          ],
-          max_tokens: 1,
           temperature: 0,
-          logprobs: true,
-          top_logprobs: TOP_LOGPROBS,
           stream: false,
-          // Thinking models (qwen3) would think first; we need the digit as
-          // token one. Unverified: providers may reject "none" for a model
-          // without reasoning (then the test button shows their HTTP 400).
+          // Thinking models (qwen3) would think first; triage needs the
+          // digit as token one. Unverified: providers may reject "none" for
+          // a model without reasoning (then the test button shows their
+          // HTTP 400).
           reasoning_effort: "none",
+          ...request,
         }),
       },
     );
@@ -207,20 +255,8 @@ async function askVariant(
     return err("Odpověď není ve formátu Chat Completions.");
   }
   const [choice] = parsed.data.choices;
-  const first = choice?.logprobs?.content?.[0];
-  if (first === undefined) {
-    // Anthropic's compatible endpoint and OpenAI's reasoning models.
-    return err(
-      "Odpověď nemá logprobs: tento poskytovatel nebo model je nevrací, odhad priority s ním nejde.",
-    );
-  }
-  const result = labelLogprobs(first);
-  if (result === null) {
-    return err(
-      `Model neodpověděl číslicí 1–4 (odpověď: „${choice?.message?.content ?? first.token}“). Žádá ji prompt?`,
-    );
-  }
-  return ok(result);
+  assert(choice !== undefined, "the schema requires one choice");
+  return ok(choice);
 }
 
 /**

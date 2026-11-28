@@ -246,7 +246,8 @@ function PriorityBadge({ report }: { report: Report }) {
 }
 
 function ReportRow({ report }: { report: Report }) {
-  const empty = report.message.trim() === "";
+  const title = report.title ?? report.message;
+  const empty = title.trim() === "";
   return (
     <ListRow
       id={`report-${report.id}`}
@@ -255,7 +256,7 @@ function ReportRow({ report }: { report: Report }) {
         <span
           class={`block max-sm:line-clamp-2 sm:truncate ${empty ? "text-fg-3 italic" : ""}`}
         >
-          {empty ? "Bez popisu, jen záznam" : report.message}
+          {empty ? "Bez popisu, jen záznam" : title}
         </span>
       }
       aside={clockTime(report.createdAt)}
@@ -632,11 +633,12 @@ export function ReportPage({
         <>
           <div class="mt-3 mb-6">
             <h1 class="max-w-3xl text-xl leading-snug font-medium text-pretty whitespace-pre-line">
-              {report.message.trim() === "" ? (
-                <span class="text-fg-3 italic">Bez popisu, jen záznam</span>
-              ) : (
-                report.message
-              )}
+              {report.title ??
+                (report.message.trim() === "" ? (
+                  <span class="text-fg-3 italic">Bez popisu, jen záznam</span>
+                ) : (
+                  report.message
+                ))}
             </h1>
             <p class="text-fg-2 mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
               <span class="flex items-center gap-1">
@@ -659,6 +661,16 @@ export function ReportPage({
                 />
               )}
             </p>
+            {/* Under the model's title, the user's own words. */}
+            {report.title !== null && (
+              <p class="mt-4 max-w-3xl text-sm text-pretty whitespace-pre-line">
+                {report.message.trim() === "" ? (
+                  <span class="text-fg-3 italic">Bez popisu, jen záznam</span>
+                ) : (
+                  report.message
+                )}
+              </p>
+            )}
           </div>
           <Replay eventsUrl={`/reports/${report.id}/events`} />
           {attachments.length > 0 && (

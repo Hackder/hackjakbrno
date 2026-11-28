@@ -205,6 +205,7 @@ function ticketRecording({ module, recording }: Ticket): string {
     steps: [],
     afterLastStep: null,
     dialogs: [],
+    openedDialogs: [],
     activeWindow: module,
     blank: false,
     patient: "",

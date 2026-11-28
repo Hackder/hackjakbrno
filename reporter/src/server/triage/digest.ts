@@ -24,6 +24,8 @@ const MAX_STEPS = 8;
 const MAX_LABEL = 40;
 const MAX_VALUE = 30;
 const MAX_ERROR = 150;
+/** A dialog's text in a step's effect (it may be gone by the report). */
+const MAX_EFFECT_TEXT = 80;
 
 // rrweb's serialized node (full snapshots and added nodes): 0 document,
 // 2 element, 3 text; the rest carry nothing we show.
@@ -152,7 +154,7 @@ export interface DigestStep {
   region: string;
   /** How many times in a row (rage clicks). */
   count: number;
-  /** "PUT /api/x HTTP 500", "dialog „Varování“", "beze změny". */
+  /** "PUT /api/x HTTP 500", "dialog „Varování“: Plán není schválen.", "beze změny". */
   effects: string[];
 }
 
@@ -179,6 +181,8 @@ export interface Digest {
   afterLastStep: { seconds: number; facts: string[] } | null;
   /** The page at the report moment. */
   dialogs: DigestDialog[];
+  /** Dialogs with a text that steps opened, oldest first, each once; maybe closed by the report. */
+  openedDialogs: DigestDialog[];
   activeWindow: string;
   /** The page shows no text at all (the app crashed to a white screen). */
   blank: boolean;
@@ -223,11 +227,18 @@ export function digest(
   let lastMutationAt = 0;
   let lastAt = events[0]?.timestamp ?? 0;
   let longestGap = { from: 0, ms: 0 };
+  const openedDialogs = new Map<string, DigestDialog>();
   function settle(now: number) {
     if (pending === null || now <= pending.until) {
       return;
     }
-    pending.step.effects.push(...effects(pending.before, view(mirror)));
+    const after = view(mirror);
+    pending.step.effects.push(...effects(pending.before, after));
+    for (const [id, dialog] of after.dialogs) {
+      if (!pending.before.dialogs.has(id) && dialog.text !== "") {
+        openedDialogs.set(`${dialog.title} ${dialog.text}`, dialog);
+      }
+    }
     if (pending.step.effects.length === 0 && !pending.changed) {
       pending.step.effects.push("beze změny");
     }
@@ -511,6 +522,7 @@ export function digest(
     })),
     afterLastStep,
     dialogs,
+    openedDialogs: [...openedDialogs.values()],
     activeWindow: report.view.active,
     blank:
       report.mirror.size > 0 &&
@@ -627,7 +639,7 @@ function render(d: Digest): string {
 // the active window and the disabled controls, each keyed by node id.
 interface View {
   dialogIds: number[];
-  dialogs: Map<number, string>;
+  dialogs: Map<number, DigestDialog>;
   windows: Map<number, string>;
   activeId: number | null;
   active: string;
@@ -655,7 +667,7 @@ function view(mirror: Mirror): View {
     const classes = (node.attrs.class ?? "").split(/\s+/);
     if (isDialog(node)) {
       result.dialogIds.push(id);
-      result.dialogs.set(id, dialogTitle(mirror, id));
+      result.dialogs.set(id, dialogOf(mirror, id));
     } else if (
       classes.includes("window") &&
       node.attrs["aria-label"] !== undefined
@@ -706,14 +718,17 @@ function effects(before: View, after: View): string[] {
       result.push(`zavřeno okno „${title}“`);
     }
   }
-  for (const [id, title] of before.dialogs) {
+  for (const [id, { title }] of before.dialogs) {
     if (!after.dialogs.has(id)) {
       result.push(`zavřen dialog „${title}“`);
     }
   }
-  for (const [id, title] of after.dialogs) {
+  // With its text: the message is the step's outcome, even once closed.
+  for (const [id, { title, text }] of after.dialogs) {
     if (!before.dialogs.has(id)) {
-      result.push(`dialog „${title}“`);
+      result.push(
+        `dialog „${title}“${text === "" ? "" : `: ${clip(text, MAX_EFFECT_TEXT)}`}`,
+      );
     }
   }
   const disabled = newlyDisabled(before, after);

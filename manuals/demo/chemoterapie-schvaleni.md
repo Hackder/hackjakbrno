@@ -26,7 +26,9 @@ Každý plán má stav, který vidíte v textu plánu dole v okně (řádek „s
 5. V pravém panelu klikněte na „Schválit“.
 6. Uložte tlačítkem „OK (uložit)“ vpravo dole.
 
-Pokud je tlačítko „Schválit“ šedé (neaktivní), plán je už schválený.
+==Schválení platí až po uložení „OK (uložit)“.== Tlačítko „Schválit“ plán označí jen v otevřeném okně: tlačítko zešedne a v textu plánu se ukáže „stav plánu: schválený“, ale uložený plán zůstává ve stavu návrh. Když okno zavřete jinak („Zavřít bez změn“, křížek) nebo verifikujete bez uložení, schválení se neuloží a verifikace skončí hláškou „Plán není schválen“.
+
+Pokud je tlačítko „Schválit“ šedé (neaktivní), plán je už schválený, nebo jste ho v tomto okně schválili a zatím neuložili.
 
 ## Jak ověřit, že je plán schválený
 
@@ -42,9 +44,11 @@ Hláška v okně Varování:
 
 > Nepodařilo se provést verifikaci podání! Plán není schválen.
 
-Nejde o chybu systému. Plán je ve stavu návrh, obvykle proto, že byl po schválení znovu opraven.
+Nejde o chybu systému. Uložený plán je ve stavu návrh: buď byl po schválení znovu opraven a uložen, nebo někdo klikl na „Schválit“, ale schválení neuložil tlačítkem „OK (uložit)“.
 
-Postup:
+Pokud jste v okně opravy už klikli na „Schválit“ (tlačítko je šedé), stačí kliknout na „OK (uložit)“, plán znovu otevřít přes „F3-Opravit“ a verifikovat.
+
+Postup, když plán schválený nebyl:
 
 1. Klikněte na „OK“ v okně Varování.
 2. Klikněte na „Zavřít bez změn“.
@@ -58,6 +62,7 @@ Pokud plán schvalovat nesmíte (např. sestra), požádejte o schválení ošet
 | Hláška                             | Co znamená                                   | Co dělat                                               |
 | ---------------------------------- | -------------------------------------------- | ------------------------------------------------------ |
 | Plán není schválen                 | Plán je ve stavu návrh.                      | Schválit plán a verifikaci zopakovat.                  |
+| Plán není schválen po „Schválit“   | Schválení nebylo uloženo „OK (uložit)“.      | Kliknout na „OK (uložit)“, pak znovu verifikovat.      |
 | bylo možné objednat pouze do 14:30 | Objednávka do lékárny je po uzávěrce režimu. | Viz návod Elektronické objednávání do Ústavní lékárny. |
 | Chyba skriptu: Illegal record …    | Chyba systému při uložení plánu.             | Neopakujte uložení, nahlaste problém ONIS.             |
 

@@ -64,6 +64,29 @@ the replay). Follow the root
 compatibility: wiping the database is fine. `tsx watch` does not re-push,
 so restart `dev` after editing `schema.ts`.
 
+## Demo data
+
+`seed/scenarios.json` lists the demo reports: personas, problems (the
+Chameleon faults to switch on in its `/admin` and the clicks that hit them)
+and scenarios (a problem, a persona, the report's text, its day and time).
+A browser agent runs them with `seed/RUNNER.md` in a Chrome that has the
+extension, so each is a real report with a real replay. Then:
+
+- `pnpm seed:export` writes each report whose text is a scenario's to
+  `seed/baseline/<scenario>.json.gz`: the report as the extension sent it
+  (the contract) and when it arrived; a later report of a scenario wins,
+  other reports are listed and skipped. It reads the replay and images only
+  through `state.ts`'s readers.
+- `pnpm seed` saves the baseline into an empty database (it refuses
+  another) through `saveReport`, as the scenario's persona, at its
+  `daysAgo` and `time` counted back from today, oldest first, the replay's
+  timestamps moved along; it waits for the triage, the ALVAO tickets and
+  the IRIS indexing, which need those up (what fails is retried by the
+  server's retry pass, except the triage). Stop the server first, so
+  tickets are not filed twice. To start over:
+  `rm data/reporter.db && pnpm db:push && pnpm seed` (this also drops the
+  settings and portal users; similar reports stay off until turned on).
+
 ## Stack
 
 Node 26 · Hono on `@hono/node-server` · Hono JSX rendered on the server ·
@@ -230,6 +253,7 @@ src/server/similarity.ts similar items by meaning in IRIS: index, search,
                          statement over HTTP, the Atelier query API)
 iris/                    the IRIS image: Dockerfile, setup.sql (the table,
                          the model's config), start.sh
+src/server/seed.ts       demo data: `seed:export` and `seed` (Demo data)
 src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
                          search; src/shared/manuals.ts is their contract
 src/server/db.ts, schema.ts   libSQL + Drizzle; the tables

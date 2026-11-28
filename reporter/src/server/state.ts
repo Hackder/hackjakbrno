@@ -84,11 +84,14 @@ function notify(): void {
  * who sent it, and what the list shows of the events (the recording's
  * length, its console errors and failed requests) is counted once, here.
  * Returns its id; then, not awaited, its triage runs and its ALVAO ticket
- * is created (`triageAndFile`).
+ * is created (`triageAndFile`). `createdAtMs` is when it was sent: now,
+ * except for the seed (src/server/seed.ts), which spreads demo reports
+ * over the past weeks.
  */
 export async function saveReport(
   input: ReportInput,
   identity: Identity,
+  createdAtMs: number = Temporal.Now.instant().epochMilliseconds,
 ): Promise<number> {
   const { events, attachments, ...fields } = input;
   const first = events.at(0)?.timestamp ?? 0;
@@ -100,7 +103,7 @@ export async function saveReport(
       .insert(reports)
       .values({
         ...fields,
-        createdAtMs: Temporal.Now.instant().epochMilliseconds,
+        createdAtMs,
         eventsGzip,
         durationMs: Math.max(0, last - first),
         consoleErrors: events.filter(
@@ -133,9 +136,21 @@ export async function saveReport(
     return row.id;
   });
   notify();
-  void triageAndFile(id, input);
-  void indexReportLogged(id);
+  const work = Promise.all([triageAndFile(id, input), indexReportLogged(id)]);
+  background.add(work);
+  void work.finally(() => background.delete(work));
   return id;
+}
+
+// The triage, ticket and indexing of the reports this process saved; both
+// steps never throw.
+const background = new Set<Promise<unknown>>();
+
+/** Resolves once the background work of every saved report has ended. */
+export async function whenIdle(): Promise<void> {
+  while (background.size > 0) {
+    await Promise.all(background);
+  }
 }
 
 // The stored events (gzipped JSON) as the contract's events.

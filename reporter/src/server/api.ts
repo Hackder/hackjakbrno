@@ -109,6 +109,7 @@ export const api = new Hono()
     return context.json({
       dictation: { google: dictation.google, whisper: dictation.whisper },
       attachments: reports.attachments,
+      hint: reports.hint,
     } satisfies ClientConfig);
   })
   // Dictation's Whisper engine: one part of a recording in, its text out.

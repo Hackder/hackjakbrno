@@ -195,7 +195,7 @@ function Description({ id, report, portalUrl }: DescriptionProps) {
 export async function createTicket(
   { alvao }: Settings,
   id: number,
-  report: Omit<ReportInput, "attachments"> & {
+  report: Omit<ReportInput, "attachments" | "hint"> & {
     title: string | null;
     suggestedPriority: Priority | null;
   },

@@ -1,5 +1,7 @@
 import { z } from "zod/v4";
 
+import { HintResponseSchema } from "./hint.ts";
+
 // The contract between the extension and the server: what one problem
 // report carries. The server validates it on `POST /api/report`
 // (src/server/api.ts); the extension builds it. Every field but `events`
@@ -74,5 +76,19 @@ export const ReportInputSchema = z.object({
   /** The recorded session replay, oldest first; empty if the recorder failed. */
   events: z.array(RrwebEventSchema),
   attachments: z.array(AttachmentInputSchema).max(MAX_ATTACHMENTS),
+  /** The help suggestion the user saw in the report window (./hint.ts), if any. */
+  hint: HintResponseSchema.optional(),
 });
 export type ReportInput = z.infer<typeof ReportInputSchema>;
+
+/**
+ * What a help suggestion (`POST /api/hint`, ./hint.ts) is made from: the
+ * report so far; `message` may be empty.
+ */
+export const HintRequestSchema = ReportInputSchema.pick({
+  events: true,
+  pageUrl: true,
+  pageTitle: true,
+  message: true,
+});
+export type HintRequest = z.infer<typeof HintRequestSchema>;

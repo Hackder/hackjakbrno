@@ -307,6 +307,23 @@ export const SYSTEMS = {
           },
         },
       },
+      // One choice, not a toggle leading it: a group's choice must lead it.
+      hint: {
+        title: "Nápověda při hlášení",
+        fields: {
+          hint: {
+            kind: "choice",
+            label: "Kdy nabídnout možné řešení",
+            hint: "Model podle záznamu, textu a návodů navrhne uživateli možné řešení (model závažnosti výše). Při otevření okna: hledá hned a znovu, když uživatel přestane psát. Po odeslání: ukáže ho až po odeslání hlášení.",
+            options: {
+              open: "Při otevření okna",
+              sent: "Po odeslání",
+              off: "Vypnuto",
+            },
+            default: "open",
+          },
+        },
+      },
     },
   },
   // A local folder by default; S3 where the hospital runs one.

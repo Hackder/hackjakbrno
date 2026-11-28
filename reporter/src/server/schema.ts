@@ -31,6 +31,8 @@ export const reports = sqliteTable(
     pageUrl: text("page_url").notNull(),
     pageTitle: text("page_title").notNull(),
     userAgent: text("user_agent").notNull(),
+    /** JSON: the help suggestion the user saw (HintResponseSchema); null: none. */
+    hint: text("hint"),
     /** The report's ticket in ALVAO; null until it is created, or when that failed. */
     ticketId: integer("ticket_id"),
     /** The replay's object (gzipped JSON of the rrweb events). */

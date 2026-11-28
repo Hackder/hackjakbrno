@@ -18,3 +18,4 @@ scratch/
 .agents/
 .claude/settings.local.json
 .claude/skills/phi
+.claude/worktrees/

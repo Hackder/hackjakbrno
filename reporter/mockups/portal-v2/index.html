@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Portál – 2. kolo</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        margin: 0;
+        padding: 40px 24px;
+        font:
+          15px/1.55 "Fira Sans",
+          system-ui,
+          sans-serif;
+        background: #f5f6f8;
+        color: #1a222b;
+      }
+      main {
+        max-width: 640px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-weight: 500;
+        font-size: 1.5rem;
+        margin: 0 0 4px;
+      }
+      p {
+        margin: 0 0 24px;
+        color: #4a5562;
+      }
+      ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        border: 1px solid #e3e6ea;
+        border-radius: 8px;
+        background: #fff;
+      }
+      li + li {
+        border-top: 1px solid #e3e6ea;
+      }
+      ul a {
+        display: block;
+        padding: 14px 18px;
+        text-decoration: none;
+        color: inherit;
+      }
+      ul a:hover {
+        background: #f0f2f4;
+      }
+      a:focus-visible {
+        outline: 2px solid #1c5084;
+        outline-offset: -2px;
+      }
+      strong {
+        display: block;
+        color: #1c5084;
+        font-weight: 500;
+      }
+      span {
+        color: #4a5562;
+        font-size: 0.875rem;
+      }
+      .back {
+        display: inline-block;
+        margin-top: 20px;
+        color: #1c5084;
+        font-size: 0.875rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Portál hlášení – 2. kolo</h1>
+      <p>
+        Horní navigace, komponenty z varianty B, jednoduchý seznam hlášení s
+        časovým rozsahem a stránkováním. Jen vzhled, bez skutečných dat.
+      </p>
+      <ul>
+        <li>
+          <a href="e-topbar.html">
+            <strong>E · Top bar</strong>
+            <span
+              >Bílá horní lišta s podtrženou aktivní položkou, obsah v jednom
+              sloupci, na telefonu spodní lišta s ikonami.</span
+            >
+          </a>
+        </li>
+        <li>
+          <a href="f-centered.html">
+            <strong>F · Centered tabs</strong>
+            <span>Vystředěné záložky nad úzkým sloupcem obsahu.</span>
+          </a>
+        </li>
+        <li>
+          <a href="g-compact.html">
+            <strong>G · Compact split</strong>
+            <span
+              >Kompaktní seznam s detailem vedle na širokých obrazovkách.</span
+            >
+          </a>
+        </li>
+      </ul>
+      <a class="back" href="../portal-v1/">1. kolo (varianty A–D)</a>
+    </main>
+  </body>
+</html>

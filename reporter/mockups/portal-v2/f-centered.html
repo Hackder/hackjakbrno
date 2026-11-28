@@ -1,0 +1,1839 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hlášení problémů · varianta F</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500;600&family=Fira+Mono&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
+    <style type="text/tailwindcss">
+      /*
+       * Varianta F: středové záložky.
+       * Rozvržení z C (hlavička: logo vlevo, segmentová navigace uprostřed,
+       * uživatel vpravo; na telefonu navigace pod hlavičkou na celou šířku),
+       * komponenty z B (malé rádiusy, ostré okraje, neutrální šedé, jeden
+       * akcent: teal portálu).
+       * Mezery: 4 / 8 / 12 / 16 / 24 / 32 px. Písmo: 12 / 13 / 14 / 16 / 20 px.
+       */
+      @theme {
+        --font-sans: "Fira Sans", ui-sans-serif, system-ui, sans-serif;
+        --font-mono: "Fira Mono", ui-monospace, monospace;
+        --color-*: initial;
+        --color-transparent: transparent;
+        --color-current: currentColor;
+        --color-white: #fff;
+
+        --color-page: oklch(0.982 0.002 250); /* plocha za obsahem */
+        --color-surface: oklch(1 0 0); /* karty, hlavička, panel */
+        --color-subtle: oklch(0.965 0.003 250); /* hover, pozadí segmentů */
+        --color-line: oklch(0.915 0.004 250); /* okraje */
+        --color-line-strong: oklch(0.86 0.006 250); /* okraje vstupů */
+        --color-fg: oklch(0.22 0.01 255);
+        --color-fg-2: oklch(0.42 0.012 255); /* sekundární text */
+        --color-fg-3: oklch(0.56 0.01 255); /* meta, ikony */
+        --color-accent: oklch(0.49 0.085 205); /* jediný akcent */
+        --color-accent-hover: oklch(0.44 0.085 205);
+        --color-accent-soft: oklch(0.955 0.02 205);
+        --color-danger: oklch(0.55 0.2 27);
+        --color-danger-soft: oklch(0.965 0.02 27);
+        --color-warn: oklch(0.6 0.14 60);
+        --color-warn-soft: oklch(0.97 0.03 75);
+        --color-ok: oklch(0.55 0.11 155);
+        --color-ok-soft: oklch(0.965 0.025 155);
+
+        --text-2xs: 0.75rem;
+        --text-2xs--line-height: 1rem;
+        --text-xs: 0.8125rem;
+        --text-xs--line-height: 1.15rem;
+
+        --shadow-pop:
+          0 0 0 1px oklch(0.22 0.01 255 / 0.07),
+          0 8px 24px -6px oklch(0.22 0.01 255 / 0.18);
+        --shadow-sheet:
+          -1px 0 0 oklch(0.22 0.01 255 / 0.06),
+          -24px 0 48px -16px oklch(0.22 0.01 255 / 0.22);
+        --shadow-dialog:
+          0 0 0 1px oklch(0.22 0.01 255 / 0.06),
+          0 24px 64px -12px oklch(0.22 0.01 255 / 0.3);
+      }
+
+      /* Výška lepkavé hlavičky: na telefonu má pod sebou ještě navigaci. */
+      :root {
+        --top: 3.5rem;
+      }
+      @media (max-width: 639px) {
+        :root {
+          --top: 6.25rem;
+        }
+      }
+
+      @layer base {
+        html {
+          scrollbar-gutter: stable;
+        }
+        body {
+          @apply bg-page text-fg font-sans text-sm antialiased;
+        }
+        :focus-visible {
+          outline: 2px solid var(--color-accent);
+          outline-offset: 2px;
+          border-radius: 6px;
+        }
+        .tnum {
+          font-variant-numeric: tabular-nums;
+        }
+        [hidden] {
+          display: none !important;
+        }
+      }
+
+      /* Komponenty: stejné třídy jako Button / TextField / TextArea / Select ve form.tsx. */
+      @layer components {
+        .btn {
+          @apply inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap transition-colors select-none disabled:cursor-not-allowed disabled:opacity-50;
+        }
+        .btn > i {
+          @apply text-base;
+        }
+        .btn-sm {
+          @apply h-7 px-2.5 text-xs;
+        }
+        .btn-icon {
+          @apply size-8 px-0;
+        }
+        .btn-primary {
+          @apply bg-accent hover:bg-accent-hover text-white;
+        }
+        .btn-secondary {
+          @apply bg-surface text-fg border-line-strong hover:bg-subtle border shadow-[0_1px_0_oklch(0.22_0.01_255/0.04)];
+        }
+        .btn-danger {
+          @apply bg-danger text-white hover:brightness-95;
+        }
+        .btn-ghost {
+          @apply text-fg-2 hover:bg-subtle hover:text-fg;
+        }
+        .btn-ghost-danger {
+          @apply text-danger hover:bg-danger-soft;
+        }
+
+        .field {
+          @apply flex flex-col gap-1.5;
+        }
+        .label {
+          @apply text-fg text-xs font-medium;
+        }
+        .hint {
+          @apply text-fg-3 text-2xs;
+        }
+        .err {
+          @apply text-danger text-2xs flex items-center gap-1;
+        }
+        .input {
+          @apply bg-surface border-line-strong text-fg placeholder:text-fg-3 hover:border-fg-3 focus:border-accent focus:ring-accent/15 h-9 w-full rounded-md border px-3 text-sm transition-colors outline-none focus:ring-3;
+        }
+        .input[aria-invalid="true"] {
+          @apply border-danger focus:ring-danger/15;
+        }
+        textarea.input {
+          @apply h-auto py-2 leading-relaxed;
+        }
+        /* Select: nativní šipka pryč, vlastní caret 12 px od pravého okraje, text pod ním nekončí. */
+        .select {
+          @apply relative block;
+        }
+        .select > select {
+          @apply cursor-pointer appearance-none pr-9;
+        }
+        .select > i {
+          @apply text-fg-3 pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm;
+        }
+        .check {
+          @apply border-line-strong bg-surface hover:bg-subtle text-fg-2 inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border px-2.5 text-xs transition-colors select-none has-checked:text-fg;
+        }
+        .check > input {
+          @apply accent-accent size-3.5;
+        }
+
+        .badge {
+          @apply text-2xs inline-flex h-5 items-center gap-1 rounded px-1.5 font-medium whitespace-nowrap;
+        }
+        .badge > i {
+          @apply text-[0.8125rem];
+        }
+        .badge-neutral {
+          @apply bg-subtle text-fg-2 ring-line ring-1 ring-inset;
+        }
+        .badge-accent {
+          @apply bg-accent-soft text-accent;
+        }
+        .badge-danger {
+          @apply bg-danger-soft text-danger;
+        }
+        .badge-warn {
+          @apply bg-warn-soft text-warn;
+        }
+        .badge-ok {
+          @apply bg-ok-soft text-ok;
+        }
+        /* Priorita od modelu: tichá, bez barvy, jen číslo v rámečku. */
+        .prio {
+          @apply border-line-strong text-fg-2 text-2xs tabular-nums inline-flex h-4.5 items-center rounded-[4px] border px-1 leading-none font-medium;
+        }
+
+        .card {
+          @apply bg-surface border-line rounded-lg border;
+        }
+        .pop {
+          @apply bg-surface shadow-pop z-60 rounded-lg p-1;
+        }
+        .menu-item {
+          @apply text-fg hover:bg-subtle flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm;
+        }
+        .menu-item > i {
+          @apply text-fg-3 text-base;
+        }
+
+        /* Segmentová navigace: hranatější než v C, vybraná položka jako karta z B. */
+        .seg {
+          @apply bg-subtle border-line flex items-center gap-0.5 rounded-lg border p-0.5;
+        }
+        .seg-item {
+          @apply text-fg-2 hover:text-fg flex h-8 items-center justify-center gap-2 rounded-md px-3.5 text-sm transition-colors;
+        }
+        .seg-item > i {
+          @apply text-fg-3 text-base;
+        }
+        .seg-item[aria-current] {
+          @apply bg-surface text-fg font-medium shadow-[0_0_0_1px_var(--color-line),0_1px_2px_oklch(0.22_0.01_255/0.06)];
+        }
+        .seg-item[aria-current] > i {
+          @apply text-accent;
+        }
+
+        .idx-item {
+          @apply text-fg-2 hover:bg-subtle hover:text-fg flex h-8 items-center gap-2.5 rounded-md px-2.5 text-sm whitespace-nowrap transition-colors;
+        }
+        .idx-item > i {
+          @apply text-fg-3 text-base;
+        }
+        .idx-item[aria-current] {
+          @apply bg-surface text-fg font-medium shadow-[0_0_0_1px_var(--color-line),0_1px_2px_oklch(0.22_0.01_255/0.05)];
+        }
+        .idx-item[aria-current] > i {
+          @apply text-accent;
+        }
+
+        .mark {
+          @apply bg-accent grid size-8 shrink-0 place-items-center rounded-md text-white;
+        }
+        .h-section {
+          @apply text-base font-semibold;
+        }
+        .lead {
+          @apply text-fg-2 mt-0.5 text-xs leading-relaxed;
+        }
+      }
+
+      .pop,
+      dialog,
+      .toast {
+        animation: rise 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(-4px) scale(0.98);
+        }
+      }
+      #sheet {
+        animation: slide 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+      }
+      #sheet-backdrop {
+        animation: fade 200ms ease-out;
+      }
+      @keyframes slide {
+        from {
+          transform: translateX(24px);
+          opacity: 0;
+        }
+      }
+      @keyframes fade {
+        from {
+          opacity: 0;
+        }
+      }
+      dialog::backdrop {
+        background: oklch(0.22 0.01 255 / 0.28);
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .pop,
+        dialog,
+        .toast,
+        #sheet,
+        #sheet-backdrop {
+          animation: none;
+        }
+      }
+      body.locked {
+        overflow: hidden;
+      }
+      .no-scrollbar {
+        scrollbar-width: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ================= PŘIHLÁŠENÍ ================= -->
+    <div id="login" hidden class="grid min-h-dvh place-items-center px-4 py-10">
+      <div class="w-full max-w-sm">
+        <div class="mb-6 flex items-center gap-3">
+          <span class="mark"
+            ><i class="ph-bold ph-chat-circle-text text-base"></i
+          ></span>
+          <div>
+            <p class="text-base leading-tight font-semibold">
+              Hlášení problémů
+            </p>
+            <p class="text-fg-3 text-xs">Portál oddělení NIS, MOÚ</p>
+          </div>
+        </div>
+        <form
+          class="card flex flex-col gap-4 p-6"
+          onsubmit="
+            event.preventDefault();
+            signIn();
+          "
+        >
+          <h1 class="text-xl font-semibold">Přihlášení</h1>
+          <p
+            class="bg-danger-soft text-danger flex items-center gap-2 rounded-md px-3 py-2 text-xs"
+            role="alert"
+          >
+            <i class="ph ph-warning-circle text-base"></i>Chybné jméno nebo
+            heslo.
+          </p>
+          <label class="field"
+            ><span class="label">Uživatelské jméno</span
+            ><input class="input" value="krapek" autocomplete="username"
+          /></label>
+          <label class="field"
+            ><span class="label">Heslo</span
+            ><input
+              class="input"
+              type="password"
+              value="heslo123"
+              autocomplete="current-password"
+          /></label>
+          <button class="btn btn-primary mt-1 h-9">Přihlásit</button>
+        </form>
+        <p class="text-fg-3 mt-4 text-center text-xs">
+          Přístup přidělí administrátor oddělení NIS.
+        </p>
+      </div>
+    </div>
+
+    <!-- ================= APLIKACE ================= -->
+    <div id="app">
+      <header
+        class="bg-surface/95 border-line sticky top-0 z-30 border-b backdrop-blur"
+      >
+        <div
+          class="mx-auto grid h-14 max-w-6xl grid-cols-[1fr_auto] items-center gap-4 px-4 sm:grid-cols-[1fr_auto_1fr] sm:px-6"
+        >
+          <a
+            href="#"
+            data-go="reports"
+            class="flex min-w-0 items-center gap-2.5 justify-self-start"
+          >
+            <span class="mark"
+              ><i class="ph-bold ph-chat-circle-text text-base"></i
+            ></span>
+            <span class="min-w-0 leading-tight">
+              <span class="block truncate text-sm font-semibold"
+                >Hlášení problémů</span
+              >
+              <span class="text-fg-3 block truncate text-2xs"
+                >NIS Chameleon, ONIS</span
+              >
+            </span>
+          </a>
+
+          <nav aria-label="Hlavní" class="seg max-sm:hidden" id="nav-desktop">
+            <a href="#" class="seg-item" data-go="reports" aria-current="page"
+              ><i class="ph ph-tray"></i>Hlášení</a
+            >
+            <a href="#" class="seg-item" data-go="metrics"
+              ><i class="ph ph-pulse"></i>Provoz</a
+            >
+            <a href="#" class="seg-item" data-go="settings"
+              ><i class="ph ph-gear-six"></i>Nastavení</a
+            >
+          </nav>
+
+          <div class="relative justify-self-end">
+            <button
+              class="hover:bg-subtle flex items-center gap-2.5 rounded-md py-1 pr-1.5 pl-1 text-left transition-colors"
+              data-pop-toggle="user-menu"
+              aria-haspopup="menu"
+            >
+              <span
+                class="bg-accent-soft text-accent grid size-8 shrink-0 place-items-center rounded-md text-xs font-semibold"
+                >PK</span
+              >
+              <span class="hidden leading-tight lg:block">
+                <span class="block text-sm font-medium">MUDr. Petr Křápek</span>
+                <span class="text-fg-3 block text-2xs">Administrátor</span>
+              </span>
+              <i class="ph ph-caret-down text-fg-3 text-xs"></i>
+            </button>
+            <div
+              id="user-menu"
+              class="pop absolute top-full right-0 mt-1.5 w-60"
+              hidden
+              role="menu"
+            >
+              <div class="px-2 py-1.5">
+                <p class="text-sm font-medium">MUDr. Petr Křápek</p>
+                <p class="text-fg-3 text-2xs">krapek, Administrátor</p>
+              </div>
+              <hr class="border-line my-1" />
+              <button
+                class="menu-item"
+                data-go="settings"
+                data-section="devices"
+              >
+                <i class="ph ph-devices"></i>Přihlášená zařízení
+              </button>
+              <button class="menu-item" onclick="signOut()">
+                <i class="ph ph-sign-out"></i>Odhlásit se
+              </button>
+              <hr class="border-line my-1" />
+              <p class="text-fg-3 px-2 pt-1 pb-0.5 text-2xs">Jen v mockupu</p>
+              <button class="menu-item" data-go="components">
+                <i class="ph ph-squares-four"></i>Komponenty
+              </button>
+              <button class="menu-item" onclick="signOut()">
+                <i class="ph ph-sign-in"></i>Přihlášení
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Telefon: navigace pod hlavičkou na celou šířku -->
+        <nav
+          aria-label="Hlavní"
+          class="border-line border-t px-4 py-2 sm:hidden"
+        >
+          <div class="seg grid grid-cols-3">
+            <a
+              href="#"
+              class="seg-item px-2"
+              data-go="reports"
+              aria-current="page"
+              ><i class="ph ph-tray"></i>Hlášení</a
+            >
+            <a href="#" class="seg-item px-2" data-go="metrics"
+              ><i class="ph ph-pulse"></i>Provoz</a
+            >
+            <a href="#" class="seg-item px-2" data-go="settings"
+              ><i class="ph ph-gear-six"></i>Nastavení</a
+            >
+          </div>
+        </nav>
+      </header>
+
+      <main class="mx-auto max-w-6xl px-4 pt-6 pb-16 sm:px-6 sm:pt-8">
+        <!-- ================= HLÁŠENÍ ================= -->
+        <section data-screen="reports">
+          <div
+            class="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-3"
+          >
+            <div>
+              <h1 class="text-xl font-semibold">Hlášení</h1>
+              <p class="lead">
+                Co lékaři a sestry nahlásili tlačítkem v NIS. Řešení probíhá v
+                ALVAO.
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="select w-44">
+                <span class="sr-only">Období</span>
+                <select
+                  class="input h-8 text-xs"
+                  id="range"
+                  onchange="renderRows()"
+                >
+                  <option>Dnes</option>
+                  <option selected>Posledních 7 dní</option>
+                  <option>Posledních 30 dní</option>
+                  <option>Celá historie</option>
+                </select>
+                <i class="ph ph-caret-down"></i>
+              </label>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  id="only-errors"
+                  onchange="renderRows()"
+                />Jen s chybami
+              </label>
+            </div>
+          </div>
+
+          <div class="card">
+            <div id="list"></div>
+            <div
+              id="empty"
+              hidden
+              class="flex flex-col items-center gap-2 px-6 py-14 text-center"
+            >
+              <i class="ph ph-tray text-fg-3 text-2xl"></i>
+              <p class="font-medium">Za toto období nic nepřišlo</p>
+              <p class="text-fg-3 text-xs">
+                Zkuste delší období nebo vypněte „Jen s chybami“.
+              </p>
+            </div>
+            <div
+              id="list-foot"
+              class="border-line flex flex-wrap items-center justify-between gap-3 rounded-b-lg border-t px-4 py-3 sm:px-5"
+            >
+              <p class="text-fg-3 tnum text-xs" id="shown">
+                Zobrazeno 50 z 48 213
+              </p>
+              <button class="btn btn-secondary" onclick="loadMore(this)">
+                <i class="ph ph-arrow-down"></i><span>Načíst další</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= PROVOZ ================= -->
+        <section data-screen="metrics" hidden>
+          <div
+            class="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3"
+          >
+            <div>
+              <h1 class="text-xl font-semibold">Provoz</h1>
+              <p class="lead max-w-xl">
+                Požadavky z prohlížečů s rozšířením, po minutách. Sloupec je
+                počet požadavků, jeho tmavší horní část chybné odpovědi.
+              </p>
+            </div>
+            <div class="seg" role="group" aria-label="Období">
+              <button class="seg-item h-7 px-3 text-xs" data-range>
+                15 min
+              </button>
+              <button
+                class="seg-item h-7 px-3 text-xs"
+                data-range
+                aria-current="true"
+              >
+                1 hodina
+              </button>
+              <button class="seg-item h-7 px-3 text-xs" data-range>
+                24 hodin
+              </button>
+            </div>
+          </div>
+          <div class="flex flex-col gap-4" id="charts"></div>
+        </section>
+
+        <!-- ================= NASTAVENÍ ================= -->
+        <section data-screen="settings" hidden>
+          <div class="mb-6">
+            <h1 class="text-xl font-semibold">Nastavení</h1>
+            <p class="lead">
+              Model, který navrhuje prioritu, lidé s přístupem a přihlášená
+              zařízení.
+            </p>
+          </div>
+
+          <div
+            class="grid grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-10"
+          >
+            <nav
+              aria-label="Sekce nastavení"
+              class="bg-page/95 border-line sticky top-(--top) z-20 -mx-4 border-b px-4 py-2 backdrop-blur md:top-[calc(var(--top)+2rem)] md:mx-0 md:self-start md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none"
+            >
+              <ul class="no-scrollbar flex gap-1 overflow-x-auto md:flex-col">
+                <li>
+                  <a href="#model" class="idx-item" data-idx aria-current="true"
+                    ><i class="ph ph-sparkle"></i>Model závažnosti</a
+                  >
+                </li>
+                <li>
+                  <a href="#users" class="idx-item" data-idx
+                    ><i class="ph ph-users-three"></i>Uživatelé<span
+                      class="text-fg-3 tnum ml-auto pl-2 text-xs font-normal"
+                      >5</span
+                    ></a
+                  >
+                </li>
+                <li>
+                  <a href="#devices" class="idx-item" data-idx
+                    ><i class="ph ph-devices"></i>Přihlášená zařízení<span
+                      class="text-fg-3 tnum ml-auto pl-2 text-xs font-normal"
+                      >4</span
+                    ></a
+                  >
+                </li>
+              </ul>
+            </nav>
+
+            <div class="flex min-w-0 flex-col gap-12">
+              <!-- Model závažnosti -->
+              <section
+                id="model"
+                class="scroll-mt-[calc(var(--top)+4rem)] md:scroll-mt-[calc(var(--top)+2rem)]"
+              >
+                <h2 class="h-section">Model závažnosti</h2>
+                <p class="lead mb-4">
+                  Jazykový model navrhne každému novému hlášení prioritu 1–4.
+                  Návrh se pošle do ALVAO spolu s tiketem.
+                </p>
+                <form
+                  class="card flex flex-col gap-5 p-4 sm:p-5"
+                  onsubmit="
+                    event.preventDefault();
+                    saveModel(this);
+                  "
+                >
+                  <div class="grid gap-4 sm:grid-cols-2">
+                    <label class="field"
+                      ><span class="label">Adresa API</span
+                      ><input
+                        class="input"
+                        value="http://llm.mou.local:8000/v1"
+                      /><span class="hint"
+                        >Adresa modelu v nemocnici nebo např.
+                        https://api.openai.com/v1.</span
+                      ></label
+                    >
+                    <label class="field"
+                      ><span class="label">Model</span
+                      ><input class="input" value="qwen3-32b-instruct"
+                    /></label>
+                  </div>
+                  <div class="field">
+                    <span class="label">API klíč</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span
+                        class="border-line bg-subtle text-fg-2 flex h-9 min-w-0 flex-1 items-center gap-2 rounded-md border px-3 text-sm"
+                        ><i class="ph ph-key text-fg-3"></i
+                        ><span class="truncate">Uložen klíč končící</span>
+                        <span class="text-fg tnum font-medium"
+                          >…WXYZ</span
+                        ></span
+                      >
+                      <button
+                        type="button"
+                        class="btn btn-ghost-danger h-9"
+                        data-confirm="Odebrat uložený klíč?|Model, který klíč vyžaduje, přestane navrhovat prioritu.|Odebrat klíč"
+                      >
+                        Odebrat klíč
+                      </button>
+                    </div>
+                    <input
+                      class="input"
+                      type="password"
+                      placeholder="Nový klíč (ponechte prázdné, chcete-li zachovat současný)"
+                      autocomplete="off"
+                    />
+                    <span class="hint"
+                      >Klíč se jen zapisuje; zpět ho nelze zobrazit.</span
+                    >
+                  </div>
+                  <label class="field"
+                    ><span class="label">Pokyny pro model</span
+                    ><textarea class="input font-mono text-xs" rows="7">
+Jsi asistent oddělení NIS v Masarykově onkologickém ústavu. Dostaneš hlášení problému z nemocničního systému: text od uživatele, obrazovku, chyby konzole a neúspěšné požadavky.
+
+Urči prioritu 1–4:
+1 = zastavená péče o pacienta (nelze ordinovat, podat, uložit),
+2 = vážně omezená práce bez obejití,
+3 = obtíž s obejitím,
+4 = kosmetická vada nebo přání.
+
+Odpověz JSON {"priorita": n, "zdůvodnění": "…"}.</textarea
+                    ><span class="hint"
+                      >Zástupné texty: {zprava}, {obrazovka}, {chyby}.</span
+                    ></label
+                  >
+                  <div
+                    class="border-line -mx-4 -mb-4 flex flex-wrap items-center gap-2 rounded-b-lg border-t px-4 py-3 sm:-mx-5 sm:-mb-5 sm:px-5"
+                  >
+                    <button class="btn btn-primary">Uložit</button>
+                    <button
+                      type="button"
+                      class="btn btn-secondary"
+                      onclick="testModel(this)"
+                    >
+                      <i class="ph ph-play"></i>Otestovat
+                    </button>
+                    <span
+                      id="model-saved"
+                      class="text-ok flex items-center gap-1 text-xs"
+                      hidden
+                      ><i class="ph ph-check-circle text-base"></i>Uloženo</span
+                    >
+                    <span
+                      id="model-test"
+                      class="text-fg-2 text-xs"
+                      hidden
+                    ></span>
+                  </div>
+                </form>
+              </section>
+
+              <!-- Uživatelé -->
+              <section
+                id="users"
+                class="scroll-mt-[calc(var(--top)+4rem)] md:scroll-mt-[calc(var(--top)+2rem)]"
+              >
+                <h2 class="h-section">Uživatelé</h2>
+                <p class="lead mb-4">
+                  Kdo se smí přihlásit do portálu. Prohlížející vidí hlášení a
+                  provoz, administrátor navíc nastavení.
+                </p>
+                <div class="card">
+                  <ul id="users-list" class="divide-line divide-y"></ul>
+                  <form
+                    class="border-line bg-page/60 flex flex-col gap-4 rounded-b-lg border-t p-4 sm:p-5"
+                    onsubmit="event.preventDefault()"
+                  >
+                    <p class="text-sm font-medium">Přidat uživatele</p>
+                    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                      <label class="field"
+                        ><span class="label">Jméno</span
+                        ><input class="input" value="Bc. Lucie Marková"
+                      /></label>
+                      <label class="field"
+                        ><span class="label">Uživatelské jméno</span
+                        ><input
+                          class="input"
+                          value="krapek"
+                          aria-invalid="true"
+                        /><span class="err" role="alert"
+                          ><i class="ph ph-warning-circle"></i>Jméno krapek už
+                          má jiný uživatel.</span
+                        ></label
+                      >
+                      <label class="field"
+                        ><span class="label">Heslo</span
+                        ><input
+                          class="input"
+                          type="password"
+                          value="docasne1"
+                          autocomplete="new-password"
+                      /></label>
+                      <label class="field"
+                        ><span class="label">Role</span
+                        ><span class="select"
+                          ><select class="input">
+                            <option>Prohlížející</option>
+                            <option>Administrátor</option></select
+                          ><i class="ph ph-caret-down"></i></span
+                      ></label>
+                    </div>
+                    <div>
+                      <button class="btn btn-primary">Přidat uživatele</button>
+                    </div>
+                  </form>
+                </div>
+              </section>
+
+              <!-- Přihlášená zařízení -->
+              <section
+                id="devices"
+                class="scroll-mt-[calc(var(--top)+4rem)] md:scroll-mt-[calc(var(--top)+2rem)]"
+              >
+                <div
+                  class="mb-4 flex flex-wrap items-end justify-between gap-3"
+                >
+                  <div>
+                    <h2 class="h-section">Přihlášená zařízení</h2>
+                    <p class="lead">Kde je váš účet právě přihlášený.</p>
+                  </div>
+                  <button
+                    class="btn btn-secondary"
+                    onclick="document.getElementById('dlg-all').showModal()"
+                  >
+                    <i class="ph ph-sign-out"></i>Odhlásit všechna ostatní
+                  </button>
+                </div>
+                <ul class="card divide-line divide-y" id="devices-list"></ul>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= KOMPONENTY ================= -->
+        <section data-screen="components" hidden>
+          <div class="mb-6">
+            <h1 class="text-xl font-semibold">Komponenty</h1>
+            <p class="lead">
+              Sada, ze které se skládají všechny obrazovky. Třídy odpovídají
+              komponentám ve form.tsx.
+            </p>
+          </div>
+          <div class="grid gap-4 lg:grid-cols-2">
+            <div class="card flex flex-col gap-4 p-5">
+              <h2 class="text-sm font-semibold">
+                Tlačítka <span class="text-fg-3 font-normal">Button</span>
+              </h2>
+              <div class="flex flex-wrap gap-2">
+                <button class="btn btn-primary">Uložit</button>
+                <button class="btn btn-secondary">Otestovat</button>
+                <button class="btn btn-danger">Smazat</button>
+                <button class="btn btn-ghost">Zrušit</button>
+                <button class="btn btn-ghost-danger">Odhlásit</button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button class="btn btn-primary">
+                  <i class="ph ph-arrow-square-out"></i>Otevřít v ALVAO
+                </button>
+                <button class="btn btn-secondary btn-sm">Malé</button>
+                <button class="btn btn-secondary btn-icon" title="Upravit">
+                  <i class="ph ph-pencil-simple"></i>
+                </button>
+                <button class="btn btn-primary" disabled>Nedostupné</button>
+                <button class="btn btn-primary" aria-busy="true">
+                  <i class="ph ph-circle-notch animate-spin"></i>Ukládá se
+                </button>
+              </div>
+            </div>
+            <div class="card flex flex-col gap-4 p-5">
+              <h2 class="text-sm font-semibold">Štítky</h2>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="badge badge-neutral"
+                  ><i class="ph ph-play-circle"></i>1:24</span
+                >
+                <span class="badge badge-danger"
+                  ><i class="ph ph-bug"></i>3</span
+                >
+                <span class="badge badge-warn"
+                  ><i class="ph ph-wifi-x"></i>2</span
+                >
+                <span class="badge badge-ok">Aktivní</span>
+                <span class="badge badge-accent">Toto zařízení</span>
+                <span class="prio" title="Priorita navržená modelem">P2</span>
+              </div>
+              <p class="text-fg-3 text-xs">
+                Priorita od modelu je záměrně bez barvy; barvu mají jen chyby a
+                selhané požadavky.
+              </p>
+            </div>
+            <div class="card flex flex-col gap-4 p-5">
+              <h2 class="text-sm font-semibold">
+                Pole
+                <span class="text-fg-3 font-normal"
+                  >TextField, Select, TextArea</span
+                >
+              </h2>
+              <label class="field"
+                ><span class="label">Adresa API</span
+                ><input class="input" placeholder="https://…" /><span
+                  class="hint"
+                  >Nápověda pod polem.</span
+                ></label
+              >
+              <label class="field"
+                ><span class="label">Uživatelské jméno</span
+                ><input class="input" value="krapek" aria-invalid="true" /><span
+                  class="err"
+                  ><i class="ph ph-warning-circle"></i>Jméno krapek už má jiný
+                  uživatel.</span
+                ></label
+              >
+              <label class="field"
+                ><span class="label">Role</span
+                ><span class="select"
+                  ><select class="input">
+                    <option>Prohlížející</option>
+                    <option>Administrátor s dlouhým názvem role</option></select
+                  ><i class="ph ph-caret-down"></i></span
+              ></label>
+              <label class="field"
+                ><span class="label">Pokyny</span
+                ><textarea class="input" rows="3">Urči prioritu 1–4…</textarea>
+              </label>
+              <label class="check self-start"
+                ><input type="checkbox" checked />Jen s chybami</label
+              >
+            </div>
+            <div class="card flex flex-col gap-4 p-5">
+              <h2 class="text-sm font-semibold">Potvrzení a oznámení</h2>
+              <div class="flex flex-wrap gap-2">
+                <button
+                  class="btn btn-ghost-danger"
+                  data-confirm="Odhlásit toto zařízení?|Na zařízení se bude nutné znovu přihlásit.|Odhlásit"
+                >
+                  Odhlásit (potvrzení)
+                </button>
+                <button
+                  class="btn btn-secondary"
+                  onclick="document.getElementById('dlg-all').showModal()"
+                >
+                  Dialog
+                </button>
+                <button
+                  class="btn btn-secondary"
+                  onclick="toast('Uživatel přidán')"
+                >
+                  Oznámení
+                </button>
+              </div>
+              <div class="pop relative w-72 p-3" style="animation: none">
+                <p class="text-sm font-medium">Odhlásit toto zařízení?</p>
+                <p class="text-fg-2 mt-1 text-xs">
+                  Na zařízení se bude nutné znovu přihlásit.
+                </p>
+                <div class="mt-3 flex justify-end gap-2">
+                  <button class="btn btn-ghost btn-sm">Zrušit</button
+                  ><button class="btn btn-danger btn-sm">Odhlásit</button>
+                </div>
+              </div>
+              <div
+                class="bg-fg flex w-fit items-center gap-2 rounded-md px-3 py-2 text-sm text-white"
+              >
+                <i class="ph ph-check-circle text-ok text-base"></i>Uživatel
+                přidán
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ================= DETAIL HLÁŠENÍ ================= -->
+    <div
+      id="sheet-backdrop"
+      hidden
+      class="bg-fg/25 fixed inset-0 z-40 max-md:hidden"
+      onclick="closeDetail()"
+    ></div>
+    <aside
+      id="sheet"
+      hidden
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="d-title"
+      class="bg-surface shadow-sheet fixed inset-y-0 right-0 z-50 flex w-full flex-col md:w-[min(46rem,calc(100vw-3rem))]"
+    >
+      <div
+        class="border-line flex h-14 shrink-0 items-center gap-2 border-b px-2 sm:px-4"
+      >
+        <button class="btn btn-ghost md:hidden" onclick="closeDetail()">
+          <i class="ph ph-arrow-left"></i>Hlášení
+        </button>
+        <p class="text-fg-3 tnum text-xs max-md:hidden" id="d-id"></p>
+        <div class="ml-auto flex items-center gap-1">
+          <button
+            class="btn btn-ghost btn-icon"
+            title="Předchozí"
+            onclick="step(-1)"
+          >
+            <i class="ph ph-caret-up"></i>
+          </button>
+          <button
+            class="btn btn-ghost btn-icon"
+            title="Další"
+            onclick="step(1)"
+          >
+            <i class="ph ph-caret-down"></i>
+          </button>
+          <button
+            class="btn btn-ghost btn-icon max-md:hidden"
+            title="Zavřít (Esc)"
+            onclick="closeDetail()"
+          >
+            <i class="ph ph-x"></i>
+          </button>
+        </div>
+      </div>
+      <div class="min-h-0 flex-1 overflow-y-auto" id="sheet-body"></div>
+    </aside>
+
+    <!-- Potvrzovací bublina (jedna, přesouvá se k tlačítku) -->
+    <div id="confirm" class="pop fixed w-72 p-3" hidden role="alertdialog">
+      <p class="text-sm font-medium" id="c-title"></p>
+      <p class="text-fg-2 mt-1 text-xs" id="c-body"></p>
+      <div class="mt-3 flex justify-end gap-2">
+        <button class="btn btn-ghost btn-sm" onclick="closePops()">
+          Zrušit
+        </button>
+        <button class="btn btn-danger btn-sm" id="c-ok"></button>
+      </div>
+    </div>
+
+    <dialog
+      id="dlg-all"
+      class="bg-surface shadow-dialog m-auto w-[min(26rem,calc(100vw-2rem))] rounded-lg p-0"
+    >
+      <form method="dialog" class="flex flex-col gap-2 p-5">
+        <h2 class="text-base font-semibold">
+          Odhlásit všechna ostatní zařízení?
+        </h2>
+        <p class="text-fg-2 text-xs leading-relaxed">
+          Odhlásí se 3 zařízení. Tento počítač zůstane přihlášený.
+        </p>
+        <div class="mt-3 flex justify-end gap-2">
+          <button class="btn btn-ghost" value="cancel">Zrušit</button>
+          <button
+            class="btn btn-danger"
+            value="ok"
+            onclick="toast('Ostatní zařízení odhlášena')"
+          >
+            Odhlásit ostatní
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog
+      id="dlg-user"
+      class="bg-surface shadow-dialog m-auto w-[min(26rem,calc(100vw-2rem))] rounded-lg p-0"
+    >
+      <form method="dialog" class="flex flex-col gap-4 p-5">
+        <h2 class="text-base font-semibold">Upravit uživatele</h2>
+        <label class="field"
+          ><span class="label">Jméno</span><input class="input" id="u-name"
+        /></label>
+        <label class="field"
+          ><span class="label">Role</span
+          ><span class="select"
+            ><select class="input" id="u-role">
+              <option>Prohlížející</option>
+              <option>Administrátor</option></select
+            ><i class="ph ph-caret-down"></i></span
+        ></label>
+        <label class="field"
+          ><span class="label">Nové heslo</span
+          ><input
+            class="input"
+            type="password"
+            placeholder="Ponechte prázdné, chcete-li zachovat"
+            autocomplete="new-password"
+        /></label>
+        <div class="mt-1 flex justify-end gap-2">
+          <button class="btn btn-ghost" value="cancel">Zrušit</button>
+          <button
+            class="btn btn-primary"
+            value="ok"
+            onclick="toast('Změny uloženy')"
+          >
+            Uložit
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <div
+      id="toast-host"
+      class="pointer-events-none fixed inset-x-0 bottom-6 z-[70] flex justify-center px-4"
+    ></div>
+
+    <script>
+      const $ = (s, r = document) => r.querySelector(s);
+      const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+      // ---------- Data ----------
+      // [den, čas, zpráva, obrazovka, ikona, uživatel, pracoviště, instance, chyby konzole, selhané požadavky, délka záznamu, ALVAO číslo nebo null, priorita]
+      const R = [
+        [
+          "Dnes",
+          "10:42",
+          "Po uložení ordinace se cyklus 3 zobrazí dvakrát a nejde smazat.",
+          "Chemoterapie",
+          "ph-syringe",
+          "MUDr. Petr Křápek",
+          "Klinika komplexní onkologické péče",
+          "nis-a.mou.cz",
+          3,
+          1,
+          "1:24",
+          null,
+          1,
+        ],
+        [
+          "Dnes",
+          "10:17",
+          "Čekárna se přestala obnovovat, pacienti z recepce se neobjevují.",
+          "Čekárna",
+          "ph-users",
+          "Sestra Jana Veselá",
+          "Ambulance B",
+          "nis-b.mou.cz",
+          0,
+          4,
+          "0:58",
+          48231,
+          1,
+        ],
+        [
+          "Dnes",
+          "9:55",
+          "Laboratorní výsledky ukazují jednotky mmol/l u CRP.",
+          "Laboratorní výsledky",
+          "ph-flask",
+          "MUDr. Hana Svobodová",
+          "Oddělení radioterapie",
+          "nis-a.mou.cz",
+          0,
+          0,
+          "0:41",
+          48229,
+          3,
+        ],
+        [
+          "Dnes",
+          "9:30",
+          "",
+          "Objednávání",
+          "ph-calendar-check",
+          "Bc. Tomáš Novák",
+          "Recepce pavilon A",
+          "nis-a.mou.cz",
+          1,
+          2,
+          "1:30",
+          48226,
+          2,
+        ],
+        [
+          "Dnes",
+          "8:12",
+          "Tlačítko Uložit u nové události je mimo obrazovku na notebooku.",
+          "Nová událost – Ambulance",
+          "ph-first-aid",
+          "MUDr. Ondřej Malý",
+          "Ambulance A",
+          "nis-b.mou.cz",
+          0,
+          0,
+          "0:22",
+          48224,
+          4,
+        ],
+        [
+          "Včera",
+          "17:48",
+          "Objednávka na CT se uložila na špatný den (o den dřív).",
+          "Objednávání",
+          "ph-calendar-check",
+          "Sestra Petra Kolářová",
+          "Recepce pavilon B",
+          "nis-b.mou.cz",
+          0,
+          1,
+          "1:12",
+          48219,
+          2,
+        ],
+        [
+          "Včera",
+          "15:03",
+          "Při ordinaci cyklu se nenabídne protokol FOLFOX, i když pacient na něm minule byl.",
+          "Chemoterapie",
+          "ph-syringe",
+          "MUDr. Hana Svobodová",
+          "Klinika komplexní onkologické péče",
+          "nis-a.mou.cz",
+          2,
+          0,
+          "1:30",
+          48215,
+          2,
+        ],
+        [
+          "Včera",
+          "13:26",
+          "Kompletní dokumentace se načítá přes minutu.",
+          "Kompletní dokumentace",
+          "ph-files",
+          "MUDr. Petr Křápek",
+          "Klinika komplexní onkologické péče",
+          "nis-a.mou.cz",
+          0,
+          3,
+          "1:30",
+          48213,
+          2,
+        ],
+        [
+          "Včera",
+          "11:40",
+          "Okno „Chyba při ukládání“ bez dalšího vysvětlení.",
+          "Chemoterapie",
+          "ph-syringe",
+          "Sestra Alena Dvořáková",
+          "Stacionář",
+          "nis-b.mou.cz",
+          4,
+          1,
+          "0:47",
+          48210,
+          1,
+        ],
+        [
+          "Včera",
+          "8:05",
+          "Chtěla bych v čekárně řadit podle času objednání.",
+          "Čekárna",
+          "ph-users",
+          "Sestra Jana Veselá",
+          "Ambulance B",
+          "nis-b.mou.cz",
+          0,
+          0,
+          "0:15",
+          48204,
+          4,
+        ],
+        [
+          "25. 11.",
+          "16:27",
+          "Výsledky krevního obrazu se nezobrazí v grafu, jen v tabulce.",
+          "Laboratorní výsledky",
+          "ph-flask",
+          "MUDr. Ondřej Malý",
+          "Ambulance A",
+          "nis-a.mou.cz",
+          1,
+          0,
+          "1:05",
+          48198,
+          3,
+        ],
+        [
+          "25. 11.",
+          "14:10",
+          "Překlep v hlavičce formuláře: „Anamnesa“.",
+          "Nová událost – Ambulance",
+          "ph-first-aid",
+          "Sestra Petra Kolářová",
+          "Recepce pavilon B",
+          "nis-b.mou.cz",
+          0,
+          0,
+          "0:19",
+          48191,
+          4,
+        ],
+        [
+          "25. 11.",
+          "11:32",
+          "Po přihlášení prázdná stránka, pomohlo až obnovení.",
+          "Čekárna",
+          "ph-users",
+          "Bc. Tomáš Novák",
+          "Recepce pavilon A",
+          "nis-a.mou.cz",
+          2,
+          2,
+          "0:36",
+          48187,
+          2,
+        ],
+        [
+          "25. 11.",
+          "9:48",
+          "Nejde vytisknout objednávkový lístek, tisk skončí chybou 500.",
+          "Objednávání",
+          "ph-calendar-check",
+          "Sestra Alena Dvořáková",
+          "Stacionář",
+          "nis-b.mou.cz",
+          1,
+          1,
+          "0:52",
+          48183,
+          2,
+        ],
+      ];
+      const DAY_TOTAL = { Dnes: 12, Včera: 31, "25. 11.": 27 };
+      const DAY_NAME = {
+        Dnes: "Dnes",
+        Včera: "Včera",
+        "25. 11.": "Úterý 25. listopadu",
+      };
+
+      // ---------- Obrazovky ----------
+      function go(screen, section) {
+        closePops();
+        closeDetail();
+        $$("[data-screen]").forEach(
+          (s) => (s.hidden = s.dataset.screen !== screen),
+        );
+        $$(".seg-item[data-go]").forEach((a) =>
+          a.dataset.go === screen
+            ? a.setAttribute("aria-current", "page")
+            : a.removeAttribute("aria-current"),
+        );
+        if (section) $("#" + section).scrollIntoView();
+        else scrollTo(0, 0);
+      }
+      document.addEventListener("click", (e) => {
+        const g = e.target.closest("[data-go]");
+        if (g) {
+          e.preventDefault();
+          go(g.dataset.go, g.dataset.section);
+        }
+      });
+      function signOut() {
+        closePops();
+        $("#app").hidden = true;
+        $("#login").hidden = false;
+      }
+      function signIn() {
+        $("#login").hidden = true;
+        $("#app").hidden = false;
+        go("reports");
+      }
+
+      // ---------- Seznam ----------
+      function signals(r, cls = "") {
+        const [, , , , , , , , con, net, len] = r;
+        return `<span class="flex items-center gap-1 ${cls}">
+          ${con ? `<span class="badge badge-danger" title="Chyby konzole"><i class="ph ph-bug"></i>${con}</span>` : ""}
+          ${net ? `<span class="badge badge-warn" title="Neúspěšné požadavky"><i class="ph ph-wifi-x"></i>${net}</span>` : ""}
+          <span class="badge badge-neutral tnum" title="Délka záznamu obrazovky"><i class="ph ph-play-circle"></i>${len}</span>
+        </span>`;
+      }
+      function alvao(n) {
+        return n
+          ? `<span class="text-fg-2 tnum flex items-center gap-1 text-xs whitespace-nowrap" title="Odesláno do ALVAO #${n}"><i class="ph ph-check-circle text-ok text-sm"></i>ALVAO #${n}</span>`
+          : `<span class="text-warn flex items-center gap-1 text-xs whitespace-nowrap" title="ALVAO zatím nepřijalo"><i class="ph ph-clock text-sm"></i>Čeká na odeslání</span>`;
+      }
+      function rowHtml(r, i) {
+        const [, time, msg, screen, icon, user, , inst, , , , n, p] = r;
+        return `<a href="#" data-row="${i}" class="hover:bg-subtle focus-visible:bg-subtle grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 px-4 py-3 transition-colors outline-offset-[-2px] sm:grid-cols-[minmax(0,1fr)_auto_9.5rem_3rem] sm:items-center sm:px-5">
+          <span class="min-w-0">
+            <span class="block ${msg ? "text-fg" : "text-fg-3 italic"} max-sm:line-clamp-2 sm:truncate">${msg || "Bez popisu, jen záznam obrazovky"}</span>
+            <span class="text-fg-3 mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-2xs">
+              <span class="text-fg-2 flex shrink-0 items-center gap-1"><i class="ph ${icon}"></i>${screen}</span>
+              <span class="truncate">${user}</span>
+              <span class="shrink-0 max-lg:hidden">${inst}</span>
+              <span class="prio max-sm:hidden" title="Priorita navržená modelem">P${p}</span>
+            </span>
+            <span class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 sm:hidden">${signals(r)}${alvao(n)}<span class="prio" title="Priorita navržená modelem">P${p}</span></span>
+          </span>
+          ${signals(r, "justify-end max-sm:hidden")}
+          <span class="max-sm:hidden">${alvao(n)}</span>
+          <span class="text-fg-3 tnum text-right text-xs whitespace-nowrap max-sm:row-start-1 max-sm:col-start-2">${time}</span>
+        </a>`;
+      }
+      let rows = R.map((r, i) => i);
+      function renderRows() {
+        const onlyErr = $("#only-errors").checked;
+        const today = $("#range").value === "Dnes";
+        const list = rows.filter((i) => {
+          const r = R[i];
+          return (!onlyErr || r[8] + r[9] > 0) && (!today || r[0] === "Dnes");
+        });
+        let html = "",
+          last = "";
+        list.forEach((i) => {
+          const g = R[i][0];
+          if (g !== last) {
+            html += `${last ? "</div>" : ""}<div><div class="bg-page/95 border-line text-fg-2 sticky top-(--top) z-10 flex items-center gap-2 border-y px-4 py-1.5 text-xs font-medium backdrop-blur sm:px-5">${DAY_NAME[g]}<span class="text-fg-3 tnum font-normal">${DAY_TOTAL[g]}</span></div>`;
+            last = g;
+          } else
+            html += `<div class="border-line mx-4 border-t sm:mx-5"></div>`;
+          html += rowHtml(R[i], i);
+        });
+        $("#list").innerHTML = html + (last ? "</div>" : "");
+        const first = $("#list > div > div");
+        if (first) first.classList.add("rounded-t-lg", "border-t-0");
+        $("#empty").hidden = list.length > 0;
+        $("#list").hidden = list.length === 0;
+        $("#list-foot").hidden = list.length === 0;
+      }
+      let shown = 50;
+      function loadMore(btn) {
+        btn.disabled = true;
+        btn.firstElementChild.className = "ph ph-circle-notch animate-spin";
+        setTimeout(() => {
+          rows = rows.concat(R.slice(-4).map((_, k) => R.length - 4 + k));
+          shown += 50;
+          $("#shown").textContent = `Zobrazeno ${shown} z 48 213`;
+          btn.disabled = false;
+          btn.firstElementChild.className = "ph ph-arrow-down";
+          renderRows();
+        }, 500);
+      }
+      $("#list").addEventListener("click", (e) => {
+        const a = e.target.closest("[data-row]");
+        if (!a) return;
+        e.preventDefault();
+        openDetail(+a.dataset.row);
+      });
+
+      // ---------- Detail ----------
+      let current = 0;
+      function openDetail(i) {
+        current = i;
+        const r = R[i];
+        const [
+          day,
+          time,
+          msg,
+          screen,
+          icon,
+          user,
+          ward,
+          inst,
+          con,
+          net,
+          len,
+          n,
+          p,
+        ] = r;
+        const when =
+          (day === "Dnes" ? "dnes" : day === "Včera" ? "včera" : day) +
+          " v " +
+          time;
+        $("#d-id").textContent = `Hlášení ${20431 - i}, ${when}`;
+        const markers = [
+          ...Array.from({ length: 7 }, (_, k) => ["click", 6 + k * 12]),
+          ...Array.from({ length: net }, (_, k) => ["net", 58 + k * 8]),
+          ...Array.from({ length: con }, (_, k) => ["con", 62 + k * 9]),
+        ];
+        const reasons = {
+          1: "Uživatel nemůže dokončit ordinaci; konzole hlásí výjimku při ukládání.",
+          2: "Práce je omezená a opakuje se, obejití existuje jen zčásti.",
+          3: "Zobrazení je chybné, data jsou ale dostupná jinou cestou.",
+          4: "Kosmetická vada nebo přání, práci neblokuje.",
+        };
+        $("#sheet-body").innerHTML = `
+        <div class="flex flex-col gap-6 px-4 py-5 sm:px-6">
+          <div>
+            <p class="text-fg-3 tnum mb-2 text-xs md:hidden">Hlášení ${20431 - i}, ${when}</p>
+            <h2 id="d-title" class="text-lg leading-snug font-semibold ${msg ? "" : "text-fg-3 italic"}">${msg ? "„" + msg + "“" : "Bez popisu, jen záznam obrazovky"}</h2>
+            <div class="mt-4 flex flex-wrap items-center gap-2">
+              ${
+                n
+                  ? `<a href="#" class="btn btn-primary"><i class="ph ph-arrow-square-out"></i>Otevřít v ALVAO #${n}</a>`
+                  : `<button class="btn btn-primary" disabled><i class="ph ph-arrow-square-out"></i>Otevřít v ALVAO</button><span class="text-warn flex items-center gap-1 text-xs"><i class="ph ph-clock text-sm"></i>Čeká na odeslání, další pokus za 2 min</span>`
+              }
+              <button class="btn btn-ghost" onclick="toast('Odkaz zkopírován')"><i class="ph ph-link"></i>Kopírovat odkaz</button>
+            </div>
+          </div>
+
+          <section aria-label="Záznam obrazovky">
+            <div class="border-line overflow-hidden rounded-lg border">
+              <div class="bg-subtle relative aspect-[16/10]">
+                ${replayMock(screen, con + net > 0)}
+                <button class="bg-fg/70 hover:bg-fg/80 absolute top-1/2 left-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-white transition-colors" title="Přehrát"><i class="ph-fill ph-play text-xl"></i></button>
+              </div>
+              <div class="border-line bg-surface border-t px-3 pt-2 pb-3">
+                <div class="relative h-7" title="Časová osa">
+                  <div class="bg-line absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full"></div>
+                  <div class="bg-accent absolute top-1/2 left-0 h-1 w-[38%] -translate-y-1/2 rounded-l-full"></div>
+                  ${markers
+                    .map(
+                      ([t, x]) =>
+                        `<span class="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 ${
+                          t === "click"
+                            ? "bg-fg-3 h-2 w-px"
+                            : t === "net"
+                              ? "bg-warn h-3.5 w-0.5 rounded-full"
+                              : "bg-danger h-3.5 w-0.5 rounded-full"
+                        }" style="left:${Math.min(x, 96)}%" title="${t === "click" ? "Kliknutí" : t === "net" ? "Neúspěšný požadavek" : "Chyba konzole"}"></span>`,
+                    )
+                    .join("")}
+                  <span class="bg-surface border-accent absolute top-1/2 left-[38%] size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2"></span>
+                  <span class="text-fg-2 absolute top-1/2 right-0 -translate-y-1/2" title="Nahlášeno"><i class="ph-fill ph-flag text-sm"></i></span>
+                </div>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <button class="btn btn-ghost btn-icon btn-sm -ml-1.5" title="Přehrát"><i class="ph-fill ph-play"></i></button>
+                  <span class="text-fg-2 tnum text-xs">0:${String(Math.round(parseInt(len) * 60 * 0.38 + +len.split(":")[1] * 0.38)).padStart(2, "0")} / ${len}</span>
+                  <span class="text-fg-3 flex items-center gap-3 text-2xs max-sm:order-last max-sm:w-full">
+                    <span class="flex items-center gap-1.5"><span class="bg-fg-3 h-2 w-px"></span>kliknutí</span>
+                    <span class="flex items-center gap-1.5"><span class="bg-warn h-3 w-0.5 rounded-full"></span>požadavek</span>
+                    <span class="flex items-center gap-1.5"><span class="bg-danger h-3 w-0.5 rounded-full"></span>chyba</span>
+                  </span>
+                  <span class="ml-auto flex items-center gap-1">
+                    <label class="select"><span class="sr-only">Rychlost</span><select class="input h-7 w-[4.5rem] text-xs"><option>1×</option><option>2×</option><option>4×</option></select><i class="ph ph-caret-down"></i></label>
+                    <button class="btn btn-ghost btn-icon btn-sm" title="Celá obrazovka"><i class="ph ph-corners-out"></i></button>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section>
+            <h3 class="mb-2 text-sm font-semibold">Souvislosti</h3>
+            <dl class="border-line grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-4 gap-y-2 border-y py-3 text-sm sm:grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_minmax(0,1fr)]">
+              <dt class="text-fg-3">Uživatel</dt><dd class="truncate">${user}</dd>
+              <dt class="text-fg-3">Pracoviště</dt><dd class="truncate">${ward}</dd>
+              <dt class="text-fg-3">Obrazovka</dt><dd class="flex items-center gap-1.5"><i class="ph ${icon} text-fg-3"></i>${screen}</dd>
+              <dt class="text-fg-3">Instance</dt><dd>${inst}</dd>
+              <dt class="text-fg-3">Čas</dt><dd class="tnum">${when}</dd>
+              <dt class="text-fg-3">Pacient</dt><dd class="tnum">Novotná M., 1958</dd>
+              <dt class="text-fg-3">Prohlížeč</dt><dd>Chrome 142, Windows 11</dd>
+              <dt class="text-fg-3">Rozlišení</dt><dd class="tnum">1366 × 768</dd>
+            </dl>
+          </section>
+
+          <section class="flex items-start gap-3">
+            <span class="prio mt-0.5">P${p}</span>
+            <div class="text-xs leading-relaxed">
+              <p class="text-fg-2"><span class="text-fg font-medium">Návrh modelu: priorita ${p} ze 4.</span> ${reasons[p]}</p>
+              <p class="text-fg-3 mt-0.5">Navrhl qwen3-32b-instruct. Prioritu v ALVAO nastavuje řešitel.</p>
+            </div>
+          </section>
+
+          <section>
+            <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold">Neúspěšné požadavky <span class="text-fg-3 tnum font-normal">${net}</span></h3>
+            ${
+              net
+                ? `<ul class="border-line divide-line divide-y rounded-lg border">${Array.from(
+                    { length: net },
+                    (_, k) => {
+                      const reqs = [
+                        [
+                          "POST",
+                          "/api/chemo/ordinace/88412/cykly",
+                          500,
+                          "1 204 ms",
+                        ],
+                        [
+                          "GET",
+                          "/api/cekarna?stanoviste=AMB-B",
+                          504,
+                          "30 000 ms",
+                        ],
+                        [
+                          "GET",
+                          "/api/pacient/221903/dokumenty",
+                          503,
+                          "8 412 ms",
+                        ],
+                        ["PUT", "/api/objednavky/77120", 409, "214 ms"],
+                      ];
+                      const [m, u, s, d] = reqs[(k + i) % 4];
+                      return `<li class="grid grid-cols-[3rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 text-xs">
+                      <span class="text-fg-2 font-medium">${m}</span>
+                      <span class="truncate font-mono text-[0.75rem]" title="${u}">${u}</span>
+                      <span class="badge badge-warn tnum">${s}</span>
+                      <span></span><span class="text-fg-3 tnum col-span-2 text-2xs">${d}, v čase 0:${String(35 + k * 6).padStart(2, "0")}</span>
+                    </li>`;
+                    },
+                  ).join("")}</ul>`
+                : `<p class="text-fg-3 text-xs">Všechny požadavky v záznamu proběhly v pořádku.</p>`
+            }
+          </section>
+
+          <section>
+            <h3 class="mb-2 flex items-center gap-2 text-sm font-semibold">Chyby konzole <span class="text-fg-3 tnum font-normal">${con}</span></h3>
+            ${
+              con
+                ? `<ul class="border-line divide-line divide-y rounded-lg border">${Array.from(
+                    { length: con },
+                    (_, k) => {
+                      const errs = [
+                        "TypeError: Cannot read properties of undefined (reading 'cyklusId')",
+                        "Uncaught (in promise) Error: Request failed with status code 500",
+                        "ReferenceError: protokolList is not defined",
+                        'Warning: Each child in a list should have a unique "key" prop.',
+                      ];
+                      return `<li class="flex items-start gap-2 px-3 py-2">
+                      <i class="ph ph-x-circle text-danger mt-0.5 shrink-0"></i>
+                      <div class="min-w-0 flex-1">
+                        <p class="font-mono text-[0.75rem] break-words">${errs[(k + i) % 4]}</p>
+                        <p class="text-fg-3 tnum mt-0.5 text-2xs">chameleon.bundle.js:41822, v čase 0:${String(38 + k * 5).padStart(2, "0")}</p>
+                      </div>
+                    </li>`;
+                    },
+                  ).join("")}</ul>`
+                : `<p class="text-fg-3 text-xs">Konzole během záznamu žádnou chybu nezapsala.</p>`
+            }
+          </section>
+        </div>`;
+        $("#sheet").hidden = false;
+        $("#sheet-backdrop").hidden = false;
+        $("#sheet-body").scrollTop = 0;
+        document.body.classList.add("locked");
+      }
+      function replayMock(screen, err) {
+        const bar = (w, c = "bg-line") =>
+          `<span class="${c} block h-1.5 rounded-sm" style="width:${w}%"></span>`;
+        return `<div class="absolute inset-3 flex flex-col overflow-hidden rounded border border-[oklch(0.85_0.01_250)] bg-white text-[9px] sm:inset-5">
+          <div class="flex h-6 shrink-0 items-center gap-2 bg-[oklch(0.42_0.05_250)] px-2 text-white/90"><span class="font-semibold">Chameleon</span><span class="text-white/60">${screen}</span><span class="ml-auto text-white/60">Křápek P.</span></div>
+          <div class="flex min-h-0 flex-1">
+            <div class="flex w-1/5 flex-col gap-2 border-r border-[oklch(0.9_0.005_250)] bg-[oklch(0.97_0.004_250)] p-2">${[70, 55, 80, 60, 45].map((w) => bar(w)).join("")}</div>
+            <div class="flex flex-1 flex-col gap-2 p-3">
+              ${bar(35, "bg-[oklch(0.8_0.01_250)]")}
+              ${[90, 75, 85, 60, 80, 70].map((w) => `<span class="flex gap-2">${bar(w / 3)}${bar(w / 2)}</span>`).join("")}
+            </div>
+          </div>
+          ${
+            err
+              ? `<div class="absolute top-1/2 left-1/2 w-2/5 min-w-32 -translate-x-1/2 -translate-y-[70%] rounded border border-[oklch(0.8_0.01_250)] bg-white shadow-md">
+                  <div class="bg-[oklch(0.42_0.05_250)] px-2 py-0.5 text-white">Chyba</div>
+                  <div class="flex flex-col gap-1.5 p-2">${bar(90)}${bar(60)}<span class="ml-auto block h-3 w-10 rounded-sm bg-[oklch(0.85_0.01_250)]"></span></div>
+                </div>`
+              : ""
+          }
+          <i class="ph-fill ph-cursor absolute top-[58%] left-[62%] text-base text-fg drop-shadow"></i>
+        </div>`;
+      }
+      function closeDetail() {
+        $("#sheet").hidden = true;
+        $("#sheet-backdrop").hidden = true;
+        document.body.classList.remove("locked");
+      }
+      function step(d) {
+        openDetail((current + d + R.length) % R.length);
+      }
+
+      // ---------- Provoz ----------
+      const INST = [
+        ["nis-a.mou.cz", 412, 0.4, 2, "180 ms", 3],
+        ["nis-b.mou.cz", 268, 3.1, 9, "1 240 ms", 7],
+      ];
+      function chart(seed, errRate, spike) {
+        const W = 600,
+          H = 140,
+          N = 60,
+          bw = W / N;
+        let s = seed,
+          out = "";
+        const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+        for (let i = 0; i < N; i++) {
+          const total = 50 + rnd() * 40 + Math.sin(i / 7) * 12;
+          const e =
+            spike && i > 38 && i < 48
+              ? total * (0.25 + rnd() * 0.2)
+              : total * errRate * rnd() * 2;
+          const th = (total / 110) * H,
+            eh = (e / 110) * H;
+          out += `<rect x="${i * bw + 1}" y="${H - th}" width="${bw - 2}" height="${th - eh}" fill="var(--color-line-strong)"/>`;
+          if (eh > 0.5)
+            out += `<rect x="${i * bw + 1}" y="${H - eh}" width="${bw - 2}" height="${eh}" fill="var(--color-danger)"/>`;
+        }
+        const grid = [0.25, 0.5, 0.75]
+          .map(
+            (f) =>
+              `<line x1="0" x2="${W}" y1="${H * f}" y2="${H * f}" stroke="var(--color-line)" vector-effect="non-scaling-stroke" stroke-dasharray="3 3"/>`,
+          )
+          .join("");
+        return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="block h-36 w-full" role="img" aria-label="Požadavky po minutách">${grid}${out}<line x1="0" x2="${W}" y1="${H}" y2="${H}" stroke="var(--color-line-strong)" vector-effect="non-scaling-stroke"/></svg>`;
+      }
+      $("#charts").innerHTML = INST.map(
+        ([name, rpm, err, users, p95, open], k) => `
+        <article class="card">
+          <header class="border-line flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-3 sm:px-5">
+            <h2 class="font-semibold">${name}</h2>
+            ${err > 2 ? `<span class="badge badge-danger"><i class="ph ph-warning"></i>Zvýšená chybovost od 10:39</span>` : `<span class="badge badge-ok">V pořádku</span>`}
+            <span class="text-fg-3 ml-auto text-xs">${open} hlášení za hodinu</span>
+          </header>
+          <div class="grid grid-cols-2 gap-px bg-[var(--color-line)] sm:grid-cols-4">
+            ${[
+              ["Požadavků za minutu", rpm],
+              ["Chybných", String(err).replace(".", ",") + " %"],
+              ["Uživatelů s chybou", users],
+              ["Odezva p95", p95],
+            ]
+              .map(
+                ([l, v]) =>
+                  `<div class="bg-surface px-4 py-3 sm:px-5"><p class="text-fg-3 text-2xs">${l}</p><p class="tnum mt-0.5 text-lg font-semibold ${l === "Chybných" && err > 2 ? "text-danger" : ""}">${v}</p></div>`,
+              )
+              .join("")}
+          </div>
+          <div class="border-line border-t px-4 pt-4 pb-3 sm:px-5">
+            ${chart(k * 77 + 13, err / 100, err > 2)}
+            <div class="text-fg-3 tnum mt-1.5 flex justify-between text-2xs"><span>9:43</span><span>10:03</span><span>10:23</span><span>10:43</span></div>
+          </div>
+        </article>`,
+      ).join("");
+      $$("[data-range]").forEach((b) =>
+        b.addEventListener("click", () => {
+          $$("[data-range]").forEach((x) => x.removeAttribute("aria-current"));
+          b.setAttribute("aria-current", "true");
+        }),
+      );
+
+      // ---------- Nastavení ----------
+      const USERS = [
+        ["MUDr. Petr Křápek", "krapek", "Administrátor", true],
+        ["Ing. Martina Horáková", "horakova", "Administrátor"],
+        ["Bc. Tomáš Novák", "novakt", "Prohlížející"],
+        ["Jan Procházka", "prochazka", "Prohlížející"],
+        ["Ing. Eva Šimková", "simkova", "Prohlížející"],
+      ];
+      $("#users-list").innerHTML = USERS.map(
+        ([
+          n,
+          u,
+          r,
+          me,
+        ]) => `<li class="flex items-center gap-3 px-4 py-3 sm:px-5">
+          <span class="bg-subtle text-fg-2 ring-line grid size-8 shrink-0 place-items-center rounded-md text-xs font-medium ring-1 ring-inset">${n
+            .replace(/^(MUDr\.|Ing\.|Bc\.) /, "")
+            .split(" ")
+            .map((w) => w[0])
+            .join("")}</span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-sm font-medium">${n}${me ? ' <span class="text-fg-3 font-normal">(vy)</span>' : ""}</span>
+            <span class="text-fg-3 block truncate text-2xs">${u}</span>
+          </span>
+          <span class="badge ${r === "Administrátor" ? "badge-accent" : "badge-neutral"}">${r}</span>
+          <button class="btn btn-ghost btn-icon" title="Upravit" onclick="editUser('${n}','${r}')"><i class="ph ph-pencil-simple"></i></button>
+          ${
+            me
+              ? `<span class="size-8"></span>`
+              : `<button class="btn btn-ghost-danger btn-icon" title="Smazat" data-confirm="Smazat uživatele ${n}?|Přijde o přístup do portálu a jeho zařízení se odhlásí.|Smazat"><i class="ph ph-trash"></i></button>`
+          }
+        </li>`,
+      ).join("");
+      function editUser(n, r) {
+        $("#u-name").value = n;
+        $("#u-role").value = r;
+        $("#dlg-user").showModal();
+      }
+      const DEVICES = [
+        [
+          "ph-desktop",
+          "Chrome na Windows",
+          "Tento počítač, 10.12.4.37",
+          "Aktivní teď",
+          true,
+        ],
+        ["ph-laptop", "Edge na Windows", "10.12.8.112", "Před 2 hodinami"],
+        [
+          "ph-device-mobile",
+          "Safari na iPhonu",
+          "Wi-Fi MOÚ, 10.40.1.9",
+          "Včera v 18:20",
+        ],
+        ["ph-desktop", "Chrome na Windows", "10.12.4.58", "25. 11. v 7:55"],
+      ];
+      $("#devices-list").innerHTML = DEVICES.map(
+        ([
+          ic,
+          n,
+          where,
+          last,
+          me,
+        ]) => `<li class="flex items-center gap-3 px-4 py-3 sm:px-5">
+          <i class="ph ${ic} text-fg-3 shrink-0 text-xl"></i>
+          <span class="min-w-0 flex-1">
+            <span class="flex items-center gap-2 text-sm font-medium"><span class="truncate">${n}</span>${me ? '<span class="badge badge-accent">Toto zařízení</span>' : ""}</span>
+            <span class="text-fg-3 block truncate text-2xs">${where}, ${last.toLowerCase()}</span>
+          </span>
+          ${me ? "" : `<button class="btn btn-ghost-danger" data-confirm="Odhlásit ${n}?|Na zařízení se bude nutné znovu přihlásit.|Odhlásit">Odhlásit</button>`}
+        </li>`,
+      ).join("");
+      function saveModel(f) {
+        $("#model-test").hidden = true;
+        const s = $("#model-saved");
+        s.hidden = false;
+        clearTimeout(s.t);
+        s.t = setTimeout(() => (s.hidden = true), 2500);
+      }
+      function testModel(btn) {
+        $("#model-saved").hidden = true;
+        btn.disabled = true;
+        btn.firstElementChild.className = "ph ph-circle-notch animate-spin";
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.firstElementChild.className = "ph ph-play";
+          const t = $("#model-test");
+          t.innerHTML =
+            '<i class="ph ph-check-circle text-ok mr-1 align-[-2px] text-base"></i>Model odpověděl za 1,4 s: priorita 2.';
+          t.hidden = false;
+        }, 900);
+      }
+      // Rejstřík: klik zvýrazní, posun stránky taky.
+      const idx = $$("[data-idx]");
+      const io = new IntersectionObserver(
+        (es) =>
+          es.forEach((e) => {
+            if (!e.isIntersecting) return;
+            idx.forEach((a) =>
+              a.getAttribute("href") === "#" + e.target.id
+                ? a.setAttribute("aria-current", "true")
+                : a.removeAttribute("aria-current"),
+            );
+          }),
+        { rootMargin: "-30% 0px -60% 0px" },
+      );
+      ["model", "users", "devices"].forEach((id) => io.observe($("#" + id)));
+
+      // ---------- Bubliny, potvrzení, oznámení ----------
+      function closePops() {
+        $$(".pop[id]").forEach((p) => (p.hidden = true));
+      }
+      document.addEventListener("click", (e) => {
+        const t = e.target.closest("[data-pop-toggle]");
+        const c = e.target.closest("[data-confirm]");
+        if (t) {
+          const p = $("#" + t.dataset.popToggle),
+            was = p.hidden;
+          closePops();
+          p.hidden = !was;
+          e.stopPropagation();
+          return;
+        }
+        if (c) {
+          const [title, body, ok] = c.dataset.confirm.split("|");
+          closePops();
+          const p = $("#confirm");
+          $("#c-title").textContent = title;
+          $("#c-body").textContent = body;
+          $("#c-ok").textContent = ok;
+          $("#c-ok").onclick = () => {
+            closePops();
+            toast(
+              ok === "Smazat"
+                ? "Uživatel smazán"
+                : ok === "Odebrat klíč"
+                  ? "Klíč odebrán"
+                  : "Zařízení odhlášeno",
+            );
+          };
+          p.hidden = false;
+          const r = c.getBoundingClientRect();
+          const w = p.offsetWidth;
+          p.style.left =
+            Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
+          p.style.top =
+            (r.bottom + 6 + p.offsetHeight > innerHeight
+              ? r.top - p.offsetHeight - 6
+              : r.bottom + 6) + "px";
+          $("#c-ok").focus();
+          return;
+        }
+        if (!e.target.closest(".pop")) closePops();
+      });
+      addEventListener("scroll", () => ($("#confirm").hidden = true), {
+        passive: true,
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key !== "Escape") return;
+        closePops();
+        closeDetail();
+      });
+      function toast(msg) {
+        const el = document.createElement("div");
+        el.className =
+          "toast bg-fg pointer-events-auto flex items-center gap-2 rounded-md px-3 py-2 text-sm text-white shadow-pop";
+        el.innerHTML = `<i class="ph ph-check-circle text-ok text-base"></i>${msg}`;
+        el.setAttribute("role", "status");
+        $("#toast-host").replaceChildren(el);
+        setTimeout(() => el.remove(), 2600);
+      }
+
+      renderRows();
+    </script>
+  </body>
+</html>

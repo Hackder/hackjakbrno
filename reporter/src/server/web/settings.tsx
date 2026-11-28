@@ -232,12 +232,13 @@ function SystemSettings({
                 icon="play"
                 variant="secondary"
                 busy={testing}
+                testsSaved
                 click={testing.post("/actions/settings/test-model")}
                 class="ml-auto"
               />
             )}
             <Button
-              submit
+              save
               label="Uložit"
               variant="primary"
               busy={saving}
@@ -574,7 +575,7 @@ function Users({
                           <PanelFooter>
                             <FormOutcome state={state} />
                             <Button
-                              submit
+                              save
                               label="Uložit"
                               variant="primary"
                               busy={saving}

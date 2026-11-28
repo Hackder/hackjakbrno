@@ -42,6 +42,8 @@ export function Button({
   busy,
   click,
   submit = false,
+  save = false,
+  testsSaved = false,
   href,
   disabled = false,
   popover,
@@ -56,6 +58,17 @@ export function Button({
   busy?: Busy;
   click?: string;
   submit?: boolean;
+  /**
+   * A form's save (a submit button): disabled until a field differs from
+   * what is saved, and leaving the page asks first while one does
+   * (`data-unsaved` in static/script.js).
+   */
+  save?: boolean;
+  /**
+   * Acts on what its form has saved (a connection test): disabled while
+   * the form has unsaved changes (the form's `save` button does it).
+   */
+  testsSaved?: boolean;
   href?: string;
   disabled?: boolean;
   /** The id of the popover it opens, or closes ("hide") from inside it. */
@@ -67,6 +80,9 @@ export function Button({
     "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-[color,background-color,border-color,scale] duration-150 ease-out select-none active:scale-[0.97] active:duration-100 disabled:pointer-events-none disabled:opacity-45 motion-reduce:active:scale-100",
     BUTTON_SIZE[size],
     BUTTON[variant],
+    // Its tooltip says why it is disabled, so it still takes the pointer.
+    testsSaved &&
+      "disabled:pointer-events-auto disabled:cursor-default disabled:bg-surface disabled:active:scale-100",
     className,
   );
   const content = (
@@ -93,9 +109,12 @@ export function Button({
   }
   return (
     <button
-      type={submit ? "submit" : "button"}
+      type={submit || save ? "submit" : "button"}
       class={classes}
-      disabled={disabled}
+      disabled={disabled || save}
+      data-unsaved={save ? "" : undefined}
+      data-tests-saved={testsSaved ? "" : undefined}
+      data-preserve-attr={save || testsSaved ? "disabled title" : undefined}
       data-on:click={click}
       data-attr:aria-busy={busy?.aria}
       popovertarget={popover?.id}

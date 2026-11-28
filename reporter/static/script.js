@@ -94,6 +94,89 @@ attribute({
   },
 });
 
+// A form's save button (`<Button save>`): enabled only while a field of its
+// form differs from what the server rendered, its default value (a secret
+// field renders empty, so typing into it counts). While one does, leaving
+// the page asks first. The server renders the button disabled and the
+// morphs leave `disabled` to this (data-preserve-attr); a morph after a
+// save changes the defaults, which the observer sees, so it greys again,
+// and after a refused save the fields still differ, so it stays enabled.
+// The form's buttons that act on the saved settings (`<Button testsSaved>`)
+// are disabled the other way round, while there are unsaved changes.
+/** @param {HTMLFormElement} form */
+function unsaved(form) {
+  for (const field of form.elements) {
+    if (field instanceof HTMLSelectElement) {
+      if ([...field.options].some((o) => o.selected !== o.defaultSelected)) {
+        return true;
+      }
+    } else if (
+      field instanceof HTMLInputElement &&
+      (field.type === "checkbox" || field.type === "radio")
+    ) {
+      if (field.checked !== field.defaultChecked) {
+        return true;
+      }
+    } else if (
+      (field instanceof HTMLInputElement ||
+        field instanceof HTMLTextAreaElement) &&
+      field.value !== field.defaultValue
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+attribute({
+  name: "unsaved",
+  requirement: {
+    key: "denied",
+    value: "denied",
+  },
+  apply({ el }) {
+    const button = el instanceof HTMLButtonElement ? el : null;
+    const form = button?.form;
+    if (button === null || form == null) {
+      throw new Error("data-unsaved belongs on a form's submit button");
+    }
+    const update = () => {
+      const changed = unsaved(form);
+      // Only on a change: setting it is a mutation the observer would see.
+      if (button.disabled === changed) {
+        button.disabled = !changed;
+        for (const test of form.querySelectorAll("[data-tests-saved]")) {
+          if (test instanceof HTMLButtonElement) {
+            test.disabled = changed;
+            test.title = changed ? "Nejdřív uložte změny" : "";
+          }
+        }
+      }
+    };
+    /** @param {BeforeUnloadEvent} event */
+    const guard = (event) => {
+      if (unsaved(form)) {
+        event.preventDefault();
+      }
+    };
+    const observer = new MutationObserver(update);
+    observer.observe(form, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    });
+    form.addEventListener("input", update);
+    window.addEventListener("beforeunload", guard);
+    update();
+    return () => {
+      observer.disconnect();
+      form.removeEventListener("input", update);
+      window.removeEventListener("beforeunload", guard);
+    };
+  },
+});
+
 action({
   name: "navigateHash",
   apply(_ctx, href) {

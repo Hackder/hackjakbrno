@@ -277,7 +277,7 @@ function DocEditor({
           <FormOutcome state={form} />
           <span class="ml-auto flex items-center gap-2">
             {children}
-            <Button submit label="Uložit" variant="primary" busy={saving} />
+            <Button save label="Uložit" variant="primary" busy={saving} />
           </span>
         </PanelFooter>
       </Panel>

@@ -30,12 +30,21 @@ export type ReportState =
 
 export type Tab = "report" | "docs";
 
-/** Speech being dictated into the report's text; `since` is performance.now(). */
+/**
+ * Speech being dictated into the report's text: `since` is performance.now()
+ * at the start, `heard` whether any text came yet.
+ */
 export type DictationState =
   | { status: "off" }
   | { status: "starting" }
-  | { status: "listening"; take: Take; since: number; partial: string }
-  | { status: "transcribing" }
+  | {
+      status: "listening";
+      take: Take;
+      since: number;
+      partial: string;
+      heard: boolean;
+    }
+  | { status: "transcribing"; take: Take; heard: boolean }
   | { status: "failed"; error: string };
 
 /** The support window: shown or hidden (it keeps its content), its tab, the report. */
@@ -90,9 +99,7 @@ export function show(tab: Tab) {
  */
 export function hide() {
   if (state.report.status !== "sending") {
-    if (state.dictation.status === "listening") {
-      state.dictation.take.cancel();
-    }
+    cancelDictation();
     setState({
       shown: false,
       report: { status: "idle" },
@@ -166,7 +173,6 @@ export async function submit() {
 
 // The engine setting is in extension storage, so every NIS tab follows it.
 const ENGINE_KEY = "dictationEngine";
-const DICTATION_LIMIT_MS = 60_000;
 
 // A missing or unknown stored value is the default.
 const StoredEngineSchema = EngineNameSchema.catch("whisper");
@@ -184,24 +190,61 @@ export async function setEngine(engine: EngineName) {
   await browser.storage.local.set({ [ENGINE_KEY]: engine });
 }
 
+/** The dictation's state while `take` runs, else undefined. */
+function running(take: Take | undefined) {
+  const { dictation } = state;
+  switch (dictation.status) {
+    case "listening":
+    case "transcribing":
+      return dictation.take === take ? dictation : undefined;
+    case "off":
+    case "starting":
+    case "failed":
+      return undefined;
+  }
+}
+
+/** Appends dictated text to the report's, after a space. */
+function appendText(text: string) {
+  const { report } = state;
+  if (report.status === "editing") {
+    const message = report.draft.message.trimEnd();
+    setDraft({ message: message === "" ? text : `${message} ${text}` });
+  }
+}
+
 /**
- * Starts a dictation, or finishes the one being recorded and appends its text
- * to the report's. Hiding the window while it runs drops it.
+ * Starts a dictation, or finishes the running one. Its text goes into the
+ * report's as it is recognised; it runs until finished or dropped.
  */
 export async function toggleDictation() {
   const { dictation } = state;
   switch (dictation.status) {
     case "off":
     case "failed": {
-      // Open the microphone; the live text goes to the take still listening.
+      // Open the microphone; only the take still running changes anything.
       const starting: DictationState = { status: "starting" };
       setState({ dictation: starting });
       let take: Take | undefined;
-      const started = await ENGINES[state.engine].start((partial) => {
-        const current = state.dictation;
-        if (current.status === "listening" && current.take === take) {
-          setState({ dictation: { ...current, partial } });
-        }
+      const started = await ENGINES[state.engine].start({
+        text(text) {
+          const current = running(take);
+          if (current !== undefined) {
+            appendText(text);
+            setState({ dictation: { ...current, heard: true } });
+          }
+        },
+        partial(partial) {
+          const current = running(take);
+          if (current?.status === "listening") {
+            setState({ dictation: { ...current, partial } });
+          }
+        },
+        failed(error) {
+          if (running(take) !== undefined) {
+            setState({ dictation: { status: "failed", error } });
+          }
+        },
       });
       if (state.dictation !== starting) {
         if (started.ok) {
@@ -213,52 +256,57 @@ export async function toggleDictation() {
         setState({ dictation: { status: "failed", error: started.error } });
         return;
       }
-      // Listen; finished by itself after the limit.
-      const listening = started.value;
-      take = listening;
+      take = started.value;
       setState({
         dictation: {
           status: "listening",
-          take: listening,
+          take,
           since: performance.now(),
           partial: "",
+          heard: false,
         },
       });
-      setTimeout(() => {
-        const current = state.dictation;
-        if (current.status === "listening" && current.take === listening) {
-          void toggleDictation();
-        }
-      }, DICTATION_LIMIT_MS);
       return;
     }
     case "listening": {
-      // Get the text and append it after a space.
-      const transcribing: DictationState = { status: "transcribing" };
-      setState({ dictation: transcribing });
-      const result = await dictation.take.stop();
-      if (state.dictation !== transcribing) {
-        return;
-      }
-      if (!result.ok || result.value === "") {
-        const error = result.ok
-          ? "Nebyla rozpoznána žádná řeč. Zkuste mluvit blíž k mikrofonu."
-          : result.error;
-        setState({ dictation: { status: "failed", error } });
-        return;
-      }
-      const { report } = state;
-      if (report.status === "editing") {
-        const message = report.draft.message.trimEnd();
-        setDraft({
-          message: message === "" ? result.value : `${message} ${result.value}`,
+      // The last text comes in; no text at all is an error.
+      const { take, heard } = dictation;
+      setState({ dictation: { status: "transcribing", take, heard } });
+      await take.stop();
+      const current = running(take);
+      if (current !== undefined) {
+        setState({
+          dictation: current.heard
+            ? { status: "off" }
+            : {
+                status: "failed",
+                error:
+                  "Nebyla rozpoznána žádná řeč. Zkuste mluvit blíž k mikrofonu.",
+              },
         });
       }
-      setState({ dictation: { status: "off" } });
       return;
     }
     case "starting":
     case "transcribing":
       return;
   }
+}
+
+/** Drops a running dictation; the text it gave stays. False when none runs. */
+export function cancelDictation(): boolean {
+  const { dictation } = state;
+  switch (dictation.status) {
+    case "off":
+    case "failed":
+      return false;
+    case "listening":
+    case "transcribing":
+      dictation.take.cancel();
+      break;
+    case "starting":
+      break;
+  }
+  setState({ dictation: { status: "off" } });
+  return true;
 }

@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "../../shared/std.ts";
-import type { Engine, Take } from "./dictation.ts";
+import type { Engine, Listener, Take } from "./dictation.ts";
 
 // Chrome's Web Speech API: Chrome streams the audio to Google's servers and
 // gets the words back while the user speaks. Needs internet.
@@ -41,19 +41,14 @@ const ERRORS = new Map([
   ],
 ]);
 
-/** The segments' best alternatives, joined by spaces. */
-function words(results: RecognitionResult[]): string {
-  return results
-    .map((result) => result[0]?.transcript.trim() ?? "")
-    .filter((text) => text !== "")
-    .join(" ");
+/** A segment's best alternative. */
+function transcript(result: RecognitionResult): string {
+  return result[0]?.transcript.trim() ?? "";
 }
 
 export const google = {
   label: "Google",
-  async start(
-    onPartial: (text: string) => void,
-  ): Promise<Result<Take, string>> {
+  async start(listener: Listener): Promise<Result<Take, string>> {
     const { webkitSpeechRecognition } = window;
     if (webkitSpeechRecognition === undefined) {
       return err("Tento prohlížeč neumí rozpoznávání řeči Google.");
@@ -63,45 +58,75 @@ export const google = {
     recognition.continuous = true;
     recognition.interimResults = true;
 
-    // The final text so far, and the error that ended the session; silence
-    // ("no-speech") just ends it. Chrome may end a session by itself.
-    let text = "";
-    let error: string | undefined;
-    const ended = new Promise<void>((resolve) => {
-      recognition.onend = () => resolve();
-    });
+    // Chrome ends a session by itself (after silence, or after a while); it
+    // is started again, until stop(), cancel() or an error ends the take.
+    // Each session lists its segments from 0; the final ones go out once.
+    let finals = 0;
+    let ending = false;
+    const ended = Promise.withResolvers<undefined>();
     recognition.onresult = (event) => {
-      const results = Array.from(event.results);
-      text = words(results.filter((result) => result.isFinal));
-      onPartial(words(results));
+      const results = Array.from(event.results).slice(finals);
+      for (const result of results) {
+        if (!result.isFinal) {
+          break;
+        }
+        finals += 1;
+        if (transcript(result) !== "") {
+          listener.text(transcript(result));
+        }
+      }
+      listener.partial(
+        results
+          .filter((result) => !result.isFinal)
+          .map(transcript)
+          .filter((text) => text !== "")
+          .join(" "),
+      );
+    };
+    recognition.onend = () => {
+      if (ending) {
+        ended.resolve(undefined);
+        return;
+      }
+      finals = 0;
+      recognition.start();
     };
 
-    // Started once the microphone is open (after Chrome's prompt), or failed.
-    await new Promise<void>((resolve) => {
-      recognition.onaudiostart = () => resolve();
-      recognition.onerror = (event) => {
-        if (event.error !== "no-speech") {
-          error ??= ERRORS.get(event.error) ?? "Rozpoznávání řeči selhalo.";
-        }
-        resolve();
-      };
-      void ended.then(resolve);
-      recognition.start();
-    });
-    if (error !== undefined) {
-      return err(error);
-    }
-
-    return ok({
+    const take = {
       async stop() {
         // Chrome delivers the pending final segments before "end".
+        ending = true;
         recognition.stop();
-        await ended;
-        return error === undefined ? ok(text) : err(error);
+        await ended.promise;
       },
       cancel() {
+        ending = true;
         recognition.abort();
       },
-    });
+    };
+
+    // Started once the microphone is open (after Chrome's prompt); an error
+    // before that fails the start, one after it the take. Silence
+    // ("no-speech") only ends the session.
+    const started = Promise.withResolvers<Result<Take, string>>();
+    let listening = false;
+    recognition.onaudiostart = () => {
+      listening = true;
+      started.resolve(ok(take));
+    };
+    recognition.onerror = (event) => {
+      if (event.error === "no-speech" || ending) {
+        return;
+      }
+      ending = true;
+      const error = ERRORS.get(event.error) ?? "Rozpoznávání řeči selhalo.";
+      if (listening) {
+        listener.failed(error);
+      } else {
+        started.resolve(err(error));
+      }
+    };
+    recognition.start();
+    return started.promise;
   },
 } satisfies Engine;

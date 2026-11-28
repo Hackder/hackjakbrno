@@ -6,19 +6,17 @@ import { jsonParse } from "../shared/std.ts";
 import { searchManuals } from "./manuals.ts";
 import { documentChunks, savedEndpoint, settings } from "./state.ts";
 import { chatCompletion } from "./triage/classify.ts";
-import { extractContext } from "./triage/context.ts";
+import { digest, digestText } from "./triage/digest.ts";
 
 // The report window's help suggestion (shared/hint.ts): from the
-// recording, the user's text (maybe none yet) and the manuals, the model
-// at the severity model's endpoint writes what the problem likely is and
-// what to do, citing the manuals' passages it was given. One call per
-// request, aborted with it (the extension keeps one in flight); never
-// throws: no model means "unavailable", nothing useful "none".
-//
-// A first version: the recording is read by triage/context.ts and the
-// manuals found by plain word search. Vladko's digest of the recording
-// (triage/digest.ts) and its prompt replace `recordingText` and the
-// prompt; the retrieval stays behind searchManuals.
+// recording's digest (triage/digest.ts), the user's text (maybe none yet)
+// and the manuals, the model at the severity model's endpoint writes what
+// the problem likely is and what to do, citing the manuals' passages it
+// was given. One call per request, aborted with it (the extension keeps
+// one in flight); never throws: no model means "unavailable", nothing
+// useful "none", and a recorded fault "none" of kind "porucha" without
+// asking the model. The prompt is a first version; the passages come
+// from searchManuals.
 
 const UNAVAILABLE: HintResponse = {
   status: "unavailable",
@@ -28,7 +26,7 @@ const UNAVAILABLE: HintResponse = {
   manuals: [],
 };
 
-const PROMPT = `Jsi asistent oddělení ONIS v Masarykově onkologickém ústavu. Lékař nebo sestra právě hlásí problém v nemocničním informačním systému (NIS Chameleon). Dostaneš jejich text (může být prázdný, pak vycházej jen ze záznamu), obrazovku, co ukazuje záznam jejich práce, a úryvky z návodů.
+const PROMPT = `Jsi asistent oddělení ONIS v Masarykově onkologickém ústavu. Lékař nebo sestra právě hlásí problém v nemocničním informačním systému (NIS Chameleon). Dostaneš jejich text (může být prázdný, pak vycházej jen ze záznamu), výtah ze záznamu jejich práce (obrazovka, kroky, stav při hlášení, chyby) a úryvky z návodů.
 
 V záznamu hledej: pomalé načítání, prázdné výsledky nebo chybějící data, chybové hlášky a dialogy, neúspěšné požadavky na server, kliknutí bez odezvy a zamrzlé okno.
 
@@ -69,22 +67,29 @@ export async function suggestHint(
   if ((await settings()).reports.hint === "off") {
     return UNAVAILABLE;
   }
-  // The recording, as the model reads it (Vladko's digest goes here).
-  const context = extractContext(request);
-  const recording = context.recording ?? { consoleErrors: [], requests: [] };
-  const recordingText = [
-    ...recording.consoleErrors.map((error) => `Chyba v konzoli: ${error}`),
-    ...recording.requests.map(
-      ({ method, url, status, durationMs }) =>
-        `Požadavek ${method} ${url}: ${status === 0 ? "bez odpovědi" : `HTTP ${String(status)}`}, ${String(durationMs)} ms`,
-    ),
-  ].join("\n");
+  // The recording, digested. A server error, a request without an answer
+  // or an uncaught exception is a fault for IT: no model, no advice.
+  const recording = digest(request);
+  const serverFailed = recording.requests.some(
+    ({ status }) => status === 0 || status >= 500,
+  );
+  const crashed = recording.consoleErrors.some((error) =>
+    error.startsWith("Uncaught"),
+  );
+  if (serverFailed || crashed) {
+    return { ...UNAVAILABLE, status: "none", kind: "porucha" };
+  }
 
-  // The passages: the chunks most of the text's words (and the whole text) are found in.
+  // The passages: the chunks most words of the text and of the messages
+  // on screen (and the whole text) are found in.
   const message = request.message.trim();
+  const shown = [
+    ...recording.errorTexts,
+    ...recording.dialogs.map(({ title, text }) => `${title} ${text}`),
+  ];
   const terms = [
     ...new Set(
-      fold(`${message} ${recording.consoleErrors.join(" ")}`)
+      fold(`${message} ${shown.join(" ")}`)
         .split(/[^a-z0-9]+/)
         .filter((word) => word.length >= 5)
         .map((word) => word.slice(0, 6)),
@@ -132,12 +137,8 @@ export async function suggestHint(
           content: [
             "# HLÁŠENÍ",
             `<hlaseni>\n${message === "" ? "(uživatel zatím nic nenapsal)" : message}\n</hlaseni>`,
-            "# OBRAZOVKA",
-            `${context.screen} (${context.url})`,
             "# ZÁZNAM",
-            recordingText === ""
-              ? "Žádné chyby ani pomalé požadavky."
-              : recordingText,
+            digestText(recording),
             "# ÚRYVKY Z NÁVODŮ",
             passages.length === 0
               ? "Žádné."

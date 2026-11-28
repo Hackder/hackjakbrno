@@ -70,7 +70,15 @@ export function Hint({ suggestion, read, sent, onOpen }: HintProps) {
     case "unavailable":
       return <Quiet text={`Možné řešení teď nejde vyhledat. ${then}`} />;
     case "none":
-      return <Quiet text={`V návodech se k tomu nic nenašlo. ${then}`} />;
+      return (
+        <Quiet
+          text={
+            response.kind === "porucha"
+              ? `Vypadá to na chybu systému, opraví ji IT. ${sent ? "" : "Odešlete hlášení."}`
+              : `V návodech se k tomu nic nenašlo. ${then}`
+          }
+        />
+      );
     case "hint":
       break;
   }

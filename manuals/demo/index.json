@@ -1,0 +1,74 @@
+[
+  {
+    "file": "chameleon-zakladni-ovladani.md",
+    "title": "Chameleon – základní ovládání",
+    "section": "SONIS",
+    "audience": "Obecné",
+    "screens": ["Čekárna", "Chameleon", "Kompletní dokumentace"],
+    "csvId": 8
+  },
+  {
+    "file": "kompletni-dokumentace.md",
+    "title": "Kompletní dokumentace pacienta",
+    "section": "SONIS",
+    "audience": "Obecné",
+    "screens": ["Kompletní dokumentace"],
+    "csvId": 11
+  },
+  {
+    "file": "laborator-vysledky.md",
+    "title": "Laboratoř – žádanky, výsledky",
+    "section": "SONIS",
+    "audience": "Obecné",
+    "screens": ["Laboratorní výsledky"],
+    "csvId": 18
+  },
+  {
+    "file": "objednaci-knihy.md",
+    "title": "Objednací knihy",
+    "section": "SONIS",
+    "audience": "Obecné",
+    "screens": ["Objednávání"],
+    "csvId": 22
+  },
+  {
+    "file": "objednavani-lekarna.md",
+    "title": "Elektronické objednávání do Ústavní lékárny",
+    "section": "SONIS",
+    "audience": "Obecné",
+    "screens": ["Oprava instrukce Chemo plán", "Chemoterapie"],
+    "csvId": 36
+  },
+  {
+    "file": "ambulantni-zprava-ukladani.md",
+    "title": "Ambulantní zpráva – průběžné ukládání",
+    "section": "SONIS",
+    "audience": "Lékař",
+    "screens": ["Nová událost Ambulance", "Kompletní dokumentace"],
+    "csvId": 42
+  },
+  {
+    "file": "chemoterapie-zaklady.md",
+    "title": "Chemoterapie – základy",
+    "section": "SONIS",
+    "audience": "Lékař",
+    "screens": ["Chemoterapie", "Nová instrukce Chemo/nechemo - plán"],
+    "csvId": 48
+  },
+  {
+    "file": "chemoterapie-schvaleni.md",
+    "title": "Chemoterapie – schválení",
+    "section": "SONIS",
+    "audience": "Lékař",
+    "screens": ["Chemoterapie", "Oprava instrukce Chemo plán"],
+    "csvId": 50
+  },
+  {
+    "file": "ambulance-cekarna.md",
+    "title": "Ambulance",
+    "section": "SONIS",
+    "audience": "Sestra",
+    "screens": ["Čekárna"],
+    "csvId": 56
+  }
+]

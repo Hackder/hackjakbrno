@@ -238,14 +238,6 @@ rocket("report-replay", {
         detail.replaceChildren();
         return;
       }
-      // rrweb opens its iframe's document and never closes it: an iframe
-      // made before the page's load event holds that event, and the tab's
-      // loading spinner, until a later full snapshot. So it waits for load.
-      if (document.readyState !== "complete") {
-        await new Promise((resolve) => {
-          window.addEventListener("load", resolve, { once: true, signal });
-        });
-      }
       start(events);
     }
 
@@ -669,6 +661,12 @@ rocket("report-replay", {
           lineWidth: 3,
           strokeStyle: "rgba(32, 110, 130, 0.45)",
         },
+      });
+      // rrweb opens the frame's document on each rebuild and never closes it,
+      // so the tab would keep loading forever. Close it after each rebuild;
+      // this can go once rrweb closes the document itself.
+      replayer.on("fullsnapshot-rebuilded", () => {
+        replayer?.iframe.contentDocument?.close();
       });
       replayer.on("resize", (dimension) => {
         const next = /** @type {{ width: number; height: number }} */ (

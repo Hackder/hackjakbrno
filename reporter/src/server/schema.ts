@@ -1,4 +1,10 @@
-import { blob, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import {
+  blob,
+  index,
+  integer,
+  sqliteTable,
+  text,
+} from "drizzle-orm/sqlite-core";
 
 // Instants are epoch milliseconds, which keeps `Date` out of the way.
 
@@ -16,6 +22,35 @@ export const reports = sqliteTable("reports", {
   userAgent: text("user_agent").notNull(),
   eventsGzip: blob("events_gzip", { mode: "buffer" }).notNull(),
 });
+
+/**
+ * Passive metrics (src/shared/metrics.ts): one row per event, its batch's
+ * context copied onto it, plain columns so SQL (or Grafana on this file)
+ * can slice by any of them. `ok` is 0/1; the optional fields are NULL.
+ */
+export const metricEvents = sqliteTable(
+  "metric_events",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    receivedAtMs: integer("received_at_ms").notNull(),
+    clientId: text("client_id").notNull(),
+    extensionVersion: text("extension_version").notNull(),
+    userAgent: text("user_agent").notNull(),
+    instance: text("instance"),
+    pageUrl: text("page_url"),
+    pageTitle: text("page_title"),
+    atMs: integer("at_ms").notNull(),
+    source: text("source").notNull(),
+    name: text("name").notNull(),
+    ok: integer("ok", { mode: "boolean" }).notNull(),
+    durationMs: integer("duration_ms"),
+    status: integer("status"),
+    method: text("method"),
+    url: text("url"),
+    error: text("error"),
+  },
+  (table) => [index("metric_events_at_ms").on(table.atMs)],
+);
 
 /**
  * Signed-in browsers ("device sessions", see src/server/auth/devices.ts),

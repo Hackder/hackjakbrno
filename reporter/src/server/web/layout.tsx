@@ -102,8 +102,15 @@ export function LivePage({
             </span>
           </a>
           <a
-            href="/settings"
+            href="/metrics"
             class="text-muted-foreground hover:text-foreground focus-visible:ring-ring ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm transition-colors outline-none focus-visible:ring-2"
+          >
+            <Icon icon="chart-bar" aria-hidden="true" />
+            Provoz
+          </a>
+          <a
+            href="/settings"
+            class="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-sm transition-colors outline-none focus-visible:ring-2"
           >
             <Icon icon="gear" aria-hidden="true" />
             Nastavení

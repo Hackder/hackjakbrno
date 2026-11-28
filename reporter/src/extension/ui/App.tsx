@@ -3,6 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 
 import { SEGMENT_MS } from "../core/config.ts";
 import {
+  cancelDictation,
   type Draft,
   hide,
   type ReportState,
@@ -64,8 +65,12 @@ export function App() {
     };
   }, []);
 
-  // Closing hides the window and gives focus back to the entry of its tab.
+  // Closing drops a running dictation first. Then it hides the window and
+  // gives focus back to the entry of its tab.
   function close() {
+    if (cancelDictation()) {
+      return;
+    }
     hide();
     (tab === "docs" ? docsEntry : reportEntry).current?.focus();
   }

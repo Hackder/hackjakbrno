@@ -26,15 +26,9 @@ const UNAVAILABLE: HintResponse = {
   manuals: [],
 };
 
-const PROMPT = `Jsi asistent oddělení ONIS v Masarykově onkologickém ústavu. Lékař nebo sestra právě hlásí problém v nemocničním informačním systému (NIS Chameleon). Dostaneš jejich text (může být prázdný, pak vycházej jen ze záznamu), výtah ze záznamu jejich práce (obrazovka, kroky, stav při hlášení, chyby) a úryvky z návodů.
-
-V záznamu hledej: pomalé načítání, prázdné výsledky nebo chybějící data, chybové hlášky a dialogy, neúspěšné požadavky na server, kliknutí bez odezvy a zamrzlé okno.
-
-Urči druh problému:
-- "uzivatel": uživatel si poradí sám podle návodu (špatný postup, chybějící údaj, pravidlo systému),
-- "porucha": chyba systému, kterou musí opravit IT (chyby serveru, pády, zamrzání),
-- "pozadavek": uživatel chce změnu nebo novou funkci,
-- "nejasne": nedá se poznat.
+// What the answer must look like, appended after the editable prompt:
+// AnswerSchema below reads it.
+const OUTPUT_FORMAT = `
 
 Odpověz jediným objektem JSON:
 {"kind": "uzivatel" | "porucha" | "pozadavek" | "nejasne", "text": "...", "steps": ["..."], "sources": [čísla úryvků]}
@@ -139,7 +133,7 @@ export async function suggestHint(
     endpoint,
     {
       messages: [
-        { role: "system", content: PROMPT },
+        { role: "system", content: endpoint.hintPrompt + OUTPUT_FORMAT },
         {
           role: "user",
           content: [

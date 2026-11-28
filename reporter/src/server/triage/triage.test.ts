@@ -8,6 +8,7 @@ import { VARIANTS, calibrate } from "./calibration.ts";
 import { type FirstToken, classifyWith, labelLogprobs } from "./classify.ts";
 import { extractContext } from "./context.ts";
 import { decide } from "./decision.ts";
+import { PRIORITY_OUTPUT } from "./prompt.ts";
 import { cleanTitle, titleWith } from "./title.ts";
 
 await test("decide: a 25 % chance of Kritická is enough to escalate (section 7)", () => {
@@ -148,6 +149,8 @@ await test("classifyWith: reads the first token's top_logprobs of a Chat Complet
     apiKey: "secret",
     model: "m",
     prompt: "P",
+    titlePrompt: "",
+    hintPrompt: "",
     timeoutMs: 5000,
   };
   const result = await classifyWith(endpoint, {
@@ -169,7 +172,10 @@ await test("classifyWith: reads the first token's top_logprobs of a Chat Complet
       model: "m",
       max_tokens: 1,
       logprobs: true,
-      messages: [{ role: "system", content: "P" }, { role: "user" }],
+      messages: [
+        { role: "system", content: `P${PRIORITY_OUTPUT}` },
+        { role: "user" },
+      ],
     },
   });
   const sent = z
@@ -193,6 +199,8 @@ await test("classifyWith: an answer without logprobs is its own failure", async 
     apiKey: "",
     model: "m",
     prompt: "P",
+    titlePrompt: "",
+    hintPrompt: "",
     timeoutMs: 5000,
   };
   const result = await classifyWith(endpoint, {
@@ -299,6 +307,8 @@ await test("titleWith: empty text skips the model, its marker gets the fixed tit
     apiKey: "",
     model: "m",
     prompt: "",
+    titlePrompt: "T {{NO_DESCRIPTION}}",
+    hintPrompt: "",
     timeoutMs: 5000,
   };
   try {

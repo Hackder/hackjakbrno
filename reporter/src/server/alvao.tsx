@@ -5,16 +5,16 @@ import {
   type ReportInput,
 } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
-import { env } from "./env.ts";
+import type { Settings } from "./settings.ts";
 import type { Priority } from "./triage/decision.ts";
 
 // ALVAO Service Desk, the hospital's helpdesk: every report becomes a
 // ticket there, created through its REST API v1.4 by an application
 // account (HTTP Basic). The ticket carries the user's text, the page, the
-// errors, and links to the replay in this portal.
+// errors, and links to the replay in this portal. The connection and the
+// ticket's fields are settings (sections alvao and tickets), passed in by
+// state.ts at use time.
 
-const AUTHORIZATION = `Basic ${Buffer.from(`${env.ALVAO_USER}:${env.ALVAO_PASSWORD}`).toString("base64")}`;
-const TIMEOUT_MS = 10_000;
 /** Errors of each kind listed in the ticket; the replay shows them all. */
 const LISTED_ERRORS = 10;
 
@@ -53,6 +53,7 @@ interface UpdateTicketRequest {
  * unexpected answer. An empty answer (204) is parsed as undefined.
  */
 async function call<T>(
+  { url, user, password, timeoutMs }: Settings["alvao"],
   path: string,
   schema: z.ZodType<T>,
   request?:
@@ -60,15 +61,15 @@ async function call<T>(
     | { method: "PATCH"; body: UpdateTicketRequest },
 ): Promise<T> {
   const body = request?.body;
-  const response = await fetch(`${env.ALVAO_URL}${path}`, {
+  const response = await fetch(`${url}${path}`, {
     method: request?.method ?? "GET",
     headers: {
-      Authorization: AUTHORIZATION,
+      Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`,
       Accept: "application/json",
       "Content-Type": "application/json",
     },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   const text = await response.text();
   if (!response.ok) {
@@ -97,9 +98,10 @@ function ticketName({ message, pageTitle }: ReportInput): string {
 interface DescriptionProps {
   id: number;
   report: ReportInput;
+  portalUrl: string;
 }
 
-function Description({ id, report }: DescriptionProps) {
+function Description({ id, report, portalUrl }: DescriptionProps) {
   const failedRequests = report.events.flatMap((event) => {
     const parsed = FailedRequestSchema.safeParse(event);
     return parsed.success
@@ -127,7 +129,7 @@ function Description({ id, report }: DescriptionProps) {
         <p style={{ whiteSpace: "pre-line" }}>{report.message}</p>
       )}
       <p>
-        <a href={new URL(`/reports/${String(id)}`, env.PORTAL_URL).href}>
+        <a href={new URL(`/reports/${String(id)}`, portalUrl).href}>
           Záznam obrazovky před nahlášením (hlášení č. {id})
         </a>
       </p>
@@ -173,25 +175,31 @@ function Description({ id, report }: DescriptionProps) {
  * priority when there is one (else ALVAO's default); returns its id.
  */
 export async function createTicket(
+  { alvao, tickets }: Settings,
   id: number,
   report: ReportInput & { suggestedPriority: Priority | null },
 ): Promise<number> {
   // OData string literal: a quote is doubled.
-  const query = encodeURIComponent(env.ALVAO_REQUESTER.replaceAll("'", "''"));
+  const query = encodeURIComponent(tickets.requester.replaceAll("'", "''"));
   const [requester] = await call(
+    alvao,
     `/users/suggestRequesters(query='${query}')`,
     z.array(PersonSchema),
   );
   if (requester === undefined) {
-    throw new Error(`ALVAO finds no requester "${env.ALVAO_REQUESTER}"`);
+    throw new Error(`ALVAO finds no requester "${tickets.requester}"`);
   }
-  const ticket = await call("/tickets", TicketSchema, {
+  const ticket = await call(alvao, "/tickets", TicketSchema, {
     method: "POST",
     body: {
       requester: { id: requester.id },
-      serviceId: env.ALVAO_SERVICE_ID,
+      serviceId: tickets.serviceId,
       name: ticketName(report),
-      descriptionHtml: String(await (<Description id={id} report={report} />)),
+      descriptionHtml: String(
+        await (
+          <Description id={id} report={report} portalUrl={tickets.portalUrl} />
+        ),
+      ),
       ...(report.suggestedPriority !== null && {
         priority: ALVAO_PRIORITY[report.suggestedPriority],
       }),
@@ -211,19 +219,20 @@ export async function createTicket(
  * not yet tried against the hospital's ALVAO.
  */
 export async function pushPriority(
+  { alvao }: Settings,
   ticketId: number,
   priority: Priority,
 ): Promise<boolean> {
   const path = `/tickets/${String(ticketId)}`;
   const wanted = ALVAO_PRIORITY[priority];
-  const { priority: current } = await call(path, TicketSchema);
+  const { priority: current } = await call(alvao, path, TicketSchema);
   if (current === wanted) {
     return true;
   }
   if (current !== DEFAULT_PRIORITY) {
     return false;
   }
-  await call(path, z.undefined(), {
+  await call(alvao, path, z.undefined(), {
     method: "PATCH",
     body: { priority: wanted },
   });

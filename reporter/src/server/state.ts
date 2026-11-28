@@ -26,14 +26,20 @@ import { createTicket, pushPriority } from "./alvao.tsx";
 import { revokeUserDevices } from "./auth/devices.ts";
 import { hashPassword } from "./auth/password.ts";
 import { db } from "./db.ts";
-import { env } from "./env.ts";
 import type { Identity } from "./identity.ts";
 import {
   metricEvents,
-  modelSettings as modelSettingsTable,
   reports,
+  settings as settingsTable,
   users,
 } from "./schema.ts";
+import {
+  SECTIONS,
+  type SectionId,
+  type SettingValue,
+  type Settings,
+  settingsFrom,
+} from "./settings.ts";
 import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
 import {
@@ -41,10 +47,8 @@ import {
   type Probabilities,
   ProbabilitiesSchema,
 } from "./triage/decision.ts";
-import { SYSTEM_PROMPT } from "./triage/prompt.ts";
 
-// The app's shared state (the reports, the severity model's settings, the
-// portal's users) and its only writer. Everything else reads it through the
+// The app's shared state (the reports, the settings, the portal's users) and its only writer. Everything else reads it through the
 // functions below or asks for a change through the writers (`saveReport`,
 // `setFinalPriority`, ...); every change notifies the listeners, which are
 // the tabs' /updates streams, so each open portal tab re-renders. The
@@ -52,39 +56,6 @@ import { SYSTEM_PROMPT } from "./triage/prompt.ts";
 
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
-
-/** Pause between passes that create the tickets ALVAO did not take earlier. */
-const TICKET_RETRY_MS = 5 * 60_000;
-
-// How long a new report's ticket waits for the model's suggestion: a warm
-// local model answers in about 2.5 s, so the ticket is usually created with
-// its priority and ONIS never sees it change. A later suggestion follows as
-// an update (`pushSuggestion`). The report is stored before the wait.
-const TRIAGE_GRACE_MS = 3000;
-
-/** The tunables of triage and ticketing; see `triageSettings`. */
-export interface TriageSettings {
-  /** How long a new report's ticket waits for the suggestion. */
-  graceMs: number;
-  /** One deadline for the model's whole answer to a report. */
-  timeoutMs: number;
-  /** Pause between retry passes (tickets, priority updates). */
-  retryIntervalMs: number;
-}
-
-/**
- * The tunables of triage and ticketing, read at use time so that a change
- * applies at once. Today the constants above and an env default; Juraj
- * will back them with settings in Nastavení (like `modelSettings`), hence
- * async and the one place they are read.
- */
-export function triageSettings(): Promise<TriageSettings> {
-  return Promise.resolve({
-    graceMs: TRIAGE_GRACE_MS,
-    timeoutMs: env.TRIAGE_TIMEOUT_MS,
-    retryIntervalMs: TICKET_RETRY_MS,
-  });
-}
 
 type Listener = () => void;
 const listeners = new Set<Listener>();
@@ -145,11 +116,15 @@ export async function saveReport(
 }
 
 // Starts the triage and files the ticket once the suggestion is stored or
-// the grace time (`triageSettings`) has passed, whichever comes first.
+// the grace time (settings: triage) has passed, whichever comes first.
 // Never throws.
 async function triageAndFile(id: number, input: ReportInput): Promise<void> {
-  const { graceMs } = await triageSettings();
-  await Promise.race([triage(id, input), sleep(graceMs)]);
+  try {
+    const { triage: tunables } = await settings();
+    await Promise.race([triage(id, input), sleep(tunables.graceMs)]);
+  } catch (error) {
+    console.error(`Report ${String(id)}: reading the settings failed`, error);
+  }
   await fileTicketLogged(id);
 }
 
@@ -175,7 +150,10 @@ async function fileTicket(id: number): Promise<void> {
     const json = jsonParse((await gunzipAsync(eventsGzip)).toString());
     assert(json.ok, "stored events are the JSON we wrote");
     const events = z.array(RrwebEventSchema).parse(json.value);
-    const ticketId = await createTicket(id, { ...fields, events });
+    const ticketId = await createTicket(await settings(), id, {
+      ...fields,
+      events,
+    });
     await db
       .update(reports)
       .set({
@@ -223,7 +201,11 @@ async function pushSuggestion(id: number): Promise<void> {
   ) {
     return;
   }
-  const pushed = await pushPriority(ticketId, suggestedPriority);
+  const pushed = await pushPriority(
+    await settings(),
+    ticketId,
+    suggestedPriority,
+  );
   if (!pushed) {
     console.log(
       `Report ${String(id)}: ticket priority changed in ALVAO, left to ONIS`,
@@ -250,7 +232,7 @@ async function pushSuggestionLogged(id: number): Promise<void> {
 // Files the reports without a ticket, then pushes the suggestions not on
 // their tickets yet; oldest first, one at a time. The pass ends at the
 // first failure: ALVAO is probably still down.
-// TEMPORARY: a fixed "everything at start and every 5 minutes"; see
+// TEMPORARY: everything at start and every retry interval; see
 // BACKLOG.md ("Retries of external calls") for the proper version.
 async function retryTickets(): Promise<void> {
   const pending = await db
@@ -301,20 +283,26 @@ async function retryTicketsLogged(): Promise<void> {
   }
 }
 
-// One retry pass, then the next one after the interval, read each time.
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+// One retry pass, then the next one after the interval, read each time. A
+// save of ALVAO's settings starts a pass at once (`saveSettings`); the one
+// timer left is the last pass's.
 async function retryTicketsForever(): Promise<void> {
+  clearTimeout(retryTimer);
   await retryTicketsLogged();
   // A failed settings read must not end the retries: fall back to the default.
-  let retryIntervalMs = TICKET_RETRY_MS;
+  let interval: number = SECTIONS.alvao.fields.retryIntervalMs.default;
   try {
-    ({ retryIntervalMs } = await triageSettings());
+    interval = (await settings()).alvao.retryIntervalMs;
   } catch (error) {
     console.error("Reading the retry interval failed", error);
   }
-  setTimeout(() => void retryTicketsForever(), retryIntervalMs).unref();
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(() => void retryTicketsForever(), interval).unref();
 }
 
-/** Retries the missing tickets now and then every `retryIntervalMs`. */
+/** Retries the missing tickets now and then every retry interval. */
 export function startTicketRetries(): void {
   void retryTicketsForever();
 }
@@ -540,51 +528,61 @@ export async function metricsByMinute(
   }));
 }
 
-// The defaults point at a local model: the reports stay on the hospital's
-// network (error-categorization.md, D2). The prompt is ONIS's digit prompt:
-// approach A reads the probabilities of one answer token, and a single
-// digit is one token where a word like "kritická" splits into several.
-const DEFAULT_MODEL_BASE_URL = "http://127.0.0.1:11434/v1";
-const DEFAULT_MODEL = "qwen3:8b";
-const DEFAULT_SEVERITY_PROMPT = SYSTEM_PROMPT;
+let cachedSettings: Promise<Settings> | null = null;
 
-/** How the severity model is reached (an OpenAI-compatible API) and asked. */
-export interface ModelSettings {
-  /** The API's base URL, e.g. https://api.openai.com/v1. */
-  baseUrl: string;
-  /** "" for none: local endpoints often need no key. */
-  apiKey: string;
-  model: string;
-  /** The model's system prompt. */
-  severityPrompt: string;
-  /** When they were last saved; null: never, these are the defaults. */
-  updatedAt: Temporal.Instant | null;
+/**
+ * Every setting (src/server/settings.ts): the saved ones, the defaults for
+ * the rest. Call it at use time: a save applies without a restart. Cached
+ * in memory until the next save.
+ */
+export function settings(): Promise<Settings> {
+  if (cachedSettings === null) {
+    const read = db
+      .select()
+      .from(settingsTable)
+      .then((rows) =>
+        settingsFrom(new Map(rows.map((row) => [row.key, row.value]))),
+      );
+    // A failed read is not kept: the next call tries again.
+    read.catch(() => {
+      cachedSettings = null;
+    });
+    cachedSettings = read;
+  }
+  return cachedSettings;
 }
 
 /**
- * The severity model's settings as saved in the portal (Nastavení), or the
- * defaults before the first save. Read from the database on every call, so
- * call it at use time: a save applies without a restart.
+ * Saves the given fields of a section (validated by `sectionFormSchema`),
+ * keeps the rest, and notifies. A value equal to its default is not
+ * stored, so a changed default applies. A save of ALVAO's settings retries
+ * the reports waiting for it at once.
  */
-export async function modelSettings(): Promise<ModelSettings> {
-  const [row] = await db.select().from(modelSettingsTable);
-  if (row === undefined) {
-    return {
-      baseUrl: DEFAULT_MODEL_BASE_URL,
-      apiKey: "",
-      model: DEFAULT_MODEL,
-      severityPrompt: DEFAULT_SEVERITY_PROMPT,
-      updatedAt: null,
-    };
+export async function saveSettings(
+  section: SectionId,
+  values: Record<string, SettingValue>,
+): Promise<void> {
+  const fields: Record<string, { default: SettingValue }> =
+    SECTIONS[section].fields;
+  await db.transaction(async (tx) => {
+    for (const [name, value] of Object.entries(values)) {
+      const key = `${section}.${name}`;
+      if (value === fields[name]?.default) {
+        await tx.delete(settingsTable).where(eq(settingsTable.key, key));
+      } else {
+        const row = { key, value: JSON.stringify(value) };
+        await tx
+          .insert(settingsTable)
+          .values(row)
+          .onConflictDoUpdate({ target: settingsTable.key, set: row });
+      }
+    }
+  });
+  cachedSettings = null;
+  notify();
+  if (section === "alvao" || section === "tickets") {
+    void retryTicketsForever();
   }
-  const { id: _id, updatedAtMs, severityPrompt, ...rest } = row;
-  return {
-    ...rest,
-    // An emptied prompt is the way back to the default.
-    severityPrompt:
-      severityPrompt === "" ? DEFAULT_SEVERITY_PROMPT : severityPrompt,
-    updatedAt: Temporal.Instant.fromEpochMilliseconds(updatedAtMs),
-  };
 }
 
 /**
@@ -594,26 +592,8 @@ export async function modelSettings(): Promise<ModelSettings> {
  * classify.ts stays a plain function of its endpoint, with no import cycle.
  */
 export async function savedEndpoint(): Promise<ModelEndpoint> {
-  const { baseUrl, apiKey, model, severityPrompt } = await modelSettings();
-  const { timeoutMs } = await triageSettings();
-  return { baseUrl, apiKey, model, prompt: severityPrompt, timeoutMs };
-}
-
-/** Changes the given settings, keeps the rest, and notifies. */
-export async function saveModelSettings(
-  change: Partial<Omit<ModelSettings, "updatedAt">>,
-): Promise<void> {
-  const { updatedAt: _updatedAt, ...current } = await modelSettings();
-  const row = {
-    ...current,
-    ...change,
-    updatedAtMs: Temporal.Now.instant().epochMilliseconds,
-  };
-  await db
-    .insert(modelSettingsTable)
-    .values({ id: 1, ...row })
-    .onConflictDoUpdate({ target: modelSettingsTable.id, set: row });
-  notify();
+  const { model, triage: tunables } = await settings();
+  return { ...model, timeoutMs: tunables.timeoutMs };
 }
 
 export type Role = "viewer" | "admin";

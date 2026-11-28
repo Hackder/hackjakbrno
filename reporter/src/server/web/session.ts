@@ -28,7 +28,10 @@ export type Page =
   | { kind: "metrics" }
   /** Every shared component, in development only. */
   | { kind: "components" }
-  /** By form: "model", "new-user", `user-${id}`; missing ones are untouched. */
+  /**
+   * By form: a settings section's id ("model", "alvao", ...), "new-user",
+   * `user-${id}`; missing ones are untouched.
+   */
   | {
       kind: "settings";
       forms: Partial<Record<string, FormState>>;

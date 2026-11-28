@@ -7,19 +7,20 @@ plan changes. Move items to "Done" (or delete them) once they land.
 
 - **Portal shrinks to the replay page.** With tickets in ALVAO, the
   report list may become redundant.
-- **Requester from the NIS user.** Tickets are filed for `ALVAO_REQUESTER`;
+- **Requester from the NIS user.** Tickets are filed for the requester setting (Nastavení → Tikety);
   with context capture, look up the logged-in NIS user instead (that
   setting as the fallback).
 - **Retries of external calls.** Failed ALVAO calls (ticket, priority
   update) are retried by a TEMPORARY fixed pass: everything at start and
-  every 5 minutes (`retryTickets` in `reporter/src/server/state.ts`). The
+  every retry interval (a setting, 5 minutes; `retryTickets` in
+  `reporter/src/server/state.ts`). The
   proper version: exponential backoff per item with jitter; a health check
   / circuit breaker (probe ALVAO with one request, drain only when it
   answers); drain in small batches with limited concurrency; oldest first.
 - **Severity by a model.** An LLM or decision model judges severity (and
   maybe assigns) between ingest (`saveReport`) and ticket creation.
   Its settings (OpenAI-compatible base URL, key, model, prompt) are edited
-  in Nastavení and read with `modelSettings()` (`reporter/src/server/state.ts`).
+  in Nastavení and read with `settings()` (`reporter/src/server/state.ts`).
 - **Dedup** (maybe): LLM or fingerprint (endpoint, error text, DOM path) so
   repeated reports attach to one ticket instead of creating duplicates.
 - **Context capture.** Read structured context from the NIS screen and send

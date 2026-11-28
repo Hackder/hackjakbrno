@@ -2,11 +2,16 @@ import type { Result } from "../../shared/std.ts";
 import { type Device, deviceLabel } from "../auth/devices.ts";
 import { MIN_PASSWORD_LENGTH } from "../auth/password.ts";
 import {
-  type Account,
-  BUILT_IN_ADMIN,
-  type ModelSettings,
-  type User,
-} from "../state.ts";
+  type FieldDefinition,
+  SECTIONS,
+  SECTION_IDS,
+  type SectionId,
+  type SettingValue,
+  type Settings,
+  UNIT_MS,
+  fieldsOf,
+} from "../settings.ts";
+import { type Account, BUILT_IN_ADMIN, type User } from "../state.ts";
 import type { Classification } from "../triage/classify.ts";
 import { cn, exhaustiveCheck } from "../utils.ts";
 import { Avatar, Badge } from "./components/badge.tsx";
@@ -27,8 +32,8 @@ import { busy } from "./post.ts";
 import { ProbabilityPanel } from "./reports.tsx";
 import type { FormState } from "./session.ts";
 
-// The settings page (/settings): for admins the severity model's settings
-// and the users; with the password gate on, the signed-in browsers: one's
+// The settings page (/settings): for admins every setting, one form per
+// section, generated from src/server/settings.ts, and the users; with the password gate on, the signed-in browsers: one's
 // own first, and for an admin everyone else's by user. Like every page it
 // is one function of state, rendered on load and again on every change over
 // the tab's /updates stream, so a device signing in elsewhere shows up here
@@ -51,20 +56,22 @@ export function SettingsView({
   sessionId,
   account,
   forms,
-  model,
+  settings,
   modelTest,
   gate,
 }: {
   sessionId: string;
   account: Account;
   forms: Partial<Record<string, FormState>>;
-  /** Null for a non-admin, who does not see it. */
-  model: ModelSettings | null;
+  /** Null for a non-admin, who does not see them. */
+  settings: Settings | null;
   modelTest: Result<Classification, string> | undefined;
   gate: GateView | null;
 }) {
   const sections = [
-    model !== null && { id: "model", label: "Model závažnosti" },
+    ...(settings === null
+      ? []
+      : SECTION_IDS.map((id) => ({ id, label: SECTIONS[id].title }))),
     gate?.users != null && { id: "users", label: "Uživatelé" },
     gate === null
       ? { id: "access", label: "Přístup" }
@@ -98,14 +105,17 @@ export function SettingsView({
           </nav>
         )}
         <div class="flex min-w-0 flex-col gap-10">
-          {model !== null && (
-            <ModelSettingsForm
-              sessionId={sessionId}
-              model={model}
-              modelForm={forms.model}
-              modelTest={modelTest}
-            />
-          )}
+          {settings !== null &&
+            SECTION_IDS.map((id) => (
+              <SettingsSection
+                key={id}
+                id={id}
+                sessionId={sessionId}
+                values={settings[id]}
+                state={forms[id]}
+                modelTest={id === "model" ? modelTest : undefined}
+              />
+            ))}
           {gate?.users != null && (
             <Users
               sessionId={sessionId}
@@ -133,97 +143,51 @@ export function SettingsView({
 }
 
 /**
- * The severity model's settings. The stored API key is never rendered, only
- * its last four characters; its field starts empty, and stays so after a
- * save (a new `id` per save replaces it).
+ * One section of settings: its fields by kind, two to a row (long text
+ * across), and its own Uložit. A secret is never rendered, only its last
+ * four characters; its field starts empty, and empties again after a save.
+ * The model's section also has "Otestovat" and the test's result.
  */
-function ModelSettingsForm({
+function SettingsSection({
+  id,
   sessionId,
-  model,
-  modelForm,
+  values,
+  state,
   modelTest,
 }: {
+  id: SectionId;
   sessionId: string;
-  model: ModelSettings;
-  modelForm: FormState | undefined;
+  values: Record<string, SettingValue>;
+  state: FormState | undefined;
   modelTest: Result<Classification, string> | undefined;
 }) {
-  const saving = busy("save-model");
+  const { title, description } = SECTIONS[id];
+  const saving = busy("save-settings", id);
   const testing = busy("test-model");
-  const removingKey = busy("remove-model-key");
-  const errors = modelForm?.kind === "invalid" ? modelForm.errors : {};
+  const errors = state?.kind === "invalid" ? state.errors : {};
   return (
-    <Section
-      id="model"
-      title="Model závažnosti"
-      description="Jazykový model, který posuzuje závažnost příchozích hlášení, přes rozhraní kompatibilní s OpenAI. Otestovat pošle uloženému modelu vzorové hlášení a ukáže jeho návrh."
-    >
+    <Section id={id} title={title} description={description}>
       <Panel>
-        <form data-on:submit={saving.submit("/actions/model-settings")}>
+        <form data-on:submit={saving.submit(`/actions/settings?section=${id}`)}>
           <input type="hidden" name="sessionid" value={sessionId} />
-          <div class="flex flex-col gap-5 p-4 sm:p-5">
-            <div class="grid items-start gap-4 sm:grid-cols-2">
-              <TextField
-                label="Adresa API"
-                name="baseUrl"
-                type="url"
-                required
-                value={model.baseUrl}
-                hint="Např. https://api.openai.com/v1 nebo adresa modelu v nemocnici."
-                error={errors.baseUrl}
-              />
-              <TextField
-                label="Model"
-                name="model"
-                required
-                value={model.model}
-                hint="Název modelu tak, jak ho zná server."
-                error={errors.model}
-              />
-            </div>
-            <div class="flex flex-wrap items-start gap-x-2 gap-y-3">
-              <div class="min-w-0 flex-1 basis-64">
-                <TextField
-                  id={`model-api-key-${model.updatedAt?.epochMilliseconds ?? 0}`}
-                  label="API klíč"
-                  name="apiKey"
-                  type="password"
-                  value=""
-                  autocomplete="off"
-                  placeholder={model.apiKey === "" ? "" : "Nový klíč"}
-                  hint={
-                    model.apiKey === ""
-                      ? "Žádný klíč není uložen; místní modely ho často nepotřebují."
-                      : `Uložen klíč končící …${model.apiKey.slice(-4)}. Prázdné pole ho ponechá.`
-                  }
-                  error={errors.apiKey}
+          <div class="grid items-start gap-4 p-4 sm:grid-cols-2 sm:p-5">
+            {fieldsOf(id).map(([name, field]) => (
+              <div
+                key={name}
+                class={cn(field.kind === "prose" && "sm:col-span-2")}
+              >
+                <SettingField
+                  section={id}
+                  name={name}
+                  field={field}
+                  value={values[name] ?? field.default}
+                  error={errors[name]}
+                  savedAt={savedKey(state)}
                 />
               </div>
-              {model.apiKey !== "" && (
-                <div class="pt-6.5">
-                  <Confirm
-                    id="confirm-remove-key"
-                    label="Odebrat klíč"
-                    variant="ghost-danger"
-                    title="Odebrat uložený klíč?"
-                    description="Model, který klíč vyžaduje, přestane posuzovat závažnost."
-                    confirmLabel="Odebrat klíč"
-                    busy={removingKey}
-                    action={removingKey.post("/actions/remove-model-api-key")}
-                  />
-                </div>
-              )}
-            </div>
-            <TextArea
-              label="Prompt pro závažnost"
-              name="severityPrompt"
-              rows={12}
-              value={model.severityPrompt}
-              hint="Systémový prompt modelu. Musí model vést k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká). Když pole vymažete a uložíte, vrátí se výchozí."
-              error={errors.severityPrompt}
-            />
+            ))}
             {modelTest !== undefined && (
-              <output class="block border-t pt-4">
+              <output class="block border-t pt-4 sm:col-span-2">
                 <p class="mb-3 text-xs font-medium">Výsledek testu</p>
                 {modelTest.ok ? (
                   <ProbabilityPanel {...modelTest.value} />
@@ -244,21 +208,143 @@ function ModelSettingsForm({
             )}
           </div>
           <PanelFooter>
-            <FormOutcome state={modelForm} />
+            <FormOutcome state={state} />
+            {id === "model" && (
+              <Button
+                label="Otestovat"
+                icon="play"
+                variant="secondary"
+                busy={testing}
+                click={testing.post("/actions/settings/test-model")}
+                class="ml-auto"
+              />
+            )}
             <Button
-              label="Otestovat"
-              icon="play"
-              variant="secondary"
-              busy={testing}
-              click={testing.post("/actions/model-settings/test")}
-              class="ml-auto"
+              submit
+              label="Uložit"
+              variant="primary"
+              busy={saving}
+              class={cn(id !== "model" && "ml-auto")}
             />
-            <Button submit label="Uložit" variant="primary" busy={saving} />
           </PanelFooter>
         </form>
       </Panel>
     </Section>
   );
+}
+
+/** One setting's control, by its kind; a duration in its unit. */
+function SettingField({
+  section,
+  name,
+  field,
+  value,
+  error,
+  savedAt,
+}: {
+  section: SectionId;
+  name: string;
+  field: FieldDefinition;
+  value: SettingValue;
+  error: string | undefined;
+  /** Keys the secret's field, so a save empties it. */
+  savedAt: number;
+}) {
+  const { label, hint } = field;
+  switch (field.kind) {
+    case "text":
+    case "url":
+      return (
+        <TextField
+          label={label}
+          name={name}
+          type={field.kind}
+          required={field.optional !== true}
+          value={String(value)}
+          hint={hint}
+          error={error}
+        />
+      );
+    case "prose":
+      return (
+        <TextArea
+          label={label}
+          name={name}
+          rows={12}
+          value={String(value)}
+          hint={hint}
+          error={error}
+        />
+      );
+    case "number":
+      return (
+        <TextField
+          label={label}
+          name={name}
+          type="number"
+          required
+          value={String(value)}
+          hint={hint}
+          error={error}
+        />
+      );
+    case "duration":
+      return (
+        <TextField
+          label={`${label} (${field.unit})`}
+          name={name}
+          type="number"
+          required
+          value={String(Number(value) / UNIT_MS[field.unit])}
+          hint={`${hint} ${String(field.min)}–${String(field.max)} ${field.unit}.`}
+          error={error}
+        />
+      );
+    case "secret": {
+      const stored = String(value);
+      const removing = busy("remove-secret", section, name);
+      return (
+        <div class="flex items-start gap-2">
+          <div class="min-w-0 flex-1">
+            <TextField
+              id={`${section}-${name}-${String(savedAt)}`}
+              label={label}
+              name={name}
+              type="password"
+              value=""
+              autocomplete="off"
+              placeholder={stored === "" ? "" : "Nová hodnota"}
+              hint={
+                stored === ""
+                  ? `Nic není uloženo. ${hint}`
+                  : `Uloženo, končí …${stored.slice(-4)}. Prázdné pole ho ponechá.`
+              }
+              error={error}
+            />
+          </div>
+          {stored !== "" && (
+            <div class="pt-6.5">
+              <Confirm
+                id={`confirm-remove-${section}-${name}`}
+                label="Odebrat"
+                variant="ghost-danger"
+                title={`Odebrat uložené pole „${label}“?`}
+                description="Spojení, které ho vyžaduje, přestane fungovat."
+                confirmLabel="Odebrat"
+                busy={removing}
+                action={removing.post("/actions/settings/remove-secret", [
+                  ["section", section],
+                  ["field", name],
+                ])}
+              />
+            </div>
+          )}
+        </div>
+      );
+    }
+    default:
+      return exhaustiveCheck(field);
+  }
 }
 
 /** "Uloženo" or "Neuloženo", in a form's footer. */

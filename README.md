@@ -68,8 +68,8 @@ pnpm --filter @hack/alvao dev
 - Tickets: http://localhost:5191; REST API under `/AlvaoRestApi/v1`
   (HTTP Basic `reporter` / `reporter`). Data in `alvao/data/` (delete it to
   start empty).
-- The reporter files every report there by default; the `ALVAO_*`
-  variables in `reporter/.env` point it at a real ALVAO. When ALVAO is
+- The reporter files every report there by default; Nastavení → ALVAO
+  and Tikety in the portal point it at a real ALVAO. When ALVAO is
   down, the report is still saved, without a ticket.
 
 Load the extension once in Chrome: `chrome://extensions` → Developer mode →

@@ -105,9 +105,9 @@ export function isPublic(method: string, path: string): boolean {
  * the gate answers anyone else 403. Matched like PUBLIC_ROUTES.
  */
 export const ADMIN_ROUTES = new Set([
-  "POST /actions/model-settings",
-  "POST /actions/remove-model-api-key",
-  "POST /actions/model-settings/test",
+  "POST /actions/settings",
+  "POST /actions/settings/remove-secret",
+  "POST /actions/settings/test-model",
   "POST /actions/create-user",
   "POST /actions/update-user",
   "POST /actions/delete-user",

@@ -526,10 +526,13 @@ export function ReportPage({
   sessionId,
   account,
   report,
+  alvaoWebUrl,
 }: {
   sessionId: string;
   account: Account | null;
   report: Report | null;
+  /** ALVAO's web app (a setting), for the ticket's link; "": no link. */
+  alvaoWebUrl: string;
 }) {
   return (
     <LivePage account={account} nav="reports">
@@ -546,8 +549,6 @@ export function ReportPage({
         </EmptyState>
       ) : (
         <>
-          {/* No link to the ticket: ALVAO_URL is its REST API, and the
-              address of its web app is not configured. */}
           <div class="mt-3 mb-6">
             <h1 class="max-w-3xl text-xl leading-snug font-medium text-pretty whitespace-pre-line">
               {report.message.trim() === "" ? (
@@ -567,6 +568,15 @@ export function ReportPage({
               </span>
               <ReportBadges report={report} />
               <TicketBadge ticketId={report.ticketId} />
+              {report.ticketId !== null && alvaoWebUrl !== "" && (
+                <Button
+                  label="Otevřít v ALVAO"
+                  icon="arrow-square-out"
+                  variant="secondary"
+                  size="sm"
+                  href={`${alvaoWebUrl.replace(/\/$/, "")}/Ticket/${String(report.ticketId)}`}
+                />
+              )}
             </p>
           </div>
           <Replay eventsUrl={`/reports/${report.id}/events`} />

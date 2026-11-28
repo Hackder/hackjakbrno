@@ -15,12 +15,14 @@ the replay). Follow the root
   and `static/` changes restart it and hot-reload open tabs), Tailwind and
   the extension in watch mode.
 - The first start writes `.env` with every variable of `src/server/env.ts`
-  commented out. Without `AUTH_PASSWORD_HASH` the portal is open (everyone
+  commented out: only port, host, database, `NODE_ENV`, the login hash and
+  `TRUST_PROXY_HOPS`. Everything else is a setting in Nastavení (below). Without `AUTH_PASSWORD_HASH` the portal is open (everyone
   acts as admin); `pnpm auth:hash` prints the line that sets the password
   of the built-in account `admin`, which then adds users in Nastavení.
 - `pnpm start`: production (schema push, minified CSS, no watch).
-- Dictation's Whisper engine needs whisper.cpp's `whisper-server` on
-  `WHISPER_URL` (default `http://127.0.0.1:5191/inference`); everything else,
+- Dictation's Whisper engine needs whisper.cpp's `whisper-server` at the
+  URL in Nastavení → Diktování (default `http://127.0.0.1:5191/inference`,
+  the fake ALVAO's port: run one of them elsewhere); everything else,
   the Google engine included, works without it. Once (`data/` is gitignored):
   ```
   brew install whisper.cpp ffmpeg
@@ -75,10 +77,8 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   `pending` → `done` | `unavailable`; a report is never lost or delayed by
   the model, D9). `classify.ts` takes the endpoint as an argument
   (`savedEndpoint()` in `state.ts`, with the timeout) and never imports
-  `state.ts`, so the two do not form an import cycle. The hookup's
-  tunables (grace wait, model timeout, retry interval) are read only
-  through `triageSettings()` in `state.ts`, at use time: constants and an
-  env default today, settings in Nastavení later. The model sees only the text and the technical context
+  `state.ts`, so the two do not form an import cycle. Its tunables (grace
+  wait, model timeout) are settings (section `triage`). The model sees only the text and the technical context
   from the recording (`triage/context.ts`), never the identity (D11). Its
   first token's logprobs over the digits 1-4 give a distribution
   (`triage/classify.ts`), asked `VARIANTS` times with the few-shot examples
@@ -104,18 +104,25 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   per event with the context copied on, plain columns for SQL/Grafana.
   `saveMetrics` does not notify; `/metrics` shows the state at load.
 
-- Severity model settings: `modelSettings(): Promise<ModelSettings>` in
-  `src/server/state.ts` returns `{ baseUrl, apiKey, model, severityPrompt,
-  updatedAt }` for an OpenAI-compatible API (`apiKey` "" = none), the
-  defaults (and the default prompt) until saved. Call it at use time, it
-  reads the database (one row, `model_settings`), so a save in Nastavení
-  applies at once. Edited only on the settings page. Triage uses them;
-  "Otestovat" there (`/actions/model-settings/test`, admin-only like the
-  other model-settings actions) runs the saved model
-  on a fixed sample report and shows the result or the failure reason on
-  that tab only (view state, not stored). The default prompt is ONIS's
-  digit prompt (`triage/prompt.ts`); an edited one must still make the
-  model answer one digit 1-4.
+- Settings: every operational setting (the severity model and its
+  prompt, the triage timings, the ALVAO connection, the tickets' fields,
+  Whisper's URL) is declared once in `src/server/settings.ts` (`SECTIONS`:
+  section → field: kind, Czech label and hint, default; kinds text, url,
+  secret, prose, number, duration). Nastavení renders one form per section
+  from it (admin-only, `/actions/settings?section=`), validates with the
+  schema derived from it, and stores only values that differ from the
+  default (table `settings`, key `section.field`, JSON value). Read them
+  with `settings()` in `state.ts`, typed (`(await settings()).alvao.url`),
+  at use time: cached until the next save, so a save applies without a
+  restart. Modules that `state.ts` imports (`alvao.tsx`, `classify.ts`)
+  get their settings as arguments. A secret is never rendered, only its
+  last four characters; empty keeps it, Odebrat clears it. A new setting
+  is one entry in `SECTIONS`, nothing else. "Otestovat" in the model's
+  section (`/actions/settings/test-model`) runs the saved model on a fixed
+  sample report and shows the result or the failure reason on that tab
+  only (view state, not stored). The default prompt is ONIS's digit
+  prompt (`triage/prompt.ts`); an edited one must still make the model
+  answer one digit 1-4.
 
 - `src/shared/report.ts` (`ReportInputSchema`) is the contract; `api.ts`
   validates it and exports `type Api` for the extension's `hc<Api>()`.
@@ -129,7 +136,7 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 - The server never waits on an external system: the model and ALVAO are
   background, retried updates of the stored report. After the insert,
   `saveReport` starts the triage and, once it is stored or after
-  the grace time (`triageSettings()`, 3 s), creates the ALVAO ticket (`alvao.tsx`) and
+  the grace time (setting, 3 s), creates the ALVAO ticket (`alvao.tsx`) and
   stores its id (`ticketId`). A suggestion there by then is the ticket's
   priority (`priorityPush` "pushed"); otherwise ALVAO's default, and when
   the report later has both a suggestion and a ticket (after either one,
@@ -138,10 +145,11 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   neither the default nor ours: someone changed it in ALVAO, which wins
   (`priorityPush` "leftToOnis", logged, not retried). When ALVAO fails the
   error is logged and the report waits for a retry pass: at server start
-  and every 5 minutes, tickets then pushes, oldest first, ending at the
-  first failure (temporary; BACKLOG.md has the proper version).
-  Locally the `ALVAO_*`
-  defaults point at the fake ALVAO (`pnpm --filter @hack/alvao dev`).
+  and every retry interval (setting, 5 min; a save of the ALVAO or ticket
+  settings runs a pass at once), tickets then pushes, oldest first, ending
+  at the first failure (temporary; BACKLOG.md has the proper version).
+  The ALVAO defaults point at the fake ALVAO (`pnpm --filter @hack/alvao
+  dev`); with its web URL set, the report detail links to the ticket.
 
 ## Server layout
 
@@ -149,7 +157,8 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 src/shared/report.ts     the report contract (zod), shared with the extension
 src/shared/std.ts        Result and jsonParse
 src/server/main.ts       process start: .env, devices, serve, shutdown
-src/server/env.ts        the only process.env reader; generates .env
+src/server/env.ts        the only process.env reader (bootstrap only); generates .env
+src/server/settings.ts   every setting's definition (Nastavení is built from it)
 src/server/api.ts        the extension's API (CORS for chrome-extension://)
 src/server/identity.ts   who sent a report (a mock user; AD/NIS session later)
 src/server/triage/       priority suggestion: context.ts (from the rrweb
@@ -160,7 +169,7 @@ src/server/triage/       priority suggestion: context.ts (from the rrweb
                          (`pnpm eval:triage`), devset.csv, triage.test.ts
 src/server/state.ts      shared state's only writer and its reads: reports
                          (and their triage, started there), metrics, the
-                         severity model's settings, users
+                         settings, users
 src/server/alvao.tsx     ALVAO REST client: requester lookup, the ticket
                          (description, link to the replay), the priority update
 src/server/transcribe.ts dictation: audio to whisper-server, text back

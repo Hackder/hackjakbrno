@@ -21,12 +21,18 @@ import {
   listReports,
   listUsers,
   metricsByMinute,
-  modelSettings,
   readReportEventsGzip,
-  saveModelSettings,
+  saveSettings,
   savedEndpoint,
   setFinalPriority,
+  settings,
 } from "../state.ts";
+import {
+  SECTION_IDS,
+  type SectionId,
+  fieldsOf,
+  sectionFormSchema,
+} from "../settings.ts";
 import { classifySample } from "../triage/classify.ts";
 import { PRIORITIES } from "../triage/decision.ts";
 import { exhaustiveCheck } from "../utils.ts";
@@ -139,6 +145,7 @@ async function View({
           sessionId={sessionId}
           account={shown}
           report={await findReport(view.page.id)}
+          alvaoWebUrl={(await settings()).alvao.webUrl}
         />
       );
     case "metrics":
@@ -162,7 +169,7 @@ async function View({
           sessionId={sessionId}
           account={account}
           forms={view.page.forms}
-          model={admin ? await modelSettings() : null}
+          settings={admin ? await settings() : null}
           modelTest={view.page.modelTest}
           gate={
             deviceId === null
@@ -252,20 +259,14 @@ const ReportsQuerySchema = z
     onlyErrors: errors !== undefined,
   }));
 
-const ModelSettingsFormSchema = z.object({
-  baseUrl: z
-    .string()
-    .trim()
-    .pipe(
-      z.url({
-        protocol: /^https?$/,
-        error: "Zadejte adresu začínající http:// nebo https://.",
-      }),
-    ),
-  apiKey: z.string().trim(),
-  model: z.string().trim().min(1, "Zadejte název modelu."),
-  severityPrompt: z.string().trim(),
-});
+/** Which section a settings form saves, from its URL; else a 400. */
+function sectionOf(context: Context<AppEnv>): SectionId {
+  const query = z.enum(SECTION_IDS).safeParse(context.req.query("section"));
+  if (!query.success) {
+    throw new HTTPException(400, { message: "Neznámá část nastavení." });
+  }
+  return query.data;
+}
 
 /** What the app is built with; src/server/main.ts passes the environment's. */
 export interface AppOptions {
@@ -444,31 +445,40 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
   // and a retry of it (same request id) is not run again.
   app.use("/actions/*", busyActions());
 
-  // The severity model's settings form; an empty key keeps the stored one.
-  app.post("/actions/model-settings", async (context) => {
+  // A settings section's form (`?section=`); an empty secret keeps the
+  // stored one.
+  app.post("/actions/settings", async (context) => {
     const session = await viewSessionOf(context.req);
-    const form = ModelSettingsFormSchema.safeParse(
+    const section = sectionOf(context);
+    const form = sectionFormSchema(section).safeParse(
       await readSignals(context.req),
     );
     if (form.success) {
-      const { apiKey, ...rest } = form.data;
-      await saveModelSettings(apiKey === "" ? rest : form.data);
+      await saveSettings(section, form.data);
     }
     setForm(
       session,
-      "model",
+      section,
       form.success ? savedForm() : invalidForm(form.error),
     );
     return context.body(null, 204);
   });
 
-  app.post("/actions/remove-model-api-key", async (context) => {
-    await saveModelSettings({ apiKey: "" });
+  app.post("/actions/settings/remove-secret", async (context) => {
+    const section = sectionOf(context);
+    const field = context.req.query("field");
+    const isSecret = fieldsOf(section).some(
+      ([name, definition]) => name === field && definition.kind === "secret",
+    );
+    if (field === undefined || !isSecret) {
+      throw new HTTPException(400, { message: "Neznámé pole." });
+    }
+    await saveSettings(section, { [field]: "" });
     return context.body(null, 204);
   });
 
   // Runs the saved model on a sample report; the result shows on this tab.
-  app.post("/actions/model-settings/test", async (context) => {
+  app.post("/actions/settings/test-model", async (context) => {
     const session = await viewSessionOf(context.req);
     const result = await classifySample(await savedEndpoint());
     mutateView(session, (view) => {

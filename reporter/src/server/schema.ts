@@ -127,15 +127,11 @@ export const devices = sqliteTable("devices", {
 });
 
 /**
- * The severity model's settings (`modelSettings` in src/server/state.ts):
- * one row, id 1, missing until the first save. Typed columns rather than a
- * key-value table: the reader gets a typed row without parsing.
+ * The settings edited in Nastavení (src/server/settings.ts declares them):
+ * key `section.field`, value its JSON. Only those that differ from their
+ * default are stored; written and read only by src/server/state.ts.
  */
-export const modelSettings = sqliteTable("model_settings", {
-  id: integer("id").primaryKey(),
-  baseUrl: text("base_url").notNull(),
-  apiKey: text("api_key").notNull(),
-  model: text("model").notNull(),
-  severityPrompt: text("severity_prompt").notNull(),
-  updatedAtMs: integer("updated_at_ms").notNull(),
+export const settings = sqliteTable("settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
 });

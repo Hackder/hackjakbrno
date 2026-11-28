@@ -152,7 +152,7 @@ export function TextField({
 }: FieldProps & {
   name: string;
   value: string;
-  type?: "text" | "url" | "password";
+  type?: "text" | "url" | "password" | "number";
   id?: string;
   required?: boolean;
   autocomplete?: string;

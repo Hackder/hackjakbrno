@@ -3,7 +3,9 @@ import { z } from "zod/v4";
 import { PASSWORD_HASH } from "./auth/password.ts";
 
 // The only module that reads the process environment. Node loads `.env`
-// into it (`--env-file-if-exists`, see package.json) before this runs.
+// into it (`--env-file-if-exists`, see package.json) before this runs. Only
+// what the server needs before it has a database, or must not be editable
+// in the portal, is here; every other setting is in src/server/settings.ts.
 
 export const envSchema = z.object({
   // Unset means production: the dev overlay, hot reload and the generated
@@ -30,43 +32,6 @@ export const envSchema = z.object({
     .default("file:./data/reporter.db")
     .describe("Database: a local libSQL/SQLite file"),
 
-  PORTAL_URL: z
-    .url()
-    .default("http://127.0.0.1:5190")
-    .describe(
-      "Address of this portal as IT staff open it, for links in tickets",
-    ),
-
-  // ALVAO Service Desk, where every report becomes a ticket. The defaults
-  // are the demo's fake ALVAO (alvao/ in the repository).
-  ALVAO_URL: z
-    .url()
-    .default("http://127.0.0.1:5191/AlvaoRestApi/v1")
-    .describe("ALVAO: REST API base URL, ending in /AlvaoRestApi/v1"),
-  ALVAO_USER: z
-    .string()
-    .min(1)
-    .default("reporter")
-    .describe(
-      "ALVAO: application account (HTTP Basic) that creates the tickets",
-    ),
-  ALVAO_PASSWORD: z
-    .string()
-    .default("reporter")
-    .describe("ALVAO: password of that account"),
-  ALVAO_SERVICE_ID: z.coerce
-    .number()
-    .int()
-    .default(1)
-    .describe("ALVAO: id of the service the tickets are filed in"),
-  ALVAO_REQUESTER: z
-    .string()
-    .min(1)
-    .default("Petr Křápek")
-    .describe(
-      "ALVAO: requester of the tickets, a name ALVAO's requester search finds",
-    ),
-
   // Login
   AUTH_PASSWORD_HASH: z
     .string()
@@ -91,25 +56,6 @@ export const envSchema = z.object({
     .describe(
       "Reverse proxies in front of the app that append to X-Forwarded-For; 0 uses the connection's address as the client IP",
     ),
-
-  WHISPER_URL: z
-    .url()
-    .default("http://127.0.0.1:5191/inference")
-    .describe("Dictation: inference URL of whisper.cpp's whisper-server"),
-
-  // Triage (src/server/triage/): the model itself is set in the portal
-  // (Nastavení → Model závažnosti). Without it reports still arrive, unrated.
-  // Generous: the first call loads the model into memory, which takes
-  // seconds to tens of seconds; nobody waits on it (it runs after the
-  // report is stored).
-  TRIAGE_TIMEOUT_MS: z.coerce
-    .number()
-    .int()
-    .positive()
-    .default(60_000)
-    .describe(
-      "Triage: how long to wait for the model before leaving the priority to ONIS",
-    ),
 });
 
 export type AppEnvOutput = Readonly<z.output<typeof envSchema>>;
@@ -124,6 +70,7 @@ function renderDefaultDotEnv(): string {
   });
   const lines: string[] = [
     "# Generated from src/server/env.ts. Uncomment a line to override its default.",
+    "# Everything else (model, ALVAO, dictation, timings) is set in the portal: Nastavení.",
     "",
   ];
   for (const key of envSchema.keyof().options) {

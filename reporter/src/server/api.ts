@@ -8,7 +8,7 @@ import { MetricBatchSchema } from "../shared/metrics.ts";
 import { ReportInputSchema } from "../shared/report.ts";
 import { identityOf } from "./identity.ts";
 import { listManuals, manualPdf, searchManuals } from "./manuals.ts";
-import { saveMetrics, saveReport } from "./state.ts";
+import { saveMetrics, saveReport, settings } from "./state.ts";
 import { transcribe } from "./transcribe.ts";
 
 // The extension's API, called from its background service worker through
@@ -100,7 +100,12 @@ export const api = new Hono()
       rejectInvalid("Neplatná nahrávka"),
     ),
     async (context) =>
-      context.json({ text: await transcribe(context.req.valid("form").audio) }),
+      context.json({
+        text: await transcribe(
+          context.req.valid("form").audio,
+          (await settings()).dictation.whisperUrl,
+        ),
+      }),
   )
   // The Návody tab: the list, full-text search, and a manual's PDF (shown
   // in an iframe on the NIS page, so it may be framed).

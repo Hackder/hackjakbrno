@@ -1,22 +1,24 @@
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
 import { jsonParse } from "../shared/std.ts";
-import { env } from "./env.ts";
 
 // Dictation's Whisper engine: whisper.cpp's whisper-server turns the
 // recording into Czech text. The audio is only forwarded, never stored.
 
 const WhisperAnswerSchema = z.object({ text: z.string() });
 
-/** The recognised text; "" for silence. */
-export async function transcribe(audio: File): Promise<string> {
+/** The recognised text; "" for silence. `whisperUrl` is a setting. */
+export async function transcribe(
+  audio: File,
+  whisperUrl: string,
+): Promise<string> {
   const body = new FormData();
   body.set("file", audio);
   body.set("language", "cs");
   body.set("response_format", "json");
   let response;
   try {
-    response = await fetch(env.WHISPER_URL, { method: "POST", body });
+    response = await fetch(whisperUrl, { method: "POST", body });
   } catch {
     throw new HTTPException(503, {
       message: "Přepis řeči není dostupný. Napište text ručně.",

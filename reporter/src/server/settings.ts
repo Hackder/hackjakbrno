@@ -1,0 +1,336 @@
+import { z } from "zod/v4";
+import { jsonParse } from "../shared/std.ts";
+import { exhaustiveCheck } from "./utils.ts";
+import { SYSTEM_PROMPT } from "./triage/prompt.ts";
+
+// Every operational setting of the server, declared once: its section of
+// Nastavení, label, hint, kind and default. The settings page, its forms'
+// validation and the typed reader (`settings()` in state.ts) are derived
+// from these; the database stores only what differs from the default
+// (table `settings`, key `section.field`, JSON value). What cannot live in
+// the database (port, database, login hash) stays in env.ts.
+
+interface FieldBase {
+  label: string;
+  hint: string;
+}
+
+/** A string; "" is allowed only when `optional`. */
+interface StringField extends FieldBase {
+  kind: "text" | "url";
+  default: string;
+  optional?: boolean;
+}
+
+/** Write-only: never shown, only its end; "" in the form keeps it. */
+interface SecretField extends FieldBase {
+  kind: "secret";
+  default: string;
+}
+
+/** Long text; saved empty, it is the default again. */
+interface ProseField extends FieldBase {
+  kind: "prose";
+  default: string;
+}
+
+interface NumberField extends FieldBase {
+  kind: "number";
+  default: number;
+  min: number;
+}
+
+/** Stored in milliseconds, edited as whole `unit`s within min..max. */
+interface DurationField extends FieldBase {
+  kind: "duration";
+  unit: "s" | "min";
+  /** Milliseconds. */
+  default: number;
+  min: number;
+  max: number;
+}
+
+export type FieldDefinition =
+  | StringField
+  | SecretField
+  | ProseField
+  | NumberField
+  | DurationField;
+
+interface SectionDefinition {
+  title: string;
+  description: string;
+  fields: Record<string, FieldDefinition>;
+}
+
+export const UNIT_MS = { s: 1000, min: 60_000 };
+
+export const SECTIONS = {
+  // Local by default: the reports stay on the hospital's network
+  // (error-categorization.md, D2).
+  model: {
+    title: "Model závažnosti",
+    description:
+      "Jazykový model, který posuzuje závažnost příchozích hlášení, přes rozhraní kompatibilní s OpenAI. Otestovat pošle uloženému modelu vzorové hlášení a ukáže jeho návrh.",
+    fields: {
+      baseUrl: {
+        kind: "url",
+        label: "Adresa API",
+        hint: "Např. https://api.openai.com/v1 nebo adresa modelu v nemocnici.",
+        default: "http://127.0.0.1:11434/v1",
+      },
+      model: {
+        kind: "text",
+        label: "Model",
+        hint: "Název modelu tak, jak ho zná server.",
+        default: "qwen3:8b",
+      },
+      apiKey: {
+        kind: "secret",
+        label: "API klíč",
+        hint: "Místní modely ho často nepotřebují.",
+        default: "",
+      },
+      prompt: {
+        kind: "prose",
+        label: "Prompt pro závažnost",
+        hint: "Systémový prompt modelu. Musí model vést k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká). Když pole vymažete a uložíte, vrátí se výchozí.",
+        default: SYSTEM_PROMPT,
+      },
+    },
+  },
+  triage: {
+    title: "Posuzování",
+    description:
+      "Kdy hlášení čeká na návrh priority. Hlášení se uloží vždy hned; model ani ALVAO ho nezdrží.",
+    fields: {
+      // A warm local model answers in about 2.5 s, so the ticket is usually
+      // created with its priority; a later suggestion follows as an update.
+      graceMs: {
+        kind: "duration",
+        unit: "s",
+        label: "Čekání tiketu na návrh",
+        hint: "Jak dlouho nový tiket v ALVAO čeká na návrh priority; pozdější návrh se do tiketu doplní.",
+        default: 3000,
+        min: 0,
+        max: 60,
+      },
+      // Generous: the first call loads the model into memory.
+      timeoutMs: {
+        kind: "duration",
+        unit: "s",
+        label: "Časový limit modelu",
+        hint: "Celá odpověď modelu na jedno hlášení; po něm zůstane priorita na ONIS. První volání model teprve načítá.",
+        default: 60_000,
+        min: 1,
+        max: 600,
+      },
+    },
+  },
+  // The defaults are the demo's fake ALVAO (alvao/ in the repository).
+  alvao: {
+    title: "ALVAO",
+    description:
+      "Service Desk, kde z každého hlášení vznikne tiket. Když ALVAO neodpovídá, hlášení počká na další pokus.",
+    fields: {
+      url: {
+        kind: "url",
+        label: "Adresa REST API",
+        hint: "Končí /AlvaoRestApi/v1.",
+        default: "http://127.0.0.1:5191/AlvaoRestApi/v1",
+      },
+      webUrl: {
+        kind: "url",
+        label: "Adresa webu ALVAO",
+        hint: "Pro odkazy „Otevřít v ALVAO“ (adresa/Ticket/číslo). Prázdné: bez odkazů.",
+        default: "http://127.0.0.1:5191",
+        optional: true,
+      },
+      user: {
+        kind: "text",
+        label: "Uživatel",
+        hint: "Aplikační účet (HTTP Basic), který tikety zakládá.",
+        default: "reporter",
+      },
+      password: {
+        kind: "secret",
+        label: "Heslo",
+        hint: "Heslo toho účtu.",
+        default: "reporter",
+      },
+      timeoutMs: {
+        kind: "duration",
+        unit: "s",
+        label: "Časový limit volání",
+        hint: "Jak dlouho čekat na jednu odpověď ALVAO.",
+        default: 10_000,
+        min: 1,
+        max: 120,
+      },
+      retryIntervalMs: {
+        kind: "duration",
+        unit: "min",
+        label: "Opakování po výpadku",
+        hint: "Jak často znovu zkusit tikety a priority, které ALVAO nepřijalo.",
+        default: 5 * 60_000,
+        min: 1,
+        max: 1440,
+      },
+    },
+  },
+  tickets: {
+    title: "Tikety",
+    description: "Co tiket v ALVAO obsahuje a za koho se zakládá.",
+    fields: {
+      serviceId: {
+        kind: "number",
+        label: "Služba",
+        hint: "Id služby v ALVAO, do které tikety patří.",
+        default: 1,
+        min: 1,
+      },
+      requester: {
+        kind: "text",
+        label: "Žadatel",
+        hint: "Jméno, které najde vyhledávání žadatelů v ALVAO.",
+        default: "Petr Křápek",
+      },
+      portalUrl: {
+        kind: "url",
+        label: "Adresa portálu",
+        hint: "Adresa tohoto portálu, jak ji otevírá IT; z ní je odkaz na záznam v tiketu.",
+        default: "http://127.0.0.1:5190",
+      },
+    },
+  },
+  dictation: {
+    title: "Diktování",
+    description:
+      "Přepis řeči na text v rozšíření (engine Whisper). Engine Google tento server nepotřebuje.",
+    fields: {
+      whisperUrl: {
+        kind: "url",
+        label: "Adresa whisper-server",
+        hint: "Inference URL whisper.cpp serveru.",
+        default: "http://127.0.0.1:5191/inference",
+      },
+    },
+  },
+} as const satisfies Record<string, SectionDefinition>;
+
+export type SectionId = keyof typeof SECTIONS;
+
+type Fields<S extends SectionId> = (typeof SECTIONS)[S]["fields"];
+type ValueOf<F> = F extends { kind: "number" | "duration" } ? number : string;
+
+/** Every setting, by section and field, typed by its kind. */
+export type Settings = {
+  [S in SectionId]: { [K in keyof Fields<S>]: ValueOf<Fields<S>[K]> };
+};
+
+export type SettingValue = string | number;
+
+// SAFETY: the keys of SECTIONS.
+export const SECTION_IDS = Object.keys(SECTIONS) as SectionId[];
+
+/** A section's fields as [name, definition] pairs, in declaration order. */
+export function fieldsOf(section: SectionId): [string, FieldDefinition][] {
+  const fields: Record<string, FieldDefinition> = SECTIONS[section].fields;
+  return Object.entries(fields);
+}
+
+/**
+ * The settings from the stored values (`section.field` -> JSON); a value
+ * missing or not of its field's kind is the default.
+ */
+export function settingsFrom(stored: Map<string, string>): Settings {
+  const sections = SECTION_IDS.map((section) => [
+    section,
+    Object.fromEntries(
+      fieldsOf(section).map(([name, field]) => {
+        const json = jsonParse(stored.get(`${section}.${name}`) ?? "null");
+        const numeric = field.kind === "number" || field.kind === "duration";
+        const kind = numeric ? z.number() : z.string();
+        const value = kind.safeParse(json.ok ? json.value : null);
+        return [name, value.success ? value.data : field.default];
+      }),
+    ),
+  ]);
+  // SAFETY: every section and field of SECTIONS, each of its kind's type.
+  return Object.fromEntries(sections) as Settings;
+}
+
+const HTTP_URL = z.url({
+  protocol: /^https?$/,
+  error: "Zadejte adresu začínající http:// nebo https://.",
+});
+
+// A form field's value as stored: trimmed text, or a whole number (a
+// duration in its unit, stored in milliseconds).
+function fieldSchema(field: FieldDefinition): z.ZodType<SettingValue> {
+  switch (field.kind) {
+    case "secret":
+      return z.string().trim();
+    case "text":
+      return z
+        .string()
+        .trim()
+        .min(field.optional === true ? 0 : 1, "Vyplňte toto pole.");
+    case "url":
+      return z
+        .string()
+        .trim()
+        .pipe(field.optional === true ? z.literal("").or(HTTP_URL) : HTTP_URL);
+    case "prose":
+      return z
+        .string()
+        .trim()
+        .transform((value) => (value === "" ? field.default : value));
+    case "number":
+    case "duration": {
+      const unit = field.kind === "duration" ? UNIT_MS[field.unit] : 1;
+      const max = field.kind === "duration" ? field.max : Infinity;
+      return z
+        .string()
+        .trim()
+        .min(1, "Zadejte celé číslo.")
+        .transform(Number)
+        .pipe(
+          z
+            .number({ error: "Zadejte celé číslo." })
+            .int("Zadejte celé číslo.")
+            .min(field.min, `Nejméně ${String(field.min)}.`)
+            .max(max, `Nejvýše ${String(max)}.`),
+        )
+        .transform((value) => value * unit);
+    }
+    default:
+      return exhaustiveCheck(field);
+  }
+}
+
+/**
+ * A section's form: every field, validated and converted to its stored
+ * value. A secret left empty is dropped: it keeps the stored one.
+ */
+export function sectionFormSchema(
+  section: SectionId,
+): z.ZodType<Record<string, SettingValue>> {
+  const fields = fieldsOf(section);
+  const secrets = new Set(
+    fields.filter(([, field]) => field.kind === "secret").map(([name]) => name),
+  );
+  return z
+    .object(
+      Object.fromEntries(
+        fields.map(([name, field]) => [name, fieldSchema(field)]),
+      ),
+    )
+    .transform((values) =>
+      Object.fromEntries(
+        Object.entries(values).filter(
+          ([name, value]) => !secrets.has(name) || value !== "",
+        ),
+      ),
+    );
+}

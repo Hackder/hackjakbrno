@@ -191,7 +191,8 @@ export async function saveReport(
     throw error;
   }
   notify();
-  const work = Promise.all([triageAndFile(id, input), indexReportLogged(id)]);
+  const indexed = indexReportLogged(id);
+  const work = Promise.all([triageAndFile(id, input, indexed), indexed]);
   background.add(work);
   void work.finally(() => background.delete(work));
   return id;
@@ -225,7 +226,11 @@ async function readEvents(replayKey: string): Promise<RrwebEvent[]> {
 // stored or the grace time (settings: model) has passed, whichever comes
 // first. Resolves when both are done too, so `whenIdle` waits for them.
 // Never throws.
-async function triageAndFile(id: number, input: ReportInput): Promise<void> {
+async function triageAndFile(
+  id: number,
+  input: ReportInput,
+  indexed: Promise<void>,
+): Promise<void> {
   const judged = Promise.all([triage(id, input), generateTitle(id, input)]);
   try {
     const { graceMs } = (await settings()).model;
@@ -233,6 +238,9 @@ async function triageAndFile(id: number, input: ReportInput): Promise<void> {
   } catch (error) {
     console.error(`Report ${String(id)}: reading the settings failed`, error);
   }
+  // The ticket lists similar reports, which needs this one in the search:
+  // usually done by now, else waited for as long as the search itself.
+  await Promise.race([indexed, sleep(SIMILAR_TICKET_WAIT_MS)]);
   await fileTicketLogged(id);
   await judged;
 }
@@ -240,12 +248,18 @@ async function triageAndFile(id: number, input: ReportInput): Promise<void> {
 // Reports whose ticket is being created; a report is never sent twice at once.
 const filing = new Set<number>();
 
+/** Similar reports a new ticket lists at most, and how long the search may take. */
+const SIMILAR_TICKET_LIMIT = 3;
+const SIMILAR_TICKET_WAIT_MS = 1500;
+
 // Creates the ALVAO ticket of report `id` unless it has one or is being
 // filed, with the suggestion as its priority and the title as its name if
 // there are ones already, and stores the ticket's id. A suggestion or title
 // stored meanwhile is pushed after.
 // Throws when ALVAO fails; the report then stays without a ticket until a
-// retry pass.
+// retry pass. The attempt is counted before the call, so the next one looks
+// for a ticket this one may have created (createTicket) and never files a
+// second.
 async function fileTicket(id: number): Promise<void> {
   if (filing.has(id)) {
     return;
@@ -256,16 +270,45 @@ async function fileTicket(id: number): Promise<void> {
     if (row === undefined || row.ticketId !== null) {
       return;
     }
+    // The ticket lists the most similar reports when the search answers in
+    // time (it is not worth holding up the ticket).
+    const [events, attachmentCount, similar] = await Promise.all([
+      readEvents(row.replayKey),
+      db.$count(reportAttachments, eq(reportAttachments.reportId, id)),
+      Promise.race([similarReports(id), sleep(SIMILAR_TICKET_WAIT_MS, null)]),
+    ]);
+    await db
+      .update(reports)
+      .set({
+        ticketAttempts: row.ticketAttempts + 1,
+        ticketAttemptAtMs: Temporal.Now.instant().epochMilliseconds,
+      })
+      .where(eq(reports.id, id));
+    const retry = row.ticketAttempts > 0;
     const ticketId = await createTicket(await settings(), id, {
-      ...row,
-      events: await readEvents(row.replayKey),
+      ...toReport(row),
+      events,
+      attachmentCount,
+      similar: (similar ?? [])
+        .slice(0, SIMILAR_TICKET_LIMIT)
+        .map(({ report, reason }) => ({
+          ...report,
+          sameError: reason === "exact",
+        })),
+      // The replay's object key is unique to the report: its UUID.
+      reference:
+        /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/u.exec(row.replayKey)?.[0] ??
+        row.replayKey,
+      retry,
     });
+    // A ticket found on a retry may lack the suggestion: pushSuggestion
+    // checks it.
     await db
       .update(reports)
       .set({
         ticketId,
-        priorityPush: row.suggestedPriority === null ? null : "pushed",
-        titlePushed: row.title !== null,
+        priorityPush: row.suggestedPriority === null || retry ? null : "pushed",
+        titlePushed: row.title !== null && !retry,
       })
       .where(eq(reports.id, id));
     notify();
@@ -282,6 +325,8 @@ async function fileTicketLogged(id: number): Promise<void> {
     await fileTicket(id);
   } catch (error) {
     console.error(`Report ${String(id)}: no ALVAO ticket`, error);
+    // Wakes waitForTicket: no ticket is coming now.
+    notify();
   }
 }
 
@@ -433,18 +478,37 @@ async function pushTitleLogged(id: number): Promise<void> {
   }
 }
 
+/** The longest a report waits between two attempts at its ticket. */
+const MAX_TICKET_BACKOFF_MS = 60 * 60_000;
+
 // Files the reports without a ticket, then pushes the suggestions, the
-// titles and the attachments not on their tickets yet; oldest first, one at a time. The pass ends at the
-// first failure: ALVAO is probably still down.
+// titles and the attachments not on their tickets yet; oldest first, one at a time. A
+// failure is logged and the pass goes on, so one report ALVAO refuses never
+// holds up the others. Each report backs off on its own: after n attempts
+// it waits 2^(n-1) - 1 retry intervals (every pass, then 1, 3, 7...), at
+// most an hour; a save of the ALVAO settings clears the wait.
 // TEMPORARY: everything at start and every retry interval; see
 // BACKLOG.md ("Retries of external calls") for the proper version.
 async function retryTickets(): Promise<void> {
+  const { retryIntervalMs } = (await settings()).alvao;
+  const now = Temporal.Now.instant().epochMilliseconds;
   const pending = await db
-    .select({ id: reports.id })
+    .select({
+      id: reports.id,
+      attempts: reports.ticketAttempts,
+      attemptAtMs: reports.ticketAttemptAtMs,
+    })
     .from(reports)
     .where(isNull(reports.ticketId))
     .orderBy(asc(reports.id));
-  for (const { id } of pending) {
+  for (const { id, attempts, attemptAtMs } of pending) {
+    const backoffMs = Math.min(
+      retryIntervalMs * (2 ** Math.max(0, attempts - 1) - 1),
+      MAX_TICKET_BACKOFF_MS,
+    );
+    if (attemptAtMs !== null && attemptAtMs + backoffMs > now) {
+      continue;
+    }
     try {
       await fileTicket(id);
     } catch (error) {
@@ -452,7 +516,6 @@ async function retryTickets(): Promise<void> {
         `Report ${String(id)}: no ALVAO ticket, retrying later`,
         error,
       );
-      return;
     }
   }
   const unpushed = await db
@@ -474,7 +537,6 @@ async function retryTickets(): Promise<void> {
         `Report ${String(id)}: priority not on its ALVAO ticket, retrying later`,
         error,
       );
-      return;
     }
   }
   const untitled = await db
@@ -496,7 +558,6 @@ async function retryTickets(): Promise<void> {
         `Report ${String(id)}: title not on its ALVAO ticket, retrying later`,
         error,
       );
-      return;
     }
   }
   const withoutAttachments = await db
@@ -514,7 +575,6 @@ async function retryTickets(): Promise<void> {
         `Report ${String(id)}: attachments not on its ALVAO ticket, retrying later`,
         error,
       );
-      return;
     }
   }
 }
@@ -859,6 +919,48 @@ export async function listReports({
     db.$count(reports, where),
   ]);
   return { reports: rows.map(toReport), total };
+}
+
+/**
+ * The ALVAO ticket of report `id` once it has one, waiting for it up to the
+ * setting (the extension shows its number); null when it does not come in
+ * time, or there is no such report.
+ */
+export async function waitForTicket(id: number): Promise<number | null> {
+  const timeout = AbortSignal.timeout((await settings()).alvao.ticketWaitMs);
+  // Woken by every change and by the timeout; subscribed before the first
+  // read, so no change between a read and the wait is missed.
+  let wake: (() => void) | undefined;
+  const unsubscribe = subscribe(() => wake?.());
+  timeout.addEventListener("abort", () => wake?.());
+  try {
+    for (;;) {
+      const woken = new Promise<void>((resolve) => {
+        wake = resolve;
+      });
+      const [row] = await db
+        .select({
+          ticketId: reports.ticketId,
+          ticketAttempts: reports.ticketAttempts,
+        })
+        .from(reports)
+        .where(eq(reports.id, id));
+      // Done too once an attempt failed: the next is minutes away.
+      const failed =
+        row !== undefined && row.ticketAttempts > 0 && !filing.has(id);
+      if (
+        row === undefined ||
+        row.ticketId !== null ||
+        failed ||
+        timeout.aborted
+      ) {
+        return row?.ticketId ?? null;
+      }
+      await woken;
+    }
+  } finally {
+    unsubscribe();
+  }
 }
 
 /** One report, or null when there is none with that id. */
@@ -1395,6 +1497,12 @@ export async function saveSettings(
   cachedSettings = null;
   if (system === "alvao") {
     ticketPriorities.clear();
+    // The connection may be fixed now: every report without a ticket is
+    // tried in the pass below, whatever its backoff.
+    await db
+      .update(reports)
+      .set({ ticketAttemptAtMs: null })
+      .where(isNull(reports.ticketId));
   }
   notify();
   if (system === "alvao" || system === "search") {

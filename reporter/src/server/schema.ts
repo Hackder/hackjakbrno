@@ -50,10 +50,28 @@ export const reports = sqliteTable(
     nisDepartment: text("nis_department")
       .notNull()
       .default(sql`''`),
+    // The patient open in the NIS (ReportInput); "": none, unknown, or from before.
+    patientName: text("patient_name")
+      .notNull()
+      .default(sql`''`),
+    patientBirthNumber: text("patient_birth_number")
+      .notNull()
+      .default(sql`''`),
+    patientId: text("patient_id")
+      .notNull()
+      .default(sql`''`),
     /** JSON: the help suggestion the user saw (HintResponseSchema); null: none. */
     hint: text("hint"),
     /** The report's ticket in ALVAO; null until it is created, or when that failed. */
     ticketId: integer("ticket_id"),
+    /**
+     * Calls made to create the ticket, each counted before it is made: after
+     * one, ALVAO may have the ticket although the call failed (a timeout),
+     * so the next looks for it first (alvao.tsx).
+     */
+    ticketAttempts: integer("ticket_attempts").notNull().default(zero),
+    /** When the last of those began; null: none, or retry at the next pass. */
+    ticketAttemptAtMs: integer("ticket_attempt_at_ms"),
     /** The replay's object (gzipped JSON of the rrweb events). */
     replayKey: text("replay_key").notNull(),
     // Read off the events once, at ingest (`saveReport`), for the list.

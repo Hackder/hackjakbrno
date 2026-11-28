@@ -118,6 +118,16 @@ export default defineBackground(() => {
         ).then(sendResponse);
         return true;
       }
+      case "ticket":
+        // The server answers within its own wait; this only bounds a hung call.
+        void client.api.report[":id"].ticket
+          .$get(
+            { param: { id: String(message.data.id) } },
+            { init: { signal: AbortSignal.timeout(65_000) } },
+          )
+          .then((response) => response.json())
+          .then(sendResponse, () => sendResponse(null));
+        return true;
       case "transcribe": {
         const { audio, mimeType } = message.data;
         const file = new File([Uint8Array.fromBase64(audio)], "diktat.webm", {

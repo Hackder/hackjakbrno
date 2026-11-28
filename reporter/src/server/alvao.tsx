@@ -2,18 +2,24 @@ import { z } from "zod/v4";
 import {
   ConsoleErrorSchema,
   FailedRequestSchema,
+  patientLabel,
   type ReportInput,
 } from "../shared/report.ts";
+import type { HintResponse } from "../shared/hint.ts";
 import { jsonParse } from "../shared/std.ts";
 import type { Settings } from "./settings.ts";
 import { PRIORITIES, type Priority } from "./triage/decision.ts";
 
 // ALVAO Service Desk, the hospital's helpdesk: every report becomes a
 // ticket there, created through its REST API v1.4 by an application
-// account (HTTP Basic). The ticket carries the user's text, the page, the
-// errors, and links to the replay in this portal. The connection and the
+// account (HTTP Basic). The ticket carries everything the report has (who,
+// where, when, the patient, the user's text, the help they saw, the errors,
+// similar reports) and links to the replay in this portal. The connection and the
 // ticket's fields are settings (system alvao), passed in by
 // state.ts at use time.
+
+/** The hospital's time zone: the report time in the ticket. */
+const ZONE = "Europe/Prague";
 
 /** Errors of each kind listed in the ticket; the replay shows them all. */
 const LISTED_ERRORS = 10;
@@ -118,13 +124,66 @@ function ticketName({
   return name.length > 100 ? `${name.slice(0, 99)}…` : name;
 }
 
+/** ALVAO's own tag of a ticket: "T48213SD". */
+export function ticketTag(ticketId: number): string {
+  return `T${String(ticketId)}SD`;
+}
+
+/** A report like the one filed (search/), as its ticket lists it. */
+export interface SimilarTicket {
+  id: number;
+  ticketId: number | null;
+  title: string | null;
+  message: string;
+  pageTitle: string;
+  /** The same error signature ("stejná chyba"), not only alike. */
+  sameError: boolean;
+}
+
+/**
+ * What a ticket is made of: the report as stored (its events read back),
+ * and what filing found out about it.
+ */
+export interface TicketReport extends Omit<
+  ReportInput,
+  "attachments" | "hint"
+> {
+  createdAt: Temporal.Instant;
+  title: string | null;
+  suggestedPriority: Priority | null;
+  // Who sent it (identity.ts); null on reports from before.
+  reporterName?: string | null;
+  reporterLogin?: string | null;
+  reporterRole?: string | null;
+  reporterDepartment?: string | null;
+  reporterWorkstation?: string | null;
+  nisVersion?: string | null;
+  /** The help suggestion the user saw. */
+  hint?: HintResponse | null;
+  attachmentCount?: number;
+  similar?: SimilarTicket[];
+  /**
+   * Unique to the report, written into the ticket: an earlier call that
+   * failed after ALVAO created the ticket left it there to be found.
+   */
+  reference: string;
+  /** An earlier call was made: look for its ticket before creating one. */
+  retry?: boolean;
+}
+
 interface DescriptionProps {
   id: number;
-  report: Omit<ReportInput, "attachments">;
+  report: TicketReport;
   portalUrl: string;
 }
 
+// The ticket's description: a table of the key facts, then the user's text,
+// the help they saw, the errors, the similar reports. Plain HTML that
+// ALVAO's editor keeps: tables, headings, lists, links.
 function Description({ id, report, portalUrl }: DescriptionProps) {
+  function portal(path: string): string {
+    return new URL(path, portalUrl).href;
+  }
   const failedRequests = report.events.flatMap((event) => {
     const parsed = FailedRequestSchema.safeParse(event);
     return parsed.success
@@ -142,8 +201,58 @@ function Description({ id, report, portalUrl }: DescriptionProps) {
         ]
       : [];
   });
+  const facts: [string, string | null | undefined][] = [
+    [
+      "Nahlášeno",
+      report.createdAt.toZonedDateTimeISO(ZONE).toLocaleString("cs-CZ", {
+        dateStyle: "medium",
+        timeStyle: "medium",
+      }),
+    ],
+    [
+      "Uživatel NIS",
+      `${report.nisUser === undefined || report.nisUser === "" ? "neznámý" : report.nisUser}${
+        report.nisDepartment === undefined || report.nisDepartment === ""
+          ? ""
+          : `, oddělení ${report.nisDepartment}`
+      }`,
+    ],
+    [
+      "Nahlásil(a)",
+      report.reporterName == null
+        ? null
+        : `${report.reporterName} (${report.reporterLogin ?? ""})`,
+    ],
+    ["Role", report.reporterRole],
+    ["Pracoviště", report.reporterDepartment],
+    ["Stanice", report.reporterWorkstation],
+    ["Pacient", patientLabel(report)],
+    ["Obrazovka", report.pageTitle],
+    ["Adresa", report.pageUrl],
+    ["Verze NIS", report.nisVersion],
+    ["Prohlížeč", report.userAgent],
+    ["Odhad závažnosti", report.suggestedPriority],
+    ["Přílohy", String(report.attachmentCount ?? 0)],
+  ];
+  const { hint, similar = [] } = report;
   return (
     <>
+      <table>
+        {facts.map(([label, value]) =>
+          value == null || value === "" ? null : (
+            <tr key={label}>
+              <th>{label}</th>
+              <td>{value}</td>
+            </tr>
+          ),
+        )}
+      </table>
+      <p>
+        <a href={portal(`/reports/${String(id)}`)}>
+          Záznam obrazovky před nahlášením (hlášení č. {id})
+        </a>
+      </p>
+      <h3>Popis od uživatele</h3>
       {report.message === "" ? (
         <p>
           <i>Uživatel nepřipsal popis.</i>
@@ -151,71 +260,102 @@ function Description({ id, report, portalUrl }: DescriptionProps) {
       ) : (
         <p style={{ whiteSpace: "pre-line" }}>{report.message}</p>
       )}
+      {hint != null && hint.status === "hint" && (
+        <>
+          <h3>Nápověda, kterou uživatel viděl</h3>
+          <p>{hint.text}</p>
+          {hint.steps.length > 0 && (
+            <ol>
+              {hint.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          )}
+          {hint.manuals.length > 0 && (
+            <ul>
+              {hint.manuals.map((manual) => (
+                <li key={manual.url}>
+                  <a href={portal(manual.url)}>
+                    {manual.label === ""
+                      ? manual.title
+                      : `${manual.title}, ${manual.label}`}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+      <h3>Neúspěšné požadavky: {failedRequests.length}</h3>
+      {failedRequests.length > 0 && (
+        <ul>
+          {failedRequests.slice(-LISTED_ERRORS).map((request) => (
+            <li key={request.at}>
+              {request.status === 0 ? "bez odpovědi" : request.status}{" "}
+              {request.method} {request.url}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3>Chyby v konzoli: {consoleErrors.length}</h3>
+      {consoleErrors.length > 0 && (
+        <ul>
+          {consoleErrors.slice(-LISTED_ERRORS).map((error) => (
+            <li key={error.at}>{error.text.slice(0, 500)}</li>
+          ))}
+        </ul>
+      )}
+      {similar.length > 0 && (
+        <>
+          <h3>Podobná hlášení</h3>
+          <ul>
+            {similar.map((other) => (
+              <li key={other.id}>
+                {other.ticketId === null
+                  ? "bez tiketu"
+                  : ticketTag(other.ticketId)}
+                {": "}
+                <a href={portal(`/reports/${String(other.id)}`)}>
+                  {ticketName(other)} (hlášení č. {other.id})
+                </a>
+                {other.sameError ? ", stejná chyba" : ""}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <p>
-        <a href={new URL(`/reports/${String(id)}`, portalUrl).href}>
-          Záznam obrazovky před nahlášením (hlášení č. {id})
-        </a>
+        <small>Značka hlášení: {report.reference}</small>
       </p>
-      <table>
-        <tr>
-          <th>Obrazovka</th>
-          <td>{report.pageTitle}</td>
-        </tr>
-        <tr>
-          <th>Adresa</th>
-          <td>{report.pageUrl}</td>
-        </tr>
-        <tr>
-          <th>Uživatel NIS</th>
-          <td>
-            {report.nisUser === undefined || report.nisUser === ""
-              ? "neznámý"
-              : report.nisUser}
-            {report.nisDepartment === undefined || report.nisDepartment === ""
-              ? ""
-              : `, oddělení ${report.nisDepartment}`}
-          </td>
-        </tr>
-        <tr>
-          <th>Prohlížeč</th>
-          <td>{report.userAgent}</td>
-        </tr>
-      </table>
-      <p>
-        <b>Neúspěšné požadavky: {failedRequests.length}</b>
-      </p>
-      <ul>
-        {failedRequests.slice(-LISTED_ERRORS).map((request) => (
-          <li key={request.at}>
-            {request.status === 0 ? "bez odpovědi" : request.status}{" "}
-            {request.method} {request.url}
-          </li>
-        ))}
-      </ul>
-      <p>
-        <b>Chyby v konzoli: {consoleErrors.length}</b>
-      </p>
-      <ul>
-        {consoleErrors.slice(-LISTED_ERRORS).map((error) => (
-          <li key={error.at}>{error.text.slice(0, 500)}</li>
-        ))}
-      </ul>
     </>
   );
 }
 
 /**
  * Creates the ticket of report `id`, with the model's suggestion as its
- * priority when there is one (else ALVAO's default); returns its id.
+ * priority when there is one (else ALVAO's default); returns its id. On a
+ * retry, a ticket an earlier call created (its reference in the
+ * description) is returned instead: one ticket per report. GET /tickets
+ * with an OData $filter, as the fake ALVAO takes it; not yet tried against
+ * the hospital's ALVAO.
  */
 export async function createTicket(
   { alvao }: Settings,
   id: number,
-  report: Omit<ReportInput, "attachments" | "hint"> & {
-    title: string | null;
-    suggestedPriority: Priority | null;
-  },
+  report: TicketReport,
 ): Promise<number> {
+  if (report.retry === true) {
+    const literal = encodeURIComponent(report.reference.replaceAll("'", "''"));
+    const { value } = await call(
+      alvao,
+      `/tickets?$filter=contains(descriptionHtml,'${literal}')&$top=1`,
+      z.object({ value: z.array(TicketSchema) }),
+    );
+    const existing = value[0];
+    if (existing !== undefined) {
+      return existing.id;
+    }
+  }
   // The requester: the person whose login is the NIS user who sent the
   // report (exactly: a login is a code, never a fuzzy first hit), else (none
   // sent, or ALVAO knows no such login) the default requester of the

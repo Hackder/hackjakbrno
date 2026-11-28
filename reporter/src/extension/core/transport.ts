@@ -112,6 +112,21 @@ export async function sendReport(input: ReportInput): Promise<SubmitResult> {
   );
 }
 
+/**
+ * The ALVAO ticket number of sent report `id` ("T71SD"), once the server
+ * has it (it waits a few seconds for it); null when it does not come.
+ */
+export async function waitForTicket(id: number): Promise<string | null> {
+  return (
+    (
+      await ask(
+        { kind: "ticket", id },
+        z.object({ ticket: z.string().nullable() }),
+      )
+    )?.ticket ?? null
+  );
+}
+
 // The background worker sends it to the server, which has whisper-server
 // turn it into text.
 export async function transcribe(audio: Blob): Promise<TranscribeResult> {

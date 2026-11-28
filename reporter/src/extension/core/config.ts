@@ -62,6 +62,28 @@ export function screenTitle(): string {
   return title.trim();
 }
 
+// The text of the page element `where` points at, matched by its pattern
+// (the whole text when there is none); null for a missing setting, element
+// or match, and for an invalid selector or pattern.
+function pageMatch(
+  where: { selector: string; pattern: string } | undefined,
+): RegExpExecArray | null {
+  if (where === undefined || where.selector === "") {
+    return null;
+  }
+  try {
+    const text = (
+      document.querySelector(where.selector)?.textContent ?? ""
+    ).trim();
+    return new RegExp(
+      where.pattern === "" ? "^[\\s\\S]*$" : where.pattern,
+      "u",
+    ).exec(text);
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The logged-in NIS user and their department, read off the page where the
  * server's settings say (shared/config.ts): the element's text, cut by the
@@ -73,23 +95,30 @@ export function screenTitle(): string {
 export function nisSession(
   where: ClientConfig["nisUser"],
 ): Required<Pick<ReportInput, "nisUser" | "nisDepartment">> {
-  const none = { nisUser: "", nisDepartment: "" };
-  if (where === undefined || where.selector === "") {
-    return none;
+  const match = pageMatch(where);
+  return {
+    nisUser: (match?.groups?.user ?? match?.[1] ?? match?.[0] ?? "").trim(),
+    nisDepartment: (match?.groups?.department ?? "").trim(),
+  };
+}
+
+/**
+ * The patient open in the NIS, each fact read like the user (the first
+ * group, else the whole match); "" for each the page does not show, e.g.
+ * when no patient is open.
+ */
+export function nisPatient(
+  where: ClientConfig["patient"],
+): Required<
+  Pick<ReportInput, "patientName" | "patientBirthNumber" | "patientId">
+> {
+  function read(fact: "name" | "birthNumber" | "id"): string {
+    const match = pageMatch(where?.[fact]);
+    return (match?.[1] ?? match?.[0] ?? "").trim();
   }
-  try {
-    const text = (
-      document.querySelector(where.selector)?.textContent ?? ""
-    ).trim();
-    if (where.pattern === "") {
-      return { nisUser: text, nisDepartment: "" };
-    }
-    const match = new RegExp(where.pattern, "u").exec(text);
-    return {
-      nisUser: (match?.groups?.user ?? match?.[1] ?? match?.[0] ?? "").trim(),
-      nisDepartment: (match?.groups?.department ?? "").trim(),
-    };
-  } catch {
-    return none;
-  }
+  return {
+    patientName: read("name"),
+    patientBirthNumber: read("birthNumber"),
+    patientId: read("id"),
+  };
 }

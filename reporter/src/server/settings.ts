@@ -364,6 +364,17 @@ export const SYSTEMS = {
             min: 1,
             max: 1440,
           },
+          // The ticket waits up to the model's grace (Posuzování) before it
+          // is filed, so this is that plus ALVAO's answer.
+          ticketWaitMs: {
+            kind: "duration",
+            unit: "s",
+            label: "Čekání rozšíření na číslo tiketu",
+            hint: "Jak dlouho rozšíření po odeslání hlášení čeká na číslo tiketu z ALVAO; tiket nejdřív čeká na návrh priority (Čekání tiketu na návrh). Nepřijde-li včas, uživatel uvidí číslo hlášení.",
+            default: 8000,
+            min: 0,
+            max: 60,
+          },
         },
       },
     },
@@ -435,6 +446,58 @@ export const SYSTEMS = {
             hint: "Regulární výraz (JavaScript), který z textu prvku vybere přihlašovací kód uživatele: skupina (?<user>…), jinak první skupina v závorkách, bez skupin celá shoda; volitelná skupina (?<department>…) vybere oddělení. Prázdné: celý text. Neplatný nebo bez shody: bez uživatele.",
             default:
               "^\\s*(?<user>[^\\s(|]+)(?:\\([^)]*\\))?(?:\\s*\\|\\s*(?<department>[^\\s|]+))?",
+            optional: true,
+          },
+        },
+      },
+      // Where the extension reads the open patient; the defaults fit
+      // Chameleon: the header's name ("Bez pacienta" when none) and RČ
+      // ("5609210882 | B", "ID | Číslo" when none), and the card number at
+      // the end of the active window's name ("Karta Hukill Jesus 61").
+      patient: {
+        title: "Pacient",
+        fields: {
+          patientNameSelector: {
+            kind: "text",
+            label: "Prvek se jménem pacienta",
+            hint: "CSS selektor prvku stránky NIS se jménem otevřeného pacienta. U každého údaje pacienta: prázdné, nenalezené nebo bez shody znamená, že hlášení odejde bez něj (např. když není otevřený žádný pacient).",
+            default: ".header__name",
+            optional: true,
+          },
+          patientNamePattern: {
+            kind: "text",
+            label: "Výběr jména z textu",
+            hint: "Regulární výraz (JavaScript): první skupina v závorkách, bez skupin celá shoda; prázdné: celý text.",
+            default: "^(?!Bez pacienta$).+",
+            optional: true,
+          },
+          patientBirthNumberSelector: {
+            kind: "text",
+            label: "Prvek s rodným číslem",
+            hint: "CSS selektor prvku s rodným číslem otevřeného pacienta.",
+            default: ".header__rc",
+            optional: true,
+          },
+          patientBirthNumberPattern: {
+            kind: "text",
+            label: "Výběr rodného čísla z textu",
+            hint: "Regulární výraz jako u jména.",
+            default: "^\\d{6}/?\\d{3,4}",
+            optional: true,
+          },
+          patientIdSelector: {
+            kind: "text",
+            label: "Prvek s ID pacienta",
+            hint: "CSS selektor prvku s číslem pacienta v NIS (v Chameleonu číslo karty v názvu aktivního okna).",
+            default:
+              '.window-list__item[aria-current="true"] .window-list__name',
+            optional: true,
+          },
+          patientIdPattern: {
+            kind: "text",
+            label: "Výběr ID z textu",
+            hint: "Regulární výraz jako u jména.",
+            default: "^Karta .+ (\\d+)$",
             optional: true,
           },
         },

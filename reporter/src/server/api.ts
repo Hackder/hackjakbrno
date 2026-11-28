@@ -8,6 +8,7 @@ import type { ClientConfig } from "../shared/config.ts";
 import { MetricBatchSchema } from "../shared/metrics.ts";
 import { HintRequestSchema, ReportInputSchema } from "../shared/report.ts";
 import type { ManualHtmlSchema } from "../shared/manuals.ts";
+import { ticketTag } from "./alvao.tsx";
 import { CONTENT_TYPES } from "./documents.ts";
 import { suggestHint } from "./hint.ts";
 import { identityOf } from "./identity.ts";
@@ -18,6 +19,7 @@ import {
   saveMetrics,
   saveReport,
   settings,
+  waitForTicket,
 } from "./state.ts";
 import { transcribe } from "./transcribe.ts";
 import { llmEndpoint } from "./triage/classify.ts";
@@ -97,6 +99,22 @@ export const api = new Hono()
       return context.json({ id }, 201);
     },
   )
+  // A sent report's ALVAO ticket number ("T71SD"), once it is filed: waits
+  // for it up to the setting (waitForTicket), then null.
+  .get(
+    "/api/report/:id/ticket",
+    sValidator(
+      "param",
+      z.object({ id: z.coerce.number().int() }),
+      rejectInvalid("Neplatné hlášení"),
+    ),
+    async (context) => {
+      const ticketId = await waitForTicket(context.req.valid("param").id);
+      return context.json({
+        ticket: ticketId === null ? null : ticketTag(ticketId),
+      });
+    },
+  )
   .post(
     "/api/metrics",
     sValidator("json", MetricBatchSchema, rejectInvalid("Neplatné metriky")),
@@ -133,6 +151,20 @@ export const api = new Hono()
       nisUser: {
         selector: reports.nisUserSelector,
         pattern: reports.nisUserPattern,
+      },
+      patient: {
+        name: {
+          selector: reports.patientNameSelector,
+          pattern: reports.patientNamePattern,
+        },
+        birthNumber: {
+          selector: reports.patientBirthNumberSelector,
+          pattern: reports.patientBirthNumberPattern,
+        },
+        id: {
+          selector: reports.patientIdSelector,
+          pattern: reports.patientIdPattern,
+        },
       },
     } satisfies ClientConfig);
   })

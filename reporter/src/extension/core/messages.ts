@@ -76,6 +76,8 @@ export function metricsMessage(events: MetricEvent[]): MetricsMessage {
 // "hintAbort" with nothing).
 export const RuntimeMessageSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("report"), report: ReportInputSchema }),
+  // A sent report's ALVAO ticket number: the server's answer, or null.
+  z.object({ kind: z.literal("ticket"), id: z.number() }),
   z.object({ kind: z.literal("config") }),
   // A tab has one hint request in flight: a new one aborts the previous,
   // "hintAbort" aborts it.

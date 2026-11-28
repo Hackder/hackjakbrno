@@ -84,6 +84,14 @@ export const ReportInputSchema = z.object({
   nisUser: z.string().max(200).optional(),
   /** The NIS department the page showed with the user, e.g. "A-ONK2"; "" or left out: unknown. */
   nisDepartment: z.string().max(200).optional(),
+  // The patient open in the NIS when the report window opened (where:
+  // ./config.ts); "" or left out: none open, or not found.
+  /** The patient's name as the page shows it, e.g. "Hukill Jesus". */
+  patientName: z.string().max(200).optional(),
+  /** The patient's birth number (rodné číslo), e.g. "5609210882". */
+  patientBirthNumber: z.string().max(50).optional(),
+  /** The patient's number in the NIS, e.g. the card number "61". */
+  patientId: z.string().max(50).optional(),
   /** The help suggestion the user saw in the report window (./hint.ts), if any. */
   hint: HintResponseSchema.optional(),
 });
@@ -100,3 +108,21 @@ export const HintRequestSchema = ReportInputSchema.pick({
   message: true,
 });
 export type HintRequest = z.infer<typeof HintRequestSchema>;
+
+/** "Hukill Jesus, RČ 5609210882, ID 61": the patient facts there are; "" for none. */
+export function patientLabel({
+  patientName = "",
+  patientBirthNumber = "",
+  patientId = "",
+}: Pick<
+  ReportInput,
+  "patientName" | "patientBirthNumber" | "patientId"
+>): string {
+  return [
+    patientName,
+    patientBirthNumber === "" ? "" : `RČ ${patientBirthNumber}`,
+    patientId === "" ? "" : `ID ${patientId}`,
+  ]
+    .filter((part) => part !== "")
+    .join(", ");
+}

@@ -57,7 +57,8 @@ interface CreateActRequest {
 
 /** SD.UpdateTicketRequest: only the properties to change. */
 interface UpdateTicketRequest {
-  priority: (typeof ALVAO_PRIORITY)[Priority];
+  priority?: (typeof ALVAO_PRIORITY)[Priority];
+  name?: string;
 }
 
 /**
@@ -301,6 +302,34 @@ export async function pushPriority(
   await call(settings.alvao, `/tickets/${String(ticketId)}`, z.undefined(), {
     method: "PATCH",
     body: { priority: ALVAO_PRIORITY[priority] },
+  });
+  return true;
+}
+
+/**
+ * Renames ticket `ticketId` to the model's title, unless it no longer has
+ * the name it was created with without one (a person renamed it in ALVAO):
+ * then it returns false and leaves the name to ONIS. PATCH /tickets/{id}
+ * with only the name, like `pushPriority`; not yet tried against the
+ * hospital's ALVAO.
+ */
+export async function pushTitle(
+  { alvao }: Settings,
+  ticketId: number,
+  report: Pick<ReportInput, "message" | "pageTitle"> & { title: string },
+): Promise<boolean> {
+  const path = `/tickets/${String(ticketId)}`;
+  const { name } = await call(alvao, path, z.object({ name: z.string() }));
+  const titled = ticketName(report);
+  if (name === titled) {
+    return true;
+  }
+  if (name !== ticketName({ ...report, title: null })) {
+    return false;
+  }
+  await call(alvao, path, z.undefined(), {
+    method: "PATCH",
+    body: { name: titled },
   });
   return true;
 }

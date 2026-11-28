@@ -407,6 +407,7 @@ function SettingField({
           name={name}
           rows={12}
           value={String(value)}
+          edited={value !== field.default}
           hint={hint}
           error={error}
         />

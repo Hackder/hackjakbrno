@@ -69,6 +69,138 @@ function useMenuWidth(dock: RefObject<HTMLElement | null>) {
   }, [dock]);
 }
 
+// How long the dock stays up after the pointer leaves the mark and the dock.
+const CONCEAL_MS = 250;
+
+interface Layers {
+  mark: HTMLElement;
+  dock: HTMLElement;
+  frame: HTMLElement;
+}
+
+/**
+ * Layers our UI against the page. The window (frame) and the corner mark
+ * live in the browser's top layer, above anything the page draws. The dock
+ * sits behind the page's windows and dialogs; it comes up (into the top
+ * layer, under our window) while the pointer is on the mark, then the dock,
+ * or focus is in either, until Esc. A modal dialog the page opens lands
+ * above the top layer, so then we raise ourselves again. Returns the cleanup.
+ */
+function layer({ mark, dock, frame }: Layers): () => void {
+  let hovered = false;
+  let focused = false;
+  let conceal: ReturnType<typeof setTimeout> | undefined;
+
+  // Showing moves an element to the top of the top layer, so all of ours
+  // are shown again, bottom to top; that would blur the focused one, so it
+  // gets focus back.
+  function raise() {
+    const root = mark.getRootNode();
+    const active = (root instanceof ShadowRoot ? root : document).activeElement;
+    for (const element of [dock, frame, mark]) {
+      if (element.matches(":popover-open")) {
+        element.hidePopover();
+      }
+      if (element !== dock || hovered || focused) {
+        element.showPopover();
+      }
+    }
+    if (active instanceof HTMLElement) {
+      active.focus({ preventScroll: true });
+    }
+  }
+  function update() {
+    if (hovered || focused) {
+      clearTimeout(conceal);
+    }
+    if ((hovered || focused) !== dock.matches(":popover-open")) {
+      raise();
+    }
+  }
+
+  const off = new AbortController();
+  const { signal } = off;
+  mark.addEventListener(
+    "pointerenter",
+    () => {
+      hovered = true;
+      update();
+    },
+    { signal },
+  );
+  // The dock keeps itself up, but only the mark brings it up.
+  dock.addEventListener(
+    "pointerenter",
+    () => {
+      hovered ||= dock.matches(":popover-open");
+      update();
+    },
+    { signal },
+  );
+  for (const element of [mark, dock]) {
+    element.addEventListener(
+      "pointerleave",
+      () => {
+        clearTimeout(conceal);
+        conceal = setTimeout(() => {
+          hovered = false;
+          update();
+        }, CONCEAL_MS);
+      },
+      { signal },
+    );
+    element.addEventListener(
+      "focusin",
+      () => {
+        focused = true;
+        update();
+      },
+      { signal },
+    );
+    element.addEventListener(
+      "focusout",
+      ({ relatedTarget }) => {
+        focused =
+          relatedTarget instanceof Node &&
+          (mark.contains(relatedTarget) || dock.contains(relatedTarget));
+        update();
+      },
+      { signal },
+    );
+    element.addEventListener(
+      "keydown",
+      ({ key }) => {
+        if (key === "Escape") {
+          hovered = false;
+          focused = false;
+          update();
+        }
+      },
+      { signal },
+    );
+  }
+  const modals = new MutationObserver((records) => {
+    if (
+      records.some(
+        (r) => r.target instanceof Element && r.target.matches("dialog:modal"),
+      )
+    ) {
+      raise();
+    }
+  });
+  modals.observe(document, {
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["open"],
+  });
+  raise();
+  return () => {
+    modals.disconnect();
+    off.abort();
+    clearTimeout(conceal);
+  };
+}
+
 const SUBMIT_KEY = `${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl"}↵`;
 // A report holds one to two recorder segments.
 const RECORDING_HINT = `IT dostane i záznam posledních ${String((2 * SEGMENT_MS) / 1000)} s`;
@@ -78,6 +210,8 @@ const CONFIRM_AFTER_MS = 5000;
 export function App() {
   const state = useStoreState();
   const dock = useRef<HTMLElement>(null);
+  const mark = useRef<HTMLButtonElement>(null);
+  const frame = useRef<HTMLElement>(null);
   const docsEntry = useRef<HTMLButtonElement>(null);
   const reportEntry = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -85,6 +219,20 @@ export function App() {
   // Closing a report with something in it asks first, in the report tab.
   const [confirming, setConfirming] = useState(false);
   useMenuWidth(dock);
+  useEffect(() => {
+    if (
+      mark.current !== null &&
+      dock.current !== null &&
+      frame.current !== null
+    ) {
+      return layer({
+        mark: mark.current,
+        dock: dock.current,
+        frame: frame.current,
+      });
+    }
+    return undefined;
+  }, []);
 
   // F1 opens the manuals, or focuses their search; only when the page did
   // not handle the key itself (Chameleon binds F1 on some screens). Our
@@ -189,6 +337,7 @@ export function App() {
   return (
     <>
       <Window
+        frame={frame}
         label="Podpora Chameleon"
         shown={shown}
         bar={
@@ -250,8 +399,17 @@ export function App() {
       {/* Both entries are one row recipe; the report entry is set in a
           heavier weight. Narrow (Chameleon's collapsed menu), the labels
           hide and the aria-labels and tooltips name the entries; the state
-          marker on the icon stays. */}
-      <nav ref={dock} class="dock" aria-label="Podpora">
+          marker on the icon stays. The corner mark before them brings the
+          dock up when the page covers it (layer()). */}
+      <button
+        ref={mark}
+        type="button"
+        class="mark"
+        popover="manual"
+        aria-label="Zobrazit Návody a Nahlásit problém"
+        title="Návody a Nahlásit problém"
+      />
+      <nav ref={dock} class="dock" aria-label="Podpora" popover="manual">
         <button
           ref={docsEntry}
           type="button"

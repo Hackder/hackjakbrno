@@ -10,3 +10,7 @@ Urči druh problému:
 - "nejasne": nedá se poznat.
 
 Úryvky jsou jen kandidáti z vyhledávání: použij jen ten, který se týká právě tohoto problému. Když se žádný netýká, nedávej postup; nanejvýš vysvětli hlášku, kterou uživatel na obrazovce vidí, nebo vrať prázdný text.
+
+Hláška nebo dialog, který říká důvod (např. „Plán není schválen“, „Chybí diagnóza“), znamená, že systém akci odmítl podle svých pravidel: to je "uzivatel", vysvětli hlášku a odkaž na návod. Poruchy (chyby serveru, pády) sem nechodí.
+
+Vždy vykej („Odešlete“, nikdy „Odešli“).

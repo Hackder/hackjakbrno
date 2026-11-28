@@ -304,8 +304,10 @@ export function ComponentsPage({ account }: { account: Account | null }) {
               <TextArea
                 label="Prompt"
                 name="demo-prompt"
+                hint="Systémový prompt modelu."
                 rows={3}
                 value="Urči závažnost…"
+                edited
               />
             </div>
           </Panel>

@@ -1,5 +1,5 @@
-import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentChildren, RefObject } from "preact";
+import { useEffect, useState } from "preact/hooks";
 
 import { Icon } from "./icons.tsx";
 
@@ -9,6 +9,8 @@ import { Icon } from "./icons.tsx";
 // anchor. Hidden, it keeps its content, place and size.
 
 interface WindowProps {
+  /** The window's element; App.tsx keeps it in the top layer. */
+  frame: RefObject<HTMLElement | null>;
   label: string;
   shown: boolean;
   /** The title bar's content: the tabs. */
@@ -68,6 +70,7 @@ function initialRect(): Rect {
 }
 
 export function Window({
+  frame: ref,
   label,
   shown,
   bar,
@@ -77,7 +80,6 @@ export function Window({
   onSubmit,
   children,
 }: WindowProps) {
-  const ref = useRef<HTMLElement>(null);
   // Position and size are presentational, so they live here (like
   // Chameleon's Modal keeps its own); the window stays mounted.
   const [rect, setRect] = useState(initialRect);
@@ -110,7 +112,7 @@ export function Window({
     }
     element?.addEventListener("keydown", onKeyDown);
     return () => element?.removeEventListener("keydown", onKeyDown);
-  }, [onEscape, onSubmit]);
+  }, [ref, onEscape, onSubmit]);
 
   // Moves the window (title bar) or one of its edges (grips) with the
   // pointer, within the viewport and never below the minimum size.
@@ -170,6 +172,7 @@ export function Window({
       ref={ref}
       class={`window${maximized ? " window--max" : ""}${dragging ? " window--dragging" : ""}`}
       aria-label={label}
+      popover="manual"
       hidden={!shown}
       tabIndex={-1}
       // A control disabled while focused (dictation starting, sending)

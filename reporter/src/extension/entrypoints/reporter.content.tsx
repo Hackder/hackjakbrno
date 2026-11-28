@@ -35,31 +35,5 @@ export default defineContentScript({
       },
     });
     ui.mount();
-    keepOnTop(ui.shadowHost);
   },
 });
-
-// Shows the host in the browser's top layer, above any z-index the page uses.
-// The UA's popover box styles are reset so the host stays a 0x0 anchor for
-// the fixed-position UI inside. A modal dialog the page opens later lands
-// above us in the top layer, so then we show ourselves again.
-function keepOnTop(host: HTMLElement): void {
-  host.popover = "manual";
-  host.style.cssText =
-    "all: initial; position: fixed; inset: 0 auto auto 0; width: 0; height: 0; overflow: visible; border: 0; padding: 0; background: none;";
-  host.showPopover();
-  new MutationObserver((records) => {
-    if (
-      records.some(
-        (r) => r.target instanceof Element && r.target.matches("dialog:modal"),
-      )
-    ) {
-      host.hidePopover();
-      host.showPopover();
-    }
-  }).observe(document, {
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["open"],
-  });
-}

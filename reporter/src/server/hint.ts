@@ -153,7 +153,12 @@ export async function suggestHint(
             "# HLÁŠENÍ",
             `<hlaseni>\n${message === "" ? "(uživatel zatím nic nenapsal)" : message}\n</hlaseni>`,
             "# ZÁZNAM",
-            digestText(recording),
+            // A 4xx is the system refusing by its rules (the dialog says
+            // why); listed among the errors, small models call it a fault.
+            digestText({
+              ...recording,
+              requests: recording.requests.filter(({ status }) => status < 400),
+            }),
             "# ÚRYVKY Z NÁVODŮ",
             passages.length === 0
               ? "Žádné."

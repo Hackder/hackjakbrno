@@ -45,7 +45,7 @@ import {
   fieldsOf,
   settingsFrom,
 } from "./settings.ts";
-import { type Hit, index, reportText, search } from "./similarity.ts";
+import { type Hit, index, reportKeys, search } from "./similarity.ts";
 import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
 import {
@@ -389,15 +389,11 @@ async function indexReport(id: number): Promise<void> {
   if (row === undefined || row.similarityIndexed) {
     return;
   }
-  const text = reportText({
-    ...row,
-    events: await readEvents(row.eventsGzip),
-  });
-  await index(iris, "report", {
-    id: String(id),
-    text,
-    screen: row.pageTitle,
-  });
+  await index(
+    iris,
+    id,
+    reportKeys({ ...row, events: await readEvents(row.eventsGzip) }),
+  );
   await db
     .update(reports)
     .set({ similarityIndexed: true })
@@ -611,19 +607,15 @@ export async function findReport(id: number): Promise<Report | null> {
   return row === undefined ? null : toReport(row);
 }
 
-/** A report like another one, and how alike (cosine similarity, 0-1). */
-export interface SimilarReport {
+/** A report like another one, why, and how alike (Hit). */
+export interface SimilarReport extends Omit<Hit, "id"> {
   report: Report;
-  score: number;
 }
 
-/** Similar reports the report detail lists. */
-const SIMILAR_LIMIT = 5;
-
 /**
- * The reports most like report `id` by meaning (IRIS), most similar first;
- * null when the search is off or IRIS does not answer in time, and empty
- * while the report is not indexed yet.
+ * The reports most like report `id` (IRIS), most similar first; null when
+ * the search is off or IRIS does not answer in time, and empty while the
+ * report is not indexed yet.
  */
 export async function similarReports(
   id: number,
@@ -634,7 +626,7 @@ export async function similarReports(
   }
   let hits: Hit[];
   try {
-    hits = await search(iris, "report", { like: String(id) }, SIMILAR_LIMIT);
+    hits = await search(iris, id);
   } catch (error) {
     console.warn(`Report ${String(id)}: no similar reports: ${String(error)}`);
     return null;
@@ -645,14 +637,12 @@ export async function similarReports(
     .where(
       inArray(
         reports.id,
-        hits.map((hit) => Number(hit.id)),
+        hits.map((hit) => hit.id),
       ),
     );
-  return hits.flatMap((hit) => {
-    const row = rows.find((each) => String(each.id) === hit.id);
-    return row === undefined
-      ? []
-      : [{ report: toReport(row), score: hit.score }];
+  return hits.flatMap(({ id: hitId, ...hit }) => {
+    const row = rows.find((each) => each.id === hitId);
+    return row === undefined ? [] : [{ ...hit, report: toReport(row) }];
   });
 }
 

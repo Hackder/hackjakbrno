@@ -76,7 +76,9 @@ function consoleArgument(encoded: string): string {
 }
 
 /** The context of a report from the extension, from its recording. */
-export function extractContext(input: ReportInput): TechnicalContext {
+export function extractContext(
+  input: Pick<ReportInput, "pageTitle" | "pageUrl" | "events">,
+): TechnicalContext {
   return {
     screen: input.pageTitle,
     url: input.pageUrl,

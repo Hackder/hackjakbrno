@@ -4,59 +4,94 @@ import { test } from "node:test";
 import { z } from "zod/v4";
 import { jsonParse } from "../shared/std.ts";
 import { irisQuery } from "./iris.ts";
-import { reportText } from "./similarity.ts";
+import { reportKeys } from "./similarity.ts";
 
-await test("reportText: the words, the screen, the errors, failed requests without ids", () => {
-  const text = reportText({
-    message: " Výsledky se nenačtou. ",
-    pageUrl: "http://nis.mou.cz/",
-    pageTitle: "Laboratorní výsledky",
-    userAgent: "Chrome",
-    events: [
-      {
-        type: 5,
-        timestamp: 1,
-        data: {
-          tag: "network",
-          payload: {
-            method: "GET",
-            url: "http://nis.mou.cz/api/patients/1042/lab?x=1",
-            status: 500,
-            durationMs: 80,
-          },
-        },
-      },
-      {
-        type: 5,
-        timestamp: 2,
-        data: {
-          tag: "network",
-          payload: {
-            method: "GET",
-            url: "http://nis.mou.cz/api/slow",
-            status: 200,
-            durationMs: 5000,
-          },
-        },
-      },
-      {
-        type: 6,
-        timestamp: 3,
-        data: {
-          plugin: "rrweb/console@1",
-          payload: { level: "error", payload: ['"TypeError: x is undefined"'] },
-        },
-      },
-    ],
-  });
-  assert.equal(
-    text,
+// rrweb events as the recorder sends them (triage/context.ts).
+function consoleError(message: string) {
+  return {
+    type: 6,
+    timestamp: 1,
+    data: {
+      plugin: "rrweb/console@1",
+      payload: { level: "error", payload: [JSON.stringify(message)] },
+    },
+  };
+}
+
+function request(method: string, url: string, status: number) {
+  return {
+    type: 5,
+    timestamp: 2,
+    data: { tag: "network", payload: { method, url, status, durationMs: 80 } },
+  };
+}
+
+const REPORT = {
+  message: " Výsledky se nenačtou. ",
+  pageUrl: "http://nis.mou.cz/",
+  pageTitle: "Laboratorní výsledky",
+};
+
+await test("reportKeys: the signature keeps the bug and drops what varies", () => {
+  const cases: [
+    string,
+    ReturnType<typeof consoleError | typeof request>[],
+    string,
+  ][] = [
     [
-      "Výsledky se nenačtou.",
-      "Obrazovka: Laboratorní výsledky",
-      "Chyba: TypeError: x is undefined",
-      "Požadavek: GET /api/patients/:id/lab 500",
-    ].join("\n"),
+      "host, port, hashed bundle, line:column",
+      [
+        consoleError(
+          "TypeError: Cannot read properties of undefined (reading 'dose') at http://nis.mou.cz:8080/assets/index-BX7kq2pL.js:1:23456",
+        ),
+      ],
+      "typeerror: cannot read properties of undefined (reading 'dose') at /assets/#.js",
+    ],
+    [
+      "ids, uuid and query string of a failed request",
+      [
+        request(
+          "GET",
+          "http://nis.mou.cz/api/patients/1042/chemo-plans/7f3c9a2e-1b4d-4c8e-9f01-23456789abcd?ts=1732790000",
+          500,
+        ),
+      ],
+      "GET /api/patients/#/chemo-plans/# 500",
+    ],
+    [
+      "the latest error and the latest failed request; timestamps, numbers",
+      [
+        consoleError("Error: old one"),
+        request("GET", "http://nis.mou.cz/api/slow", 200),
+        request("POST", "http://nis.mou.cz/api/orders/88231", 0),
+        consoleError(
+          "Error: Request failed at 2026-11-28T10:15:03.120Z, order 88231",
+        ),
+      ],
+      "error: request failed at #, order # | POST /api/orders/# 0",
+    ],
+    ["no errors: no signature", [], ""],
+  ];
+  for (const [name, events, signature] of cases) {
+    assert.equal(reportKeys({ ...REPORT, events }).signature, signature, name);
+  }
+});
+
+await test("reportKeys: words and errors apart, the screen", () => {
+  assert.deepEqual(
+    reportKeys({
+      ...REPORT,
+      events: [
+        consoleError("TypeError: x is undefined"),
+        request("GET", "http://nis.mou.cz/api/patients/1042/lab?x=1", 500),
+      ],
+    }),
+    {
+      screen: "Laboratorní výsledky",
+      signature: "typeerror: x is undefined | GET /api/patients/#/lab 500",
+      description: "Výsledky se nenačtou.",
+      errors: "typeerror: x is undefined\nGET /api/patients/#/lab 500",
+    },
   );
 });
 

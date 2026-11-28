@@ -3,7 +3,7 @@ import type { HintResponse } from "../shared/hint.ts";
 import { fold } from "../shared/manuals.ts";
 import type { HintRequest } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
-import { searchManuals } from "./manuals.ts";
+import { documentsForScreen, searchManuals } from "./manuals.ts";
 import { documentChunks, savedEndpoint, settings } from "./state.ts";
 import { chatCompletion } from "./triage/classify.ts";
 import { digest, digestText } from "./triage/digest.ts";
@@ -81,7 +81,8 @@ export async function suggestHint(
   }
 
   // The passages: the chunks most words of the text and of the messages
-  // on screen (and the whole text) are found in.
+  // on screen (and the whole text) are found in; the user's screen counts
+  // as one more such word for the manuals for it.
   const message = request.message.trim();
   const shown = [
     ...recording.errorTexts,
@@ -100,13 +101,20 @@ export async function suggestHint(
     string,
     { id: number; anchor: string; score: number }
   >();
+  const forScreen = new Set(
+    (await documentsForScreen(request.pageTitle)).map((manual) => manual.id),
+  );
   for (const results of await Promise.all(
     queries.map((query) => searchManuals(query, request.pageTitle)),
   )) {
     for (const { id, hits } of results) {
       for (const { anchor } of hits) {
         const key = `${String(id)} ${anchor}`;
-        const entry = scores.get(key) ?? { id, anchor, score: 0 };
+        const entry = scores.get(key) ?? {
+          id,
+          anchor,
+          score: forScreen.has(id) ? 1 : 0,
+        };
         scores.set(key, { ...entry, score: entry.score + 1 });
       }
     }

@@ -124,7 +124,8 @@ export async function readDocument(
       }
       const html = renderMarkdown(source);
       // A section per heading (its id the anchor; its text the label),
-      // and the text before the first one; paragraphs are its blocks.
+      // and the text before the first one; paragraphs are its blocks, the
+      // heading the first: it names the problem the way a user types it.
       const chunks = html.split(/(?=<h[1-6] id=")/).flatMap((section) => {
         const heading = /^<h[1-6] id="([^"]*)">([\s\S]*?)<\/h[1-6]>/.exec(
           section,
@@ -132,10 +133,7 @@ export async function readDocument(
         return pack(
           heading?.[1] ?? "",
           heading === null ? "" : htmlText(heading[2] ?? ""),
-          section
-            .slice(heading?.[0].length ?? 0)
-            .split(/<\/(?:p|li|pre|blockquote|tr|h[1-6])>/)
-            .map(htmlText),
+          section.split(/<\/(?:p|li|pre|blockquote|tr|h[1-6])>/).map(htmlText),
         );
       });
       const heading = /<h[1-6] id="[^"]*">([\s\S]*?)<\/h[1-6]>/.exec(html);

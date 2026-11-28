@@ -304,7 +304,7 @@
     "lab-tisk": {
       "title": "Laboratorní výsledky: Tisk nic nevytiskne",
       "kind": "bug",
-      "priority": "Nízká",
+      "priority": "Střední",
       "faults": [],
       "steps": [
         "Click the menu \"02 Pacient\" in the green menu bar at the top.",
@@ -556,7 +556,7 @@
     "rt-nedostupne": {
       "title": "Radioterapie a požadavky se nenačtou (služba RT nedostupná)",
       "kind": "bug",
-      "priority": "Vysoká",
+      "priority": "Kritická",
       "faults": [
         {
           "kind": "http_error",
@@ -668,6 +668,7 @@
     },
     {
       "id": "S05",
+      "evalGroup": "follow-up",
       "problem": "rt-nedostupne",
       "persona": "hruby",
       "daysAgo": 24,
@@ -711,6 +712,7 @@
     },
     {
       "id": "S10",
+      "evalGroup": "user-mistake",
       "problem": "chemo-plan-neschvalen",
       "persona": "pazdera",
       "daysAgo": 22,
@@ -719,6 +721,7 @@
     },
     {
       "id": "S11",
+      "evalGroup": "user-mistake",
       "problem": "chemo-plan-neschvalen",
       "persona": "kralova",
       "daysAgo": 6,
@@ -767,6 +770,7 @@
     },
     {
       "id": "S17",
+      "evalGroup": "follow-up",
       "problem": "karta-jiny-pacient",
       "persona": "kovarik",
       "daysAgo": 19,
@@ -940,6 +944,7 @@
     },
     {
       "id": "S36",
+      "evalGroup": "follow-up",
       "problem": "cekarna-stav-500",
       "persona": "sykorova",
       "daysAgo": 12,
@@ -1023,6 +1028,7 @@
     },
     {
       "id": "S46",
+      "evalGroup": "follow-up",
       "problem": "chemo-verifikace-uzaverka",
       "persona": "kolar",
       "daysAgo": 8,
@@ -1098,6 +1104,7 @@
     },
     {
       "id": "S55",
+      "evalGroup": "user-mistake",
       "problem": "chemo-rezim-bez-diagnozy",
       "persona": "pazdera",
       "daysAgo": 15,
@@ -1210,6 +1217,7 @@
     },
     {
       "id": "S69",
+      "evalGroup": "user-mistake",
       "problem": "dotaz-zprava-rt",
       "persona": "varga",
       "daysAgo": 14,
@@ -1226,6 +1234,7 @@
     },
     {
       "id": "S71",
+      "evalGroup": "user-mistake",
       "problem": "hledani-preklep",
       "persona": "sykorova",
       "daysAgo": 10,

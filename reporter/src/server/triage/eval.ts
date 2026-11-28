@@ -14,11 +14,7 @@ import {
 } from "./calibration.ts";
 import { savedEndpoint } from "../state.ts";
 import { type ModelEndpoint, classifyWith } from "./classify.ts";
-import {
-  type ContextRequest,
-  type TechnicalContext,
-  extractContext,
-} from "./context.ts";
+import type { ContextRequest, TechnicalContext } from "./context.ts";
 import {
   COSTS,
   PRIORITIES,
@@ -26,6 +22,7 @@ import {
   type Probabilities,
   decide,
 } from "./decision.ts";
+import { type Digest, digest, digestText } from "./digest.ts";
 import { titleWith } from "./title.ts";
 
 // The eval runner (error-categorization.md, section 9):
@@ -42,7 +39,8 @@ import { titleWith } from "./title.ts";
 // columns: `text`, `priority` (ONIS's final priority, a Czech level name),
 // optional `module`, optional `reporter_priority`, and optional `errors`
 // and `requests` (`|`-separated; a request is `METHOD url status ms`) as
-// the recording would show them; without these two the model is told
+// the recording would show them (the model reads them as a digest without
+// steps); without these two the model is told
 // there is no recording. Lines starting with `#` before the header are
 // comments. Evaluate on real historical tickets (D8);
 // eval-format-example.csv only shows the format, devset.csv is synthetic.
@@ -56,7 +54,8 @@ import { titleWith } from "./title.ts";
 // with the report its browser run recorded (seed/baseline/), as the server
 // would, and writes seed/eval-report.md: each scenario's expected level
 // (its problem's priority) next to the suggestion, the title and the
-// latency, the metrics and the worst misses. The scenarios are written by
+// latency, the metrics and the worst misses. Scenarios with an `evalGroup`
+// (follow-ups, user mistakes) are listed apart, outside the metrics. The scenarios are written by
 // the team, not ONIS: a smoke test of the whole path, not a measurement.
 //
 // --fit (./calibration.ts) asks every ticket once with K variants and keeps
@@ -190,6 +189,34 @@ function readTickets(path: string): Ticket[] {
       priority,
       reporterPriority: priorityOf(cell("reporter_priority"), where),
     };
+  });
+}
+
+/**
+ * What the model reads of a ticket's recording: a digest with no steps of
+ * the CSV's errors and requests, or a note that there is none.
+ */
+function ticketRecording({ module, recording }: Ticket): string {
+  if (recording === null) {
+    return `OBRAZOVKA: ${module}\nZáznam z prohlížeče není k dispozici.`;
+  }
+  return digestText({
+    screen: module,
+    steps: [],
+    afterLastStep: null,
+    dialogs: [],
+    activeWindow: module,
+    blank: false,
+    patient: "",
+    errorTexts: [],
+    emptyGrids: [],
+    requests: recording.requests.map(({ method, url, status, durationMs }) => ({
+      name: `${method} ${URL.parse(url)?.pathname ?? url}`,
+      status,
+      durationMs,
+      count: 1,
+    })),
+    consoleErrors: recording.consoleErrors,
   });
 }
 
@@ -389,7 +416,14 @@ const ScenariosSchema = z.object({
     }),
   ),
   scenarios: z.array(
-    z.object({ id: z.string(), problem: z.string(), text: z.string() }),
+    z.object({
+      id: z.string(),
+      problem: z.string(),
+      text: z.string(),
+      // Not in the main metrics: a follow-up without a reproduction ("works
+      // now", "from the pharmacy") or a user's own mistake.
+      evalGroup: z.enum(["follow-up", "user-mistake"]).optional(),
+    }),
   ),
 });
 const BaselineSchema = z.object({ report: ReportInputSchema });
@@ -425,27 +459,32 @@ async function evalScenarios(
       BaselineSchema,
       true,
     );
-    const context = extractContext(report);
+    const recording = digest(report);
     const triage = await classifyWith(
       endpoint,
-      report.message,
-      context,
+      { text: report.message, recording: digestText(recording) },
       settings,
     );
     const started = performance.now();
     const title = await titleWith(endpoint, {
       text: report.message,
-      screen: context.screen,
+      screen: report.pageTitle,
     });
     const titleMs = Math.round(performance.now() - started);
-    rows.push({ scenario, problem, report, context, triage, title, titleMs });
+    rows.push({ scenario, problem, report, recording, triage, title, titleMs });
     process.stderr.write(`\r${index + 1}/${scenarios.length}`);
   }
   process.stderr.write("\n");
 
-  // Metrics over the answered ones, misses ranked by the decision's costs.
+  // Metrics over the answered ones outside the groups, misses ranked by the
+  // decision's costs.
   const answered = rows.flatMap((row) =>
-    row.triage.ok ? [{ ...row, result: row.triage.value }] : [],
+    row.triage.ok && row.scenario.evalGroup === undefined
+      ? [{ ...row, result: row.triage.value }]
+      : [],
+  );
+  const grouped = rows.filter(
+    ({ scenario }) => scenario.evalGroup !== undefined,
   );
   const metrics = modelMetrics(
     answered.map(({ problem, result }) => ({
@@ -477,23 +516,14 @@ async function evalScenarios(
       (level) => `${level.charAt(0)} ${probabilities[level].toFixed(2)}`,
     ).join(" ");
   }
-  function contextLine({ screen, recording }: TechnicalContext): string {
+  function contextLine({
+    screen,
+    steps,
+    requests,
+    consoleErrors,
+  }: Digest): string {
     return cell(
-      recording === null
-        ? `${screen}, no recording`
-        : `${screen}, ${recording.consoleErrors.length} errors, ${recording.requests.length} failed/slow requests`,
-    );
-  }
-  /** What the model saw of the recording, for a miss. */
-  function problemsLine({ recording }: TechnicalContext): string {
-    return cell(
-      [
-        ...(recording?.consoleErrors ?? []),
-        ...(recording?.requests ?? []).map(
-          ({ method, url, status, durationMs }) =>
-            `${method} ${url} ${status} ${durationMs} ms`,
-        ),
-      ].join("; "),
+      `${screen}, ${steps.length} steps, ${consoleErrors.length} errors, ${requests.length} failed/slow requests`,
     );
   }
 
@@ -503,7 +533,7 @@ async function evalScenarios(
     "",
     `Generated by \`pnpm eval:triage --scenarios\` on ${Temporal.Now.plainDateISO().toString()}: ${endpoint.model} @ ${endpoint.baseUrl}, ${settings.variants} variants, T = ${settings.temperature}. Expected = the scenario's problem priority in seed/scenarios.json (in the metrics it takes ONIS's place). Probabilities: K Kritická, V Vysoká, S Střední, N Nízká.`,
     "",
-    `${answered.length} of ${rows.length} answered; ${latency}.`,
+    `${answered.length} of ${rows.length - grouped.length} answered (${grouped.length} follow-ups and user mistakes apart, below); ${latency}.`,
     "",
     "```",
     ...metrics,
@@ -513,25 +543,32 @@ async function evalScenarios(
     "",
     ...misses
       .slice(0, 15)
-      .flatMap(({ scenario, problem, result, context, report }) => [
+      .flatMap(({ scenario, problem, result, recording, report }) => [
         `- **${scenario.id}** expected ${problem.priority}, got ${result.priority} (${shares(result.probabilities)}); ${problem.kind}: ${problem.title}`,
         `  - text: ${cell(report.message)}`,
-        `  - context: ${[contextLine(context), problemsLine(context)].filter((part) => part !== "").join("; ")}`,
+        `  - digest: ${cell(digestText(recording))}`,
       ]),
+    "",
+    `## Follow-ups and user mistakes (${grouped.length}, not in the metrics)`,
+    "",
+    ...grouped.map(({ scenario, problem, triage }) => {
+      const suggested = triage.ok ? triage.value.priority : "no answer";
+      return `- **${scenario.id}** ${scenario.evalGroup ?? ""}: expected ${problem.priority}, got ${suggested}; ${cell(scenario.text)}`;
+    }),
     "",
     "## All scenarios",
     "",
     "| id | expected | suggested | probabilities | title | triage ms | title ms | context | text |",
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ...rows.map(
-      ({ scenario, problem, triage, title, titleMs, context, report }) => {
+      ({ scenario, problem, triage, title, titleMs, recording, report }) => {
         // A miss in bold.
         const mark =
           triage.ok && triage.value.priority !== problem.priority ? "**" : "";
         const suggested = triage.ok
           ? `${mark}${triage.value.priority}${mark} | ${shares(triage.value.probabilities)} `
           : `no answer: ${cell(triage.error)} | `;
-        return `| ${scenario.id} | ${problem.priority} (${problem.kind}) | ${suggested}| ${cell(title.ok ? title.value : `no title: ${title.error}`)} | ${triage.ok ? triage.value.latencyMs : ""} | ${titleMs} | ${contextLine(context)} | ${cell(report.message)} |`;
+        return `| ${scenario.id} | ${problem.priority} (${problem.kind}) | ${suggested}| ${cell(title.ok ? title.value : `no title: ${title.error}`)} | ${triage.ok ? triage.value.latencyMs : ""} | ${titleMs} | ${contextLine(recording)} | ${cell(report.message)} |`;
       },
     ),
     "",
@@ -546,6 +583,12 @@ async function evalScenarios(
         .map(
           ({ scenario, problem, result }) =>
             `${scenario.id} ${problem.priority}→${result.priority}`,
+        )
+        .join(", ")}`,
+      `apart: ${grouped
+        .map(
+          ({ scenario, problem, triage }) =>
+            `${scenario.id} ${problem.priority}→${triage.ok ? triage.value.priority : "?"}`,
         )
         .join(", ")}`,
       `wrote ${REPORT.pathname}`,
@@ -609,8 +652,7 @@ async function main(): Promise<void> {
   for (const [index, ticket] of tickets.entries()) {
     const result = await classifyWith(
       endpoint,
-      ticket.text,
-      { screen: ticket.module, url: "", recording: ticket.recording },
+      { text: ticket.text, recording: ticketRecording(ticket) },
       { variants, temperature },
     );
     process.stderr.write(`\r${index + 1}/${tickets.length}`);

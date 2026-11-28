@@ -229,6 +229,14 @@ export const documents = sqliteTable("documents", {
   irisIndexed: integer("iris_indexed", { mode: "boolean" })
     .notNull()
     .default(zero),
+  /** Why the built-in search's last pass did not index it; "": no failure. */
+  indexError: text("index_error")
+    .notNull()
+    .default(sql`''`),
+  /** The same for IRIS's search. */
+  irisIndexError: text("iris_index_error")
+    .notNull()
+    .default(sql`''`),
 });
 
 /** A manual's text in chunks (src/shared/manuals.ts `ChunkText`). */

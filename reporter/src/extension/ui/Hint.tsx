@@ -1,14 +1,16 @@
+import type { ComponentChildren } from "preact";
 import type { HintManual, HintResponse } from "../../shared/hint.ts";
 import { setSolved, type Suggestion } from "../core/store.ts";
 import { Icon } from "./icons.tsx";
 
 // The help suggestion under the report form (or under the confirmation,
 // with the setting on "sent"). The first time, while it is looked for,
-// what is being read; then the tip, its steps and the manuals it comes
-// from, which open in the report tab's reader. Asked again (the user
+// what is being read; then the tip, the manuals it comes from (which open
+// in the report tab's reader) and its steps. Asked again (the user
 // paused typing), the answer shown stays, dimmed, until the new one
 // replaces it. Not sure or nothing found: a prompt to describe the
 // problem; a fault of the system: one neutral line; no answer: nothing.
+// The cited manuals show with every kind.
 
 interface HintProps {
   suggestion: Suggestion;
@@ -95,17 +97,50 @@ function Answer({ response, solved, busy, sent, onOpen }: AnswerProps) {
   if (status === "unavailable") {
     return null;
   }
+  // The manuals it comes from, for every kind, right under the text, so
+  // the link to the manual is in view without scrolling.
+  const refs = manuals.length > 0 && (
+    <div class="refs">
+      <h4>{manuals.length === 1 ? "Podle návodu" : "Podle návodů"}</h4>
+      <ul>
+        {manuals.map((manual) => (
+          <li key={`${String(manual.id)} ${manual.anchor}`}>
+            <button type="button" class="ref" onClick={() => onOpen(manual)}>
+              <Icon name="file" size={16} />
+              <span class="ref__title">
+                {manual.title}
+                {manual.label !== "" && <small>{manual.label}</small>}
+              </span>
+              <span class="ref__kind">
+                {manual.anchor.startsWith("page=") ? "PDF" : ""}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
   if (kind === "porucha") {
     return (
       <Quiet
         busy={busy}
         text="Vypadá to na chybu systému. IT dostane podrobnosti se záznamem."
-      />
+      >
+        {refs}
+      </Quiet>
     );
   }
   if (status === "none" || kind === "nejasne") {
-    return sent ? null : (
-      <Quiet busy={busy} text="Popište, co se stalo, a zkusím najít řešení." />
+    if (sent && refs === false) {
+      return null;
+    }
+    return (
+      <Quiet
+        busy={busy}
+        text={sent ? "" : "Popište, co se stalo, a zkusím najít řešení."}
+      >
+        {refs}
+      </Quiet>
     );
   }
   return (
@@ -119,6 +154,7 @@ function Answer({ response, solved, busy, sent, onOpen }: AnswerProps) {
       </p>
       <div class="answer">
         <p class="answer__lead">{text}</p>
+        {refs}
         {steps.length > 0 && (
           <ol class="answer__steps">
             {steps.map((step) => (
@@ -127,31 +163,6 @@ function Answer({ response, solved, busy, sent, onOpen }: AnswerProps) {
               </li>
             ))}
           </ol>
-        )}
-        {manuals.length > 0 && (
-          <div class="refs">
-            <h4>{manuals.length === 1 ? "Podle návodu" : "Podle návodů"}</h4>
-            <ul>
-              {manuals.map((manual) => (
-                <li key={`${String(manual.id)} ${manual.anchor}`}>
-                  <button
-                    type="button"
-                    class="ref"
-                    onClick={() => onOpen(manual)}
-                  >
-                    <Icon name="file" size={16} />
-                    <span class="ref__title">
-                      {manual.title}
-                      {manual.label !== "" && <small>{manual.label}</small>}
-                    </span>
-                    <span class="ref__kind">
-                      {manual.anchor.startsWith("page=") ? "PDF" : ""}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
         )}
       </div>
       {kind === "uzivatel" && !sent && <Helped solved={solved} busy={busy} />}
@@ -203,13 +214,25 @@ function Helped({
   );
 }
 
-function Quiet({ text, busy }: { text: string; busy: boolean }) {
+/** One neutral line ("" for none), and the manuals' citations under it. */
+function Quiet({
+  text,
+  busy,
+  children,
+}: {
+  text: string;
+  busy: boolean;
+  children: ComponentChildren;
+}) {
   return (
     <section class="suggest" aria-live="polite" aria-busy={busy}>
-      <p class="quiet">
-        <Icon name={busy ? "spinner" : "docs"} size={16} />
-        {text}
-      </p>
+      {text !== "" && (
+        <p class="quiet">
+          <Icon name={busy ? "spinner" : "docs"} size={16} />
+          {text}
+        </p>
+      )}
+      {children}
     </section>
   );
 }

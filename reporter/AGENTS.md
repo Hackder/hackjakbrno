@@ -110,13 +110,17 @@ and IRIS then get no events or skip the image (logged).
 
 Upgrading a database from the blob columns (`events_gzip`, `data`):
 `pnpm db:push` (so `dev` and `start`) runs `pnpm storage:migrate` first,
-which moves every blob into the configured store, fills the key columns and
-makes them NOT NULL, so the push only drops the blob columns. It is a no-op
-on a database without them, and safe to re-run. To move into S3 rather than
-the folder, set the storage in Nastavení first (the old server still runs),
-or migrate to the folder and copy as above. Never run `drizzle-kit push`
-by hand on an old database: it drops the blobs. (Left to the push, adding
-NOT NULL to the key columns would make drizzle-kit empty the tables.)
+which moves every blob into the configured store, fills the key columns,
+makes them NOT NULL and drops the blob columns itself, so the push only
+adds whatever else is new (e.g. `title`). It is a no-op on a database
+without the blob columns, and safe to re-run (also after a run that
+stopped half-way). To move into S3 rather than the folder, set the storage
+in Nastavení first (the old server still runs), or migrate to the folder
+and copy as above. Never run `drizzle-kit push` by hand on an old
+database: it drops the blobs. (Left to the push, adding NOT NULL to the
+key columns makes drizzle-kit empty the tables, and dropping a column
+where one is added makes it ask whether that is a rename, which fails
+without a terminal.)
 
 ## Stack
 

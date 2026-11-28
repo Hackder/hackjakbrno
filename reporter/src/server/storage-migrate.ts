@@ -6,10 +6,11 @@ import { env } from "./env.ts";
 // One-time upgrade (`pnpm storage:migrate`; `pnpm db:push` runs it first):
 // moves the replays and images that older versions kept in SQLite blobs
 // (reports.events_gzip, report_attachments.data) into the object store
-// (settings: storage) and their keys into the new columns, so the push that
-// follows can drop the blob columns. Idempotent: only rows without a key
-// are moved, one report at a time, and a database without the blob columns
-// is left alone. Remove once every database is migrated.
+// (settings: storage) and their keys into the new columns, then drops the
+// blob columns, so the push that follows only adds columns. Idempotent:
+// only rows without a key are moved, one report at a time, and a database
+// without the blob columns is left alone. Remove once every database is
+// migrated.
 
 // No database yet (a fresh checkout): nothing to move. Checked before db.ts
 // opens the file, which would create it.
@@ -32,12 +33,14 @@ async function columnsOf(table: string): Promise<string[]> {
     .map((row) => row.name);
 }
 
+// A blob column left: a run to finish. (The images' table may predate
+// attachments: then there are none to move.)
 const reportColumns = await columnsOf("reports");
-if (!reportColumns.includes("events_gzip")) {
+const withReplays = reportColumns.includes("events_gzip");
+const withImages = (await columnsOf("report_attachments")).includes("data");
+if (!withReplays && !withImages) {
   process.exit(0);
 }
-// The images' table may predate attachments: then there are none to move.
-const withImages = (await columnsOf("report_attachments")).includes("data");
 if (!reportColumns.includes("replay_key")) {
   await db.run(sql`alter table reports add column replay_key text`);
 }
@@ -108,9 +111,11 @@ for (const { id } of pending) {
     }
   });
 }
-// Every row has its key now: the columns as schema.ts declares them, so the
-// push only drops the blob columns. (Left to the push, adding NOT NULL to
-// a column with values makes drizzle-kit empty the table first.)
+// Every row has its key now: the key columns as schema.ts declares them,
+// and no blob columns, so the push that follows only adds what is new.
+// Left to the push, adding NOT NULL to a column with values makes
+// drizzle-kit empty the table first, and a column added where one is
+// dropped makes it ask whether it is a rename (a prompt, so no TTY fails).
 await db.run(
   sql`alter table reports alter column replay_key to replay_key text not null`,
 );
@@ -118,6 +123,10 @@ if (withImages) {
   await db.run(
     sql`alter table report_attachments alter column object_key to object_key text not null`,
   );
+  await db.run(sql`alter table report_attachments drop column data`);
+}
+if (withReplays) {
+  await db.run(sql`alter table reports drop column events_gzip`);
 }
 console.log(
   `Moved ${String(pending.length)} reports' replays and images to the object store`,

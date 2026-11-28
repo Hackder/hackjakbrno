@@ -62,7 +62,7 @@ function useMenuWidth(dock: RefObject<HTMLElement | null>) {
 
 const SUBMIT_KEY = `${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl"}↵`;
 // A report holds one to two recorder segments.
-const RECORDING_HINT = `IT dostane záznam posl. ${String((2 * SEGMENT_MS) / 1000)} s`;
+const RECORDING_HINT = `IT dostane i záznam posledních ${String((2 * SEGMENT_MS) / 1000)} s`;
 // Closing asks first when the report has text or has been open this long.
 const CONFIRM_AFTER_MS = 5000;
 
@@ -161,10 +161,13 @@ export function App() {
   const dictating =
     dictation.status === "listening" || dictation.status === "transcribing";
   let reportStatus: string | undefined;
+  let marker: "live" | "draft" | undefined;
   if (dictating) {
     reportStatus = "Diktuje se…";
+    marker = "live";
   } else if (drafting) {
     reportStatus = "Rozepsané hlášení";
+    marker = "draft";
   }
   const reportLabel =
     reportStatus === undefined
@@ -231,48 +234,46 @@ export function App() {
           />
         </div>
       </Window>
-      {/* Narrow (Chameleon's collapsed menu), the labels hide and the
-          aria-labels and tooltips name the entries. */}
+      {/* Both entries are one row recipe; the report entry is set in a
+          heavier weight. Narrow (Chameleon's collapsed menu), the labels
+          hide and the aria-labels and tooltips name the entries; the state
+          marker on the icon stays. */}
       <nav ref={dock} class="dock" aria-label="Podpora">
         <button
           ref={docsEntry}
           type="button"
-          class="dock-help"
+          class="dock-entry"
           aria-expanded={shown && tab === "docs"}
           aria-label="Návody k obrazovce"
           title="Návody k této obrazovce (F1)"
           onClick={() => toggle("docs")}
         >
-          <Icon name="docs" size={18} />
-          <span>Návody k obrazovce</span>
+          <span class="dock-entry__icon">
+            <Icon name="docs" size={20} />
+          </span>
+          <span class="dock-entry__text">Návody k obrazovce</span>
           <kbd>F1</kbd>
         </button>
         <button
           ref={reportEntry}
           type="button"
-          class="dock-button"
+          class="dock-entry dock-entry--primary"
           aria-expanded={shown && tab === "report"}
           aria-label={reportLabel}
-          title={reportLabel}
+          title={`${reportLabel} (${RECORDING_HINT})`}
           onClick={() => toggle("report")}
         >
-          <span class="dock-button__icon">
-            <Icon name="report" size={30} />
-            {dictating ? (
-              <span class="dock-button__live">
-                <Icon name="mic" size={12} />
-              </span>
-            ) : (
+          <span class="dock-entry__icon">
+            <Icon name="report" size={20} />
+            {marker === undefined ? null : (
               <span
-                class={`dock-button__dot${drafting ? " dock-button__dot--draft" : ""}`}
+                class={`dock-entry__marker dock-entry__marker--${marker}`}
               />
             )}
           </span>
-          <span>
-            <b>Nahlásit problém</b>
-            <small class={dictating ? "dock-button__status--live" : undefined}>
-              {reportStatus ?? RECORDING_HINT}
-            </small>
+          <span class="dock-entry__text">
+            Nahlásit problém
+            {reportStatus === undefined ? null : <small>{reportStatus}</small>}
           </span>
         </button>
       </nav>

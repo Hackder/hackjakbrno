@@ -1,0 +1,988 @@
+/* Shared look of the suggestion mockups: the page around the stage, the
+   Chameleon screenshot behind it, the extension's dock and window (copied
+   from src/extension/ui/styles.css), and the pieces every variant uses:
+   the loading state, the suggestion, the references and the doc reader. */
+:root {
+  --header: #1c5084;
+  --sidebar: #2a5a8a;
+  --sidebar-active: #50769c;
+  --titlebar: #163d62;
+  --content: #f0f0f4;
+  --lavender: #ddddf5;
+  --green: #90e092;
+  --orange: #f8a841;
+  --red: #e09092;
+  --ink: #1d2430;
+  --muted: #5b6476;
+  --line: #d4d6e0;
+  /* The cited passage: the reader's existing search highlight. */
+  --cite: #ffe27a;
+  --cite-soft: #fff4c2;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font:
+    14px/1.4 "Fira Sans",
+    "Segoe UI",
+    sans-serif;
+  color: var(--ink);
+  background: #d9dde3;
+}
+button,
+textarea,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+[hidden] {
+  display: none !important;
+}
+.icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- The page around the stage ---------- */
+.note {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px 24px 12px;
+}
+.note h1 {
+  margin: 0 0 6px;
+  font-size: 22px;
+  font-weight: 500;
+}
+.note h1 a {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--header);
+}
+.note p {
+  max-width: 96ch;
+  margin: 0;
+  color: #3c4555;
+}
+.states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 8px 24px 12px;
+}
+.states button {
+  padding: 4px 10px;
+  border: 1px solid #b6bdc9;
+  border-radius: 2px;
+  font-size: 13px;
+  background: #fff;
+}
+.states button[aria-pressed="true"] {
+  border-color: var(--header);
+  color: #fff;
+  background: var(--header);
+}
+.states button:focus-visible {
+  outline: 2px solid var(--header);
+  outline-offset: 1px;
+}
+
+/* The stage is one 1400×900 screen: Chameleon at its real size, cut on the
+   right, without the browser's own bar. */
+.stage {
+  position: relative;
+  width: 1400px;
+  height: 900px;
+  margin: 0 auto 40px;
+  overflow: hidden;
+  background: url(chameleon-chemo.png) no-repeat 0 -50px;
+  box-shadow: 0 0 0 1px #b9c0ca;
+}
+
+/* ---------- Dock: two items in Chameleon's left menu footer ---------- */
+.dock {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  bottom: 0;
+  width: 230px;
+  padding: 8px 0;
+  border-top: 1px solid #ffffff26;
+  color: #fff;
+  background: var(--sidebar);
+}
+.dock-help,
+.dock-button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  text-align: left;
+  background: none;
+}
+.dock-help {
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 24px;
+  font-size: 13px;
+  color: #ffffffcc;
+}
+.dock-help kbd {
+  margin-left: auto;
+  color: inherit;
+  background: #ffffff1f;
+  box-shadow: none;
+}
+.dock-help:hover,
+.dock-button:hover {
+  background: #ffffff14;
+}
+.dock-help[aria-expanded="true"],
+.dock-button[aria-expanded="true"] {
+  color: #fff;
+  background: var(--sidebar-active);
+}
+.dock-button {
+  gap: 12px;
+  height: 52px;
+  padding: 0 8px;
+}
+.dock-button__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 36px;
+}
+.dock-button__icon .icon {
+  stroke-width: 1.6;
+}
+.dock-button__dot {
+  position: absolute;
+  top: 2px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--orange);
+  box-shadow: 0 0 0 2px var(--sidebar);
+}
+.dock-button b {
+  display: block;
+  font-weight: 500;
+}
+.dock-button small {
+  display: block;
+  font-size: 11px;
+  color: #ffffffb3;
+}
+
+/* ---------- Window: Chameleon's frame ---------- */
+.window {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--titlebar);
+  background: var(--content);
+  box-shadow:
+    0 2px 4px #0b223a33,
+    0 12px 32px #0b223a59;
+}
+.titlebar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  padding-left: 4px;
+  color: #fff;
+  background: var(--titlebar);
+  user-select: none;
+}
+.tabs {
+  display: flex;
+  align-self: flex-end;
+  gap: 2px;
+  height: 28px;
+}
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 2px 2px 0 0;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: #ffffffb3;
+  background: none;
+}
+.tab:hover {
+  color: #fff;
+  background: #ffffff14;
+}
+.tab[aria-selected="true"] {
+  color: var(--ink);
+  background: var(--content);
+}
+.titlebar__button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  color: #ffffffb3;
+  background: #0666d1;
+}
+.tabs + .titlebar__button {
+  margin-left: auto;
+}
+.titlebar__button + .titlebar__button {
+  margin-left: 2px;
+}
+.titlebar__close {
+  margin-right: 2px;
+  background: #c50f19;
+}
+.grip {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 10px;
+  height: 10px;
+  background: linear-gradient(
+    135deg,
+    transparent 45%,
+    #8d93a6 45% 55%,
+    transparent 55% 70%,
+    #8d93a6 70% 80%,
+    transparent 80%
+  );
+  pointer-events: none;
+}
+.pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.field__label {
+  font-size: 13px;
+  font-weight: 500;
+}
+.field__label span {
+  font-weight: 400;
+  color: var(--muted);
+}
+textarea {
+  width: 100%;
+  min-height: 96px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid #a9b0c0;
+  border-radius: 2px;
+  background: #fff;
+  resize: none;
+}
+textarea:focus {
+  outline: 2px solid #4d86c0;
+  outline-offset: -1px;
+  border-color: transparent;
+}
+.dictation {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -8px;
+}
+.attach h3 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.attach ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.attach li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.attach li > .icon {
+  color: #2f8a3a;
+}
+.attach .meta {
+  color: var(--muted);
+}
+.chip {
+  padding: 0 6px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 18px;
+  color: #7a1f22;
+  background: #f3d3d4;
+}
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line);
+  background: #e7e7ef;
+}
+.actions__start {
+  margin-right: auto;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid #0000001f;
+  border-radius: 2px;
+  font-size: 14px;
+  white-space: nowrap;
+  text-decoration: none;
+  color: inherit;
+  background: var(--lavender);
+}
+.btn:hover {
+  filter: brightness(0.96);
+}
+.btn:focus-visible,
+.ref:focus-visible,
+.cite:focus-visible,
+.link:focus-visible,
+.reftab:focus-visible {
+  outline: 2px solid var(--header);
+  outline-offset: 1px;
+}
+.btn--green {
+  font-weight: 500;
+  background: var(--green);
+}
+.btn--ghost {
+  border-color: transparent;
+  background: none;
+}
+.btn--ghost:hover {
+  background: #e4e6f4;
+  filter: none;
+}
+.btn--small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.btn kbd {
+  margin-right: -4px;
+  font-weight: 400;
+}
+kbd {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+  color: #1d243099;
+  background: #00000014;
+  box-shadow: inset 0 -1px 0 #00000026;
+}
+.link {
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  text-decoration: underline;
+  color: var(--header);
+  background: none;
+}
+.result {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.result__badge {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--green);
+}
+.result__badge .icon {
+  stroke-width: 2.4;
+}
+.result h3 {
+  margin: 8px 0 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+.result p {
+  max-width: 36ch;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.result__number {
+  margin-top: 8px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  font-size: 13px;
+  background: #fff;
+}
+.result__number b {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+/* ---------- Loading: what is being looked at, then the answer's shape ---------- */
+.seek {
+  display: grid;
+  gap: 10px;
+}
+.seek__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.seek__steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+.seek__steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  animation: seek-in 240ms ease-out both;
+}
+.seek__steps li > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.seek__steps .icon--check {
+  color: #2f8a3a;
+}
+.seek__steps li[data-now] {
+  color: var(--ink);
+}
+@keyframes seek-in {
+  from {
+    opacity: 0;
+    translate: 0 4px;
+  }
+}
+/* The answer's shape: four lines that breathe while it is written. */
+.seek__ghost {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0 0 24px;
+}
+.seek__ghost i {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #dcdfe8 0 40%, #eceef3 50%, #dcdfe8 60%) 0
+    0 / 300% 100%;
+  animation: ghost 1.8s ease-in-out infinite;
+}
+.seek__ghost i:nth-child(2) {
+  width: 86%;
+  animation-delay: 120ms;
+}
+.seek__ghost i:nth-child(3) {
+  width: 92%;
+  animation-delay: 240ms;
+}
+.seek__ghost i:nth-child(4) {
+  width: 58%;
+  animation-delay: 360ms;
+}
+@keyframes ghost {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.seek__foot {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.icon--spinner {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* ---------- The suggestion ---------- */
+.answer {
+  display: grid;
+  gap: 12px;
+  animation: answer-in 280ms ease-out both;
+}
+@keyframes answer-in {
+  from {
+    opacity: 0;
+  }
+}
+.answer__lead {
+  margin: 0;
+  font-size: 14px;
+}
+.answer__steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.answer__steps li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 8px;
+  counter-increment: step;
+}
+.answer__steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--header);
+  background: var(--lavender);
+}
+.answer__steps b {
+  font-weight: 500;
+}
+/* Citation marker in a step: the reference's number. */
+.cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 2px;
+  padding: 0 3px;
+  border: 1px solid #b9bfe0;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  vertical-align: 1px;
+  color: var(--header);
+  background: #fff;
+}
+.cite:hover {
+  background: var(--lavender);
+}
+.refs {
+  display: grid;
+  gap: 6px;
+}
+.refs h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.refs ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: #fff;
+}
+.refs li + li {
+  border-top: 1px solid #e6e7ee;
+}
+.ref {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 5px 8px;
+  border: 0;
+  font-size: 13px;
+  text-align: left;
+  background: none;
+}
+.ref:hover {
+  background: #e4e6f4;
+}
+.ref[aria-current="true"] {
+  background: #e4e6f4;
+  box-shadow: inset 3px 0 var(--header);
+}
+.ref__n {
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+  color: var(--header);
+}
+.ref__title {
+  min-width: 0;
+  font-weight: 500;
+}
+.ref__title small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.ref__kind {
+  font-size: 11px;
+  color: var(--muted);
+}
+/* Did it help: a quiet question, the report goes on either way. */
+.helped {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.helped__q {
+  margin-right: auto;
+  color: var(--muted);
+}
+.helped__done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.helped__done .icon {
+  color: #2f8a3a;
+}
+.quiet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- Doc reader ---------- */
+.reader {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: #fff;
+}
+.reader__head {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  padding: 8px 8px 8px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--content);
+}
+.reader__bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.reader__title {
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+}
+.reader__title b {
+  display: block;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.reader__title small {
+  font-size: 12px;
+  color: var(--muted);
+}
+/* Switching between the suggestion's references. */
+.reftabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+.reftab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 190px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid #c3c8d6;
+  border-radius: 2px;
+  font-size: 12px;
+  white-space: nowrap;
+  background: #fff;
+}
+.reftab span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reftab b {
+  font-weight: 500;
+  color: var(--header);
+}
+.reftab[aria-selected="true"] {
+  border-color: var(--header);
+  box-shadow: inset 0 -2px var(--header);
+}
+.reader__scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* A Markdown manual, rendered. */
+.md {
+  max-width: 68ch;
+  padding: 16px 20px 48px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.md h1 {
+  margin: 0 0 12px;
+  font-size: 20px;
+  font-weight: 500;
+}
+.md h2 {
+  margin: 24px 0 8px;
+  font-size: 16px;
+  font-weight: 500;
+  scroll-margin-top: 16px;
+}
+.md p,
+.md ol,
+.md ul {
+  margin: 0 0 10px;
+}
+.md ol,
+.md ul {
+  padding-left: 22px;
+}
+.md li + li {
+  margin-top: 4px;
+}
+.md .ui {
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  font-size: 13px;
+  background: var(--content);
+}
+/* The cited section: its heading marked, its text on a soft band. */
+.md .cited {
+  margin: 0 -12px;
+  padding: 2px 12px 4px;
+  border-left: 3px solid #e3b700;
+  background: var(--cite-soft);
+}
+.md .cited h2 {
+  margin-top: 8px;
+}
+.md .cited h2 mark {
+  padding: 0 2px;
+  border-radius: 2px;
+  color: inherit;
+  background: var(--cite);
+}
+.md .from-here {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 11px;
+  color: #7a5c00;
+}
+
+/* A PDF page, rendered by us (pdf.js), so the passage can be marked. */
+.pdf {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  background: #525659;
+}
+.pdf__bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: #e8eaed;
+  background: #323639;
+}
+.pdf__bar button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  color: inherit;
+  background: none;
+}
+.pdf__bar button:hover {
+  background: #ffffff1f;
+}
+.pdf__page-no {
+  padding: 0 6px;
+  border-radius: 2px;
+  background: #191b1c;
+}
+.pdf__spacer {
+  flex: 1;
+}
+.pdf__scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+}
+.pdf__page {
+  position: relative;
+  width: 100%;
+  max-width: 620px;
+  margin: 0 auto 16px;
+  padding: 7% 8% 10%;
+  font:
+    11.5px/1.5 Arial,
+    sans-serif;
+  color: #222;
+  background: #fff;
+  box-shadow: 0 1px 4px #0006;
+  aspect-ratio: 210 / 297;
+}
+.pdf__page header {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #999;
+  font-size: 9px;
+  color: #666;
+}
+.pdf__page h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  color: #1c4f86;
+}
+.pdf__page h3 {
+  margin: 14px 0 6px;
+  font-size: 12px;
+}
+.pdf__page p {
+  margin: 0 0 8px;
+}
+.pdf__page table {
+  width: 100%;
+  margin: 6px 0 10px;
+  border-collapse: collapse;
+  font-size: 10.5px;
+}
+.pdf__page th,
+.pdf__page td {
+  padding: 3px 6px;
+  border: 1px solid #b5b5b5;
+  text-align: left;
+}
+.pdf__page th {
+  background: #e9edf3;
+}
+.pdf__page footer {
+  position: absolute;
+  right: 8%;
+  bottom: 4%;
+  font-size: 9px;
+  color: #666;
+}
+/* The passage on the page, like a highlighter. */
+.pdf__page .hl {
+  background: #ffe27acc;
+  box-shadow: 0 0 0 2px #ffe27acc;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before {
+    animation: none !important;
+  }
+}

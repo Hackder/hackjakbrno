@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>C – Řešení jako další krok</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,400;0,500;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .window {
+        left: 8px;
+        top: 101px;
+        width: 460px;
+        height: 690px;
+      }
+      /* The confirmation: one slim line, the report is done. */
+      .done-line {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 16px;
+        border-bottom: 1px solid var(--line);
+        font-size: 13px;
+        background: #e3f4e3;
+      }
+      .done-line .icon {
+        color: #2f8a3a;
+        stroke-width: 2.6;
+      }
+      .done-line span {
+        color: var(--muted);
+      }
+      /* The step's own page: the tip is the headline. */
+      .step-title {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .c-answer .answer__lead {
+        font-size: 16px;
+        line-height: 1.45;
+      }
+      /* Steps as a checklist the user ticks off while doing them. */
+      .c-answer .answer__steps {
+        gap: 2px;
+      }
+      .c-answer .answer__steps li {
+        grid-template-columns: 20px 1fr;
+        padding: 6px 8px;
+        border: 1px solid transparent;
+        border-radius: 2px;
+        cursor: pointer;
+      }
+      .c-answer .answer__steps li:hover {
+        border-color: var(--line);
+        background: #fff;
+      }
+      .c-answer .answer__steps li::before {
+        content: "";
+        width: 18px;
+        height: 18px;
+        margin-top: 1px;
+        border: 1.5px solid #8d93a6;
+        border-radius: 3px;
+        background: #fff;
+      }
+      .c-answer .answer__steps li.done {
+        color: var(--muted);
+      }
+      .c-answer .answer__steps li.done::before {
+        border-color: #2f8a3a;
+        background: #2f8a3a
+          url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5 9-10'/%3E%3C/svg%3E")
+          center / 14px no-repeat;
+      }
+      .c-answer .answer__steps li.done > span {
+        text-decoration: line-through;
+        text-decoration-color: #8d93a680;
+      }
+      .seek-intro {
+        margin: 0;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .result {
+        padding: 8px 0 4px;
+      }
+      /* In the reader: the step this passage backs up. */
+      .why {
+        display: flex;
+        margin: 0;
+        flex: none;
+        gap: 8px;
+        padding: 8px 12px;
+        border-bottom: 1px solid var(--line);
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--muted);
+        background: #fff;
+      }
+      .why b {
+        font-weight: 500;
+        color: var(--ink);
+      }
+      .body > .result:only-child {
+        flex: 1;
+        justify-content: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="note">
+      <h1>
+        C · Řešení jako další krok <a href="index.html">všechny varianty</a>
+      </h1>
+      <p>
+        Odeslání vede na vlastní obrazovku: nahoře potvrzení, že hlášení je u
+        IT, pod ním „Mezitím hledám možné řešení“. Když nápověda dorazí,
+        potvrzení se zúží na jeden řádek a hlavní slovo má řešení: rada jako
+        nadpis a kroky jako zaškrtávací seznam, který si uživatel odškrtává
+        během práce. Reference otevřou návod v téže záložce; nahoře je vidět,
+        který krok pasáž dokládá, a Zpět vrací k seznamu i se zaškrtnutím.
+        Odpovídá backendu (počítá se po odeslání). Nevýhody: okno zůstává
+        otevřené přes Chameleon, kde uživatel kroky provádí (musí si ho posunout
+        nebo minimalizovat), a když nic nenajde, je to jen obvyklé Odesláno,
+        tedy čekání několika sekund navíc pro nic.
+      </p>
+    </div>
+    <nav class="states" aria-label="Stavy"></nav>
+
+    <div class="stage">
+      <section class="window" aria-label="Podpora Chameleon">
+        <div class="titlebar">
+          <div class="tabs" role="tablist">
+            <button type="button" class="tab" role="tab" aria-selected="true">
+              <i data-icon="report" data-size="14"></i> Nahlásit problém
+            </button>
+            <button type="button" class="tab" role="tab" aria-selected="false">
+              <i data-icon="docs" data-size="14"></i> Návody
+            </button>
+          </div>
+          <button
+            type="button"
+            class="titlebar__button"
+            aria-label="Minimalizovat"
+          >
+            <i data-icon="minimize"></i>
+          </button>
+          <button type="button" class="titlebar__button" aria-label="Zvětšit">
+            <i data-icon="maximize"></i>
+          </button>
+          <button
+            type="button"
+            class="titlebar__button titlebar__close"
+            aria-label="Zavřít"
+          >
+            <i data-icon="close"></i>
+          </button>
+        </div>
+
+        <div class="pane" data-when="s1">
+          <div class="body">
+            <label class="field">
+              <span class="field__label"
+                >Co se stalo? <span>Stačí jedna věta.</span></span
+              >
+              <textarea>
+Nejde mi schválit podání Abraxane, vyskočí chyba verifikace, že se dalo objednat jen do 14:30. Pacient je tu dnes.</textarea>
+            </label>
+            <div class="dictation">
+              <button type="button" class="btn btn--ghost btn--small">
+                <i data-icon="mic"></i> Diktovat
+              </button>
+            </div>
+            <section class="attach">
+              <h3>Automaticky se přiloží</h3>
+              <ul>
+                <li>
+                  <i data-icon="check"></i> Záznam obrazovky
+                  <span class="meta">1 min 12 s, nahrává se dál</span>
+                </li>
+                <li>
+                  <i data-icon="check"></i> Chyby systému
+                  <span class="meta">žádné nezachyceny</span>
+                </li>
+                <li>
+                  <i data-icon="check"></i> Stránka
+                  <span class="meta">Oprava instrukce Chemo plán</span>
+                </li>
+              </ul>
+            </section>
+          </div>
+          <div class="actions">
+            <button
+              type="button"
+              class="btn btn--ghost actions__start"
+              aria-label="Přiložit obrázek"
+            >
+              <i data-icon="image"></i>
+            </button>
+            <button type="button" class="btn">Zrušit</button>
+            <button type="button" class="btn btn--green" data-go="s2">
+              <i data-icon="send"></i> Odeslat <kbd>Ctrl↵</kbd>
+            </button>
+          </div>
+        </div>
+
+        <!-- 2: sent, and searching under it -->
+        <div class="pane" data-when="s2 s5">
+          <div class="body">
+            <div class="result" role="status">
+              <span class="result__badge"
+                ><i data-icon="check" data-size="24"></i
+              ></span>
+              <h3>Hlášení odesláno</h3>
+              <p>IT oddělení ho dostalo i se záznamem obrazovky.</p>
+              <span class="result__number">Číslo hlášení <b>1042</b></span>
+            </div>
+            <div
+              class="hint-wait"
+              data-when="s2"
+              style="border-top: 1px solid var(--line); padding-top: 16px"
+            >
+              <p class="seek-intro">
+                Mezitím zkusím najít, jestli to nejde vyřešit hned.
+              </p>
+              <div data-render="seek"></div>
+            </div>
+          </div>
+          <div class="actions">
+            <button type="button" class="btn btn--green">
+              Zavřít <kbd>Esc</kbd>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3: the solution is the page -->
+        <div class="pane" data-when="s3">
+          <p class="done-line">
+            <i data-icon="check"></i> Hlášení č. 1042 je u IT
+            <span>i se záznamem</span>
+          </p>
+          <div class="body">
+            <p class="step-title">Možné řešení podle návodů</p>
+            <div class="c-answer" data-render="answer"></div>
+          </div>
+          <div class="actions">
+            <div data-render="helped" data-question="" style="flex: 1"></div>
+          </div>
+        </div>
+
+        <!-- 4: the manual, with the step it supports -->
+        <div class="pane" data-when="doc*">
+          <div
+            class="pane"
+            data-render="reader"
+            data-back="s3"
+            data-back-label="Zpět k řešení"
+            data-tabs
+          ></div>
+        </div>
+        <span class="grip"></span>
+      </section>
+
+      <nav class="dock" aria-label="Podpora">
+        <button type="button" class="dock-help">
+          <i data-icon="docs" data-size="18"></i><span>Návody k obrazovce</span
+          ><kbd>F1</kbd>
+        </button>
+        <button type="button" class="dock-button" aria-expanded="true">
+          <span class="dock-button__icon"
+            ><i data-icon="report" data-size="30"></i
+            ><span class="dock-button__dot"></span
+          ></span>
+          <span
+            ><b>Nahlásit problém</b
+            ><small>IT dostane záznam posl. 60 s</small></span
+          >
+        </button>
+      </nav>
+    </div>
+
+    <script src="shared.js"></script>
+    <script>
+      // Ticked steps survive a visit to the manual (kept by their text).
+      const ticked = new Set(["0"]);
+      const WHY = {
+        doc1: "Krok 2: Do pole Poznámka pro lékárnu napište, proč podání objednáváte po uzávěrce.",
+        doc2: "Krok 3: Uložte a podání znovu schvalte. Výjimku potvrdí lékárna.",
+      };
+      function decorate() {
+        document
+          .querySelectorAll(".c-answer .answer__steps li")
+          .forEach((li, i) => {
+            li.classList.toggle("done", ticked.has(String(i)));
+            li.dataset.i = String(i);
+          });
+        const reader = document.querySelector(
+          "[data-render=reader] .reader__head",
+        );
+        const state = document.body.dataset.state;
+        if (
+          reader &&
+          WHY[state] &&
+          !reader.nextElementSibling.classList.contains("why")
+        ) {
+          reader.insertAdjacentHTML(
+            "afterend",
+            `<p class="why"><b>Dokládá</b> ${WHY[state]}</p>`,
+          );
+        }
+      }
+      document.addEventListener("click", (event) => {
+        const li = event.target.closest(".c-answer .answer__steps li");
+        if (li && !event.target.closest("[data-go]")) {
+          ticked.has(li.dataset.i)
+            ? ticked.delete(li.dataset.i)
+            : ticked.add(li.dataset.i);
+        }
+        setTimeout(decorate);
+      });
+      initMockup([
+        ["s1", "1 Psaní"],
+        ["s2", "2 Odesláno, hledá se"],
+        ["s3", "3 Řešení (krok)"],
+        ["doc1", "4a Návod (Markdown)"],
+        ["doc2", "4b Návod (PDF)"],
+        ["s5", "5 Nic nenalezeno"],
+      ]);
+      decorate();
+    </script>
+  </body>
+</html>

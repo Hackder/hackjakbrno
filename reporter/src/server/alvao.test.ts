@@ -5,7 +5,8 @@ import { createTicket } from "./alvao.tsx";
 import { settingsFrom } from "./settings.ts";
 
 // ALVAO as far as createTicket calls it: a requester search knowing three
-// people, fuzzy (a part of the name or login), ticket creation recording
+// people, fuzzy (a part of the name or login), refusing the login "?" with
+// a 400, ticket creation recording
 // the request (failing after it when `timeOutNext`, like a timeout after
 // ALVAO took it), and the ticket search by description text.
 const PEOPLE = [
@@ -25,6 +26,9 @@ globalThis.fetch = (input, init) => {
   const query = /suggestRequesters\(query='(.*)'\)$/u.exec(
     decodeURIComponent(url.pathname),
   )?.[1];
+  if (query === "?") {
+    return Promise.resolve(new Response("Bad query", { status: 400 }));
+  }
   if (query !== undefined) {
     const found = PEOPLE.filter(
       (person) =>
@@ -79,9 +83,11 @@ await test("createTicket files as the NIS user, else the default requester", asy
   // A fuzzy hit (Jan U50) is not the login U50.
   await createTicket(settings, 5, { ...report, nisUser: "U50" });
   await createTicket(settings, 6, { ...report, nisUser: "u5092" });
+  // A search ALVAO refuses is an unknown login.
+  await createTicket(settings, 7, { ...report, nisUser: "?" });
   assert.deepEqual(
     created.map((ticket) => ticket.requester.id),
-    [1, 4, 4, 4, 4, 1],
+    [1, 4, 4, 4, 4, 1, 4],
   );
   assert.match(created[0]?.descriptionHtml ?? "", /U5092/u);
   assert.match(created[1]?.descriptionHtml ?? "", /U9999/u);

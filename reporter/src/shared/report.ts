@@ -60,8 +60,14 @@ export const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 
 export const AttachmentTypeSchema = z.enum(ATTACHMENT_TYPES);
 
+// Text read off the page or the browser, cut to `max` characters: a
+// too-broad selector in Nastavení must not cost the user the whole report.
+function clipped(max: number) {
+  return z.string().transform((text) => text.slice(0, max));
+}
+
 export const AttachmentInputSchema = z.object({
-  name: z.string().max(255),
+  name: clipped(255),
   type: AttachmentTypeSchema,
   dataBase64: z.base64().max(Math.ceil(MAX_ATTACHMENT_BYTES / 3) * 4),
 });
@@ -70,9 +76,11 @@ export type AttachmentInput = z.infer<typeof AttachmentInputSchema>;
 export const ReportInputSchema = z.object({
   /** What the user wrote; may be empty. */
   message: z.string().max(10_000),
-  pageUrl: z.url().max(4_000),
-  pageTitle: z.string().max(1_000),
-  userAgent: z.string().max(1_000),
+  pageUrl: z
+    .url({ protocol: /^https?$/ })
+    .transform((url) => url.slice(0, 4_000)),
+  pageTitle: clipped(1_000),
+  userAgent: clipped(1_000),
   /** The recorded session replay, oldest first; empty if the recorder failed. */
   events: z.array(RrwebEventSchema),
   attachments: z.array(AttachmentInputSchema).max(MAX_ATTACHMENTS),
@@ -81,21 +89,21 @@ export const ReportInputSchema = z.object({
    * "U5092"; "" or left out when it was not found. The ALVAO ticket's
    * requester.
    */
-  nisUser: z.string().max(200).optional(),
+  nisUser: clipped(200).optional(),
   /** The NIS department the page showed with the user, e.g. "A-ONK2"; "" or left out: unknown. */
-  nisDepartment: z.string().max(200).optional(),
+  nisDepartment: clipped(200).optional(),
   /** The user's role the page showed with the user, e.g. "Lékař"; "" or left out: unknown. */
-  nisRole: z.string().max(200).optional(),
+  nisRole: clipped(200).optional(),
   /** The NIS's version as the page shows it, e.g. "25-11-26 2026112500000376"; "" or left out: unknown. */
-  nisVersion: z.string().max(200).optional(),
+  nisVersion: clipped(200).optional(),
   // The patient open in the NIS when the report window opened (where:
   // ./config.ts); "" or left out: none open, or not found.
   /** The patient's name as the page shows it, e.g. "Hukill Jesus". */
-  patientName: z.string().max(200).optional(),
+  patientName: clipped(200).optional(),
   /** The patient's birth number (rodné číslo), e.g. "5609210882". */
-  patientBirthNumber: z.string().max(50).optional(),
+  patientBirthNumber: clipped(50).optional(),
   /** The patient's number in the NIS, e.g. the card number "61". */
-  patientId: z.string().max(50).optional(),
+  patientId: clipped(50).optional(),
   /** The help suggestion the user saw in the report window (./hint.ts), if any. */
   hint: HintResponseSchema.optional(),
 });

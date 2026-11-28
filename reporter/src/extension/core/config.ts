@@ -19,7 +19,11 @@ export const HOST_MATCHES = NIS_ORIGINS.map(matchPattern);
 export const SERVER_MATCH = matchPattern(SERVER_URL);
 
 export function isNisPage(): boolean {
-  return NIS_ORIGINS.includes(location.origin);
+  return (
+    NIS_ORIGINS.includes(location.origin) &&
+    // The mock Chameleon's fault-injection page (/admin, /admin.html).
+    !location.pathname.startsWith("/admin")
+  );
 }
 
 // Chameleon's left menu (resizable, icons only when narrow): the dock

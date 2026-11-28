@@ -77,7 +77,8 @@ export type Suggestion =
 
 /**
  * Speech being dictated into the report's text: `since` is performance.now()
- * at the start, `heard` whether any text came yet.
+ * at the start, `heard` whether any text came yet, `stopped` the take's
+ * stop().
  */
 export type DictationState =
   | { status: "off" }
@@ -89,7 +90,12 @@ export type DictationState =
       partial: string;
       heard: boolean;
     }
-  | { status: "transcribing"; take: Take; heard: boolean }
+  | {
+      status: "transcribing";
+      take: Take;
+      heard: boolean;
+      stopped: Promise<void>;
+    }
   | { status: "failed"; error: string };
 
 /** The support window: shown or hidden (it keeps its content), its tab, the report. */
@@ -206,20 +212,21 @@ async function startReport() {
   const opening: ReportState = { status: "opening" };
   setState({ report: opening, suggestion: { status: "off" } });
   holdRecording(true);
-  // Everything attached automatically, captured with the recording; the NIS
-  // user and the open patient once the server's config says where the page
-  // shows them.
-  const page = {
-    pageUrl: location.href,
-    pageTitle: screenTitle(),
-    userAgent: navigator.userAgent,
-  };
   const opened = performance.now();
   const [recording, config] = await Promise.all([
     collectRecording(),
     loadConfig(),
   ]);
+  pageConfig = config;
   if (state.report === opening) {
+    // Everything attached automatically, captured with the recording; the
+    // NIS user and the open patient where the server's config says the page
+    // shows them.
+    const page = {
+      pageUrl: location.href,
+      userAgent: navigator.userAgent,
+      ...pageFacts(config),
+    };
     const allowed = config?.dictation;
     setState({
       engines:
@@ -234,18 +241,67 @@ async function startReport() {
         draft: {
           ...EMPTY_FIELDS,
           ...page,
-          ...nisSession(config?.nisUser),
-          ...nisPatient(config?.patient),
-          nisVersion: pageValue(config?.nisVersion),
           recording,
           opened,
         },
       },
     });
     if (state.hintMode === "open") {
-      void askHint({ ...page, message: "" });
+      const { pageUrl, pageTitle } = page;
+      void askHint({ pageUrl, pageTitle, message: "" });
     }
   }
+}
+
+type PageFacts = Required<
+  Pick<
+    ReportInput,
+    | "pageTitle"
+    | "nisUser"
+    | "nisRole"
+    | "nisDepartment"
+    | "nisVersion"
+    | "patientName"
+    | "patientBirthNumber"
+    | "patientId"
+  >
+>;
+
+/** The server's settings as last loaded: where the page shows its facts. */
+let pageConfig: ClientConfig | undefined;
+/** The last read that found the NIS session (its user or version). */
+let lastFacts: PageFacts | undefined;
+
+// What the report reads off the page. A page without the NIS session (no
+// user, no version) is not working, e.g. Chameleon crashed to a blank page
+// before the report opened: the last read that had it stands in. With the
+// session the page is read as it is, so no patient open is no patient.
+function pageFacts(config: ClientConfig | undefined): PageFacts {
+  const facts = {
+    pageTitle: screenTitle(),
+    ...nisSession(config?.nisUser),
+    ...nisPatient(config?.patient),
+    nisVersion: pageValue(config?.nisVersion),
+  };
+  if (facts.nisUser === "" && facts.nisVersion === "") {
+    return lastFacts ?? facts;
+  }
+  lastFacts = facts;
+  return facts;
+}
+
+const PAGE_READ_MS = 2000;
+
+/**
+ * Keeps the page's facts remembered while the NIS works, for a report
+ * opened after it broke. A read every 2 s is a few querySelector calls; a
+ * MutationObserver would run on every change of a busy page.
+ */
+export function rememberPage() {
+  void loadConfig().then((config) => {
+    pageConfig = config;
+  });
+  setInterval(() => pageFacts(pageConfig), PAGE_READ_MS);
 }
 
 // While the form is shown, what it says about the recording follows the
@@ -325,15 +381,23 @@ export function removeAttachment(index: number) {
   }
 }
 
-/** Sends the draft; from the form, or again after a failure. */
+/**
+ * Sends the draft; from the form, or again after a failure. A running
+ * dictation finishes first, so its text goes with the report; one still
+ * starting is dropped (it sees it is off and stops itself).
+ */
 export async function submit() {
-  const { report } = state;
-  if (report.status !== "editing" && report.status !== "failed") {
+  const { report: before } = state;
+  if (before.status !== "editing" && before.status !== "failed") {
     return;
   }
-  const dictating =
-    state.dictation.status !== "off" && state.dictation.status !== "failed";
-  if (dictating) {
+  if (state.dictation.status === "starting") {
+    setState({ dictation: { status: "off" } });
+  }
+  await finishDictation();
+  // The draft with the dictated text; a second click meanwhile sees it sending.
+  const { report } = state;
+  if (report.status !== "editing" && report.status !== "failed") {
     return;
   }
   // The suggestion shown goes with the report; one still coming is dropped.
@@ -575,27 +639,40 @@ export async function toggleDictation() {
       });
       return;
     }
-    case "listening": {
-      // The last text comes in; no text at all is an error.
-      const { take, heard } = dictation;
-      setState({ dictation: { status: "transcribing", take, heard } });
-      await take.stop();
-      const current = running(take);
-      if (current !== undefined) {
-        setState({
-          dictation: current.heard
-            ? { status: "off" }
-            : {
-                status: "failed",
-                error:
-                  "Nebyla rozpoznána žádná řeč. Zkuste mluvit blíž k mikrofonu.",
-              },
-        });
-      }
+    case "listening":
+      await finishDictation();
       return;
-    }
     case "starting":
     case "transcribing":
       return;
+  }
+}
+
+/** Finishes the running dictation; resolves once its last text is in the report's. */
+async function finishDictation() {
+  const { dictation } = state;
+  if (dictation.status === "transcribing") {
+    await dictation.stopped;
+    return;
+  }
+  if (dictation.status !== "listening") {
+    return;
+  }
+  // The last text comes in; no text at all is an error.
+  const { take, heard } = dictation;
+  const stopped = take.stop();
+  setState({ dictation: { status: "transcribing", take, heard, stopped } });
+  await stopped;
+  const current = running(take);
+  if (current !== undefined) {
+    setState({
+      dictation: current.heard
+        ? { status: "off" }
+        : {
+            status: "failed",
+            error:
+              "Nebyla rozpoznána žádná řeč. Zkuste mluvit blíž k mikrofonu.",
+          },
+    });
   }
 }

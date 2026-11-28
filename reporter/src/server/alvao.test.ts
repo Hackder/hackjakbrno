@@ -47,6 +47,7 @@ const report = {
   pageTitle: "Čekárna",
   userAgent: "test",
   events: [],
+  createdAt: Temporal.Instant.from("2026-11-28T09:15:00Z"),
   title: null,
   suggestedPriority: null,
 };
@@ -67,6 +68,45 @@ await test("createTicket files as the NIS user, else the default requester", asy
   assert.match(created[0]?.descriptionHtml ?? "", /U5092/u);
   assert.match(created[1]?.descriptionHtml ?? "", /U9999/u);
   assert.match(created[2]?.descriptionHtml ?? "", /neznámý/u);
+});
+
+await test("createTicket's description carries the report's facts", async () => {
+  created = [];
+  await createTicket(settings, 7, {
+    ...report,
+    patientName: "Hukill Jesus",
+    patientBirthNumber: "5609210882",
+    patientId: "61",
+    reporterRole: "Lékař",
+    nisVersion: "1.2.3",
+    suggestedPriority: "Vysoká",
+    attachmentCount: 2,
+    similar: [
+      {
+        id: 3,
+        ticketId: 41,
+        title: "Nejde uložit lék",
+        message: "",
+        pageTitle: "",
+        sameError: true,
+      },
+    ],
+  });
+  const html = created[0]?.descriptionHtml ?? "";
+  for (const fact of [
+    // The report's time in Prague, not the filing time.
+    "28. 11. 2026 10:15:00",
+    "Hukill Jesus, RČ 5609210882, ID 61",
+    "Lékař",
+    "1.2.3",
+    "Vysoká",
+    "<th>Přílohy</th><td>2</td>",
+    "T41SD",
+    "/reports/3",
+    "stejná chyba",
+  ]) {
+    assert.ok(html.includes(fact), `${fact} in ${html}`);
+  }
 });
 
 await test("createTicket fails, to be retried, when ALVAO knows no requester at all", async () => {

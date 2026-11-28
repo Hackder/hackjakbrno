@@ -1,5 +1,6 @@
 import type { PropsWithChildren } from "hono/jsx";
 import { patientLabel } from "../../shared/report.ts";
+import { ticketTag } from "../alvao.tsx";
 import { deviceLabel } from "../auth/devices.ts";
 import type {
   Account,
@@ -158,11 +159,6 @@ function hostOf(url: string): string {
 
 function screenOf(report: Report): string {
   return report.pageTitle === "" ? "Bez názvu" : report.pageTitle;
-}
-
-/** ALVAO's own tag of a ticket: "T48213SD". */
-function ticketTag(ticketId: number): string {
-  return `T${String(ticketId)}SD`;
 }
 
 /** The ticket's page in ALVAO's web app (a setting, "" when not set). */

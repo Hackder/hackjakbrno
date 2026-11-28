@@ -239,6 +239,10 @@ async function triageAndFile(id: number, input: ReportInput): Promise<void> {
 // Reports whose ticket is being created; a report is never sent twice at once.
 const filing = new Set<number>();
 
+/** Similar reports a new ticket lists at most, and how long the search may take. */
+const SIMILAR_TICKET_LIMIT = 3;
+const SIMILAR_TICKET_WAIT_MS = 1500;
+
 // Creates the ALVAO ticket of report `id` unless it has one or is being
 // filed, with the suggestion as its priority if there is one already, and
 // stores the ticket's id. A suggestion stored meanwhile is pushed after.
@@ -254,9 +258,23 @@ async function fileTicket(id: number): Promise<void> {
     if (row === undefined || row.ticketId !== null) {
       return;
     }
+    // The ticket lists the most similar reports when the search answers in
+    // time (it is not worth holding up the ticket).
+    const [events, attachmentCount, similar] = await Promise.all([
+      readEvents(row.replayKey),
+      db.$count(reportAttachments, eq(reportAttachments.reportId, id)),
+      Promise.race([similarReports(id), sleep(SIMILAR_TICKET_WAIT_MS, null)]),
+    ]);
     const ticketId = await createTicket(await settings(), id, {
-      ...row,
-      events: await readEvents(row.replayKey),
+      ...toReport(row),
+      events,
+      attachmentCount,
+      similar: (similar ?? [])
+        .slice(0, SIMILAR_TICKET_LIMIT)
+        .map(({ report, reason }) => ({
+          ...report,
+          sameError: reason === "exact",
+        })),
     });
     await db
       .update(reports)

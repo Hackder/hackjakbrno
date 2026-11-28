@@ -39,6 +39,12 @@ export const RuntimeMessageSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("report"), report: ReportInputSchema }),
   z.object({ kind: z.literal("manuals") }),
   z.object({ kind: z.literal("search"), query: z.string() }),
+  // Runtime messages carry JSON only: the dictation's audio as base64.
+  z.object({
+    kind: z.literal("transcribe"),
+    audio: z.string().max(7_000_000),
+    mimeType: z.string(),
+  }),
 ]);
 export type RuntimeMessage = z.infer<typeof RuntimeMessageSchema>;
 
@@ -48,3 +54,10 @@ export const SubmitResultSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(false), message: z.string() }),
 ]);
 export type SubmitResult = z.infer<typeof SubmitResultSchema>;
+
+// Answer of the background worker to a "transcribe" message.
+export const TranscribeResultSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), text: z.string() }),
+  z.object({ ok: z.literal(false), message: z.string() }),
+]);
+export type TranscribeResult = z.infer<typeof TranscribeResultSchema>;

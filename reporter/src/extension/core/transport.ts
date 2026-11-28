@@ -14,6 +14,8 @@ import {
   type RuntimeMessage,
   type SubmitResult,
   SubmitResultSchema,
+  type TranscribeResult,
+  TranscribeResultSchema,
 } from "./messages.ts";
 
 /** The recorder's buffer and what the report form tells the user about it. */
@@ -101,6 +103,21 @@ async function ask<T>(
 export async function sendReport(input: ReportInput): Promise<SubmitResult> {
   return (
     (await ask({ kind: "report", report: input }, SubmitResultSchema)) ?? {
+      ok: false,
+      message: "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.",
+    }
+  );
+}
+
+// The background worker sends it to the server, which has whisper-server
+// turn it into text.
+export async function transcribe(audio: Blob): Promise<TranscribeResult> {
+  const base64 = new Uint8Array(await audio.arrayBuffer()).toBase64();
+  return (
+    (await ask(
+      { kind: "transcribe", audio: base64, mimeType: audio.type },
+      TranscribeResultSchema,
+    )) ?? {
       ok: false,
       message: "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.",
     }

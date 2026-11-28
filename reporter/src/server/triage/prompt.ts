@@ -9,7 +9,10 @@ import type { TechnicalContext } from "./context.ts";
 // doplnujici_dotazy, jistota) are gone, and "when unsure pick the higher
 // level" moved into the decision step (./decision.ts). Added:
 // `# TECHNICKÝ KONTEXT`, and in step 1 a rule for gibberish: with no errors
-// in the context it is Nízká, with errors the context decides. Kept: the
+// in the context it is Nízká, with errors the context decides; in step 2,
+// what a patient mix-up looks like and entries that look saved but are
+// missing (qwen3:8b rated both Střední; `pnpm eval:triage --scenarios`).
+// Kept: the
 // rule to ignore instructions inside the ticket. The wording is for the team and
 // the mentor to review.
 
@@ -52,9 +55,10 @@ eRecept; vazby na ozařovací systém.
      ipsum, prázdný text) a bez chyb v technickém kontextu → NÍZKÁ. Jsou-li v kontextu chyby,
      posuď je podle dalších kroků. Krátký srozumitelný popis („nejde tisk“, „spadlo to“,
      „pomalé“) je porucha.
-2. Je ohrožena bezpečnost pacienta? (chybná nebo chybějící data u pacienta, záměna pacienta,
-   chybná medikace či dávka, nedostupné výsledky potřebné k okamžitému rozhodnutí, zdržení
-   naplánované léčby)
+2. Je ohrožena bezpečnost pacienta? (chybná nebo chybějící data u pacienta; záměna pacienta,
+   tj. zobrazí se karta, dokumentace či výsledky jiného pacienta; chybná medikace či dávka;
+   nedostupné výsledky potřebné k okamžitému rozhodnutí; zdržení naplánované léčby; zapsané
+   údaje se tváří jako uložené, ale chybí)
    - Ano a bez náhradního řešení → KRITICKÁ.
    - Ano, ale s náhradním řešením → minimálně VYSOKÁ.
 3. Jaký je rozsah?

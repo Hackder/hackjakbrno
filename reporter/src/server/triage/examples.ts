@@ -2,7 +2,8 @@ import type { TechnicalContext } from "./context.ts";
 import { userMessage } from "./prompt.ts";
 
 // The few-shot examples: two per level, ONIS's four from its prompt plus
-// four more, and two gibberish reports (no errors: 4; with errors: the
+// four more (among them a patient mix-up and a silently lost entry, with
+// nothing in the recording: the model rated such reports Střední), and two gibberish reports (no errors: 4; with errors: the
 // context decides, 3), sent as chat turns (the report as the user, the digit as the
 // assistant) in the form of a real report, so the admin-editable system
 // prompt holds only the rules. Each ensemble variant (./calibration.ts)
@@ -39,21 +40,11 @@ const EXAMPLES: Example[] = [
     digit: "2",
   },
   {
-    text: "Nikomu na chemostacionáři nejde otevřít preskripce chemoterapie, pacienti čekají.",
+    text: "Otevřu dekurz pacientky Svobodové a v hlavičce i v záznamech je jiný pacient, jiné rodné číslo.",
     context: {
-      screen: "Chemoterapie",
-      url: "http://nis.local/chemoterapie",
-      recording: {
-        consoleErrors: [],
-        requests: [
-          {
-            method: "GET",
-            url: "http://nis.local/api/patients/1187/chemo-plans",
-            status: 503,
-            durationMs: 30_000,
-          },
-        ],
-      },
+      screen: "Kompletní dokumentace",
+      url: "http://nis.local/dokumentace",
+      recording: NOTHING_RECORDED,
     },
     digit: "1",
   },
@@ -79,21 +70,11 @@ const EXAMPLES: Example[] = [
     digit: "3",
   },
   {
-    text: "Na lůžkovém oddělení nejde propustit žádného pacienta, propouštíme na papír a do systému to doplníme později.",
+    text: "Dekurz po Uložit hlásí uloženo, ale po znovuotevření v dokumentaci chybí. Píšu si ho zatím do Wordu.",
     context: {
-      screen: "Hospitalizace",
-      url: "http://nis.local/hospitalizace/propusteni",
-      recording: {
-        consoleErrors: [],
-        requests: [
-          {
-            method: "POST",
-            url: "http://nis.local/api/hospitalizace/5521/propusteni",
-            status: 500,
-            durationMs: 180,
-          },
-        ],
-      },
+      screen: "Kompletní dokumentace",
+      url: "http://nis.local/dokumentace",
+      recording: NOTHING_RECORDED,
     },
     digit: "2",
   },

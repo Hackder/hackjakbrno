@@ -11,7 +11,6 @@ import type { ManualHtmlSchema } from "../shared/manuals.ts";
 import { ticketTag } from "./alvao.tsx";
 import { CONTENT_TYPES } from "./documents.ts";
 import { suggestHint } from "./hint.ts";
-import { identityOf } from "./identity.ts";
 import { listManuals, searchManuals } from "./manuals.ts";
 import {
   findDocument,
@@ -95,7 +94,7 @@ export const api = new Hono()
           message: "Přílohy jsou vypnuté. Odešlete hlášení bez obrázků.",
         });
       }
-      const id = await saveReport(input, identityOf(context.req));
+      const id = await saveReport(input);
       return context.json({ id }, 201);
     },
   )

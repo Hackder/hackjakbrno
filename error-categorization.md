@@ -394,7 +394,8 @@ refitted to 6.64.
     "Context capture" plans. It describes the problem, not the reporter.
   - _Reporter identity_: who reported it, their role, ward or workplace, and workstation. The
     server sets it from the authenticated session (D10), never from fields the extension sends,
-    so it can be trusted. Today `identity.ts` returns a fixed test user.
+    so it can be trusted. Not built: today the reporter is the NIS user the page shows,
+    as the extension sends it (nisUser, nisDepartment); the former fixed test user is gone.
   - Patient data from the screen context never goes into the model prompt, and neither does the
     identity (D11). The module and the technical context do.
 - **Fleet scope as model input (not built).** "Je to jen u mě?" (IDEAS.md): how many other users

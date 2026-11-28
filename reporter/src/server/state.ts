@@ -47,7 +47,6 @@ import { revokeUserDevices } from "./auth/devices.ts";
 import { hashPassword } from "./auth/password.ts";
 import { db } from "./db.ts";
 import { readDocument, startingManuals } from "./documents.ts";
-import type { Identity } from "./identity.ts";
 import {
   documentChunks as documentChunksTable,
   documentDeletions,
@@ -126,7 +125,6 @@ async function objects(): Promise<ObjectStore> {
  */
 export async function saveReport(
   input: ReportInput,
-  identity: Identity,
   createdAtMs: number = Temporal.Now.instant().epochMilliseconds,
 ): Promise<number> {
   const { events, attachments, hint, ...fields } = input;
@@ -163,12 +161,6 @@ export async function saveReport(
           failedRequests: events.filter(
             (event) => FailedRequestSchema.safeParse(event).success,
           ).length,
-          reporterName: identity.name,
-          reporterLogin: identity.login,
-          reporterRole: identity.role,
-          reporterDepartment: identity.department,
-          reporterWorkstation: identity.workstation,
-          nisVersion: identity.nisVersion,
           triageStatus: "pending",
           attachmentsPushed: attachments.length === 0,
         })

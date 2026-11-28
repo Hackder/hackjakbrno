@@ -126,3 +126,25 @@ export function patientLabel({
     .filter((part) => part !== "")
     .join(", ");
 }
+
+/**
+ * Who reported it, "uživatel NIS U5093, oddělení A-CHT": the NIS user the
+ * page showed. `name` is the person's name where known (ALVAO's requester):
+ * "Petr Křápek (uživatel NIS U5093), …".
+ */
+export function reporterLabel(
+  {
+    nisUser = "",
+    nisDepartment = "",
+  }: Pick<ReportInput, "nisUser" | "nisDepartment">,
+  name = "",
+): string {
+  const user =
+    nisUser === "" ? "neznámý uživatel NIS" : `uživatel NIS ${nisUser}`;
+  return [
+    name === "" ? user : `${name} (${user})`,
+    nisDepartment === "" ? "" : `oddělení ${nisDepartment}`,
+  ]
+    .filter((part) => part !== "")
+    .join(", ");
+}

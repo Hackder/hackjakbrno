@@ -195,7 +195,7 @@ stripping does not do JSX.
 
 ```
 extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
-              (201 { id })   (+ identity.ts)     |  | notify
+              (201 { id })                       |  | notify
                                                  |  | then, not awaited:
                                                  v
   a. triage/classify.ts --model--> state.ts --> SQLite (suggestion)
@@ -397,7 +397,6 @@ src/server/main.ts       process start: .env, devices, serve, shutdown
 src/server/env.ts        the only process.env reader (bootstrap only); generates .env
 src/server/settings.ts   every setting's definition (Nastavení is built from it)
 src/server/api.ts        the extension's API (CORS for chrome-extension://)
-src/server/identity.ts   who sent a report (a mock user; AD/NIS session later)
 src/server/triage/       priority suggestion: context.ts (from the rrweb
                          events), prompt.ts (ONIS's prompt), classify.ts
                          (the LLM adapter: Chat Completions + logprobs;

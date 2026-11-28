@@ -33,6 +33,20 @@ the replay). Follow the root
   `whisper-server -m data/ggml-large-v3-turbo-q5_0.bin --vad -vm data/ggml-silero-v6.2.0.bin --convert --port 8178`.
   `--vad` skips silence (otherwise Whisper makes up text for it);
   `--convert` turns the browser's webm/opus into WAV with ffmpeg.
+- Similar reports ("Podobná hlášení" on the report detail; off by default,
+  Nastavení → Podobná hlášení turns it on) need InterSystems IRIS with the
+  model inside: `reporter/iris/start.sh` (Docker). The first run builds the
+  image (`reporter-iris`, ~10 min, 6.7 GB on disk: IRIS Community 2026.3,
+  CPU torch, sentence-transformers and the model
+  `paraphrase-multilingual-MiniLM-L12-v2`, all baked in), later runs reuse
+  it; the container `reporter-iris` answers on http://127.0.0.1:52790
+  (`_SYSTEM` / `SYS`, the image's defaults, unexpired at build; the
+  setting's defaults). No volume: the index is derived from SQLite, and
+  `docker stop`/`start` keeps it. After `docker rm reporter-iris` the
+  index is empty but SQLite still says indexed: `UPDATE reports SET
+  similarity_indexed = 0` re-indexes everything on the next retry pass.
+  IRIS takes ~0.5 GB idle and ~0.85 GB more per process that has embedded
+  (the web gateway keeps at most two, `iris/Dockerfile`).
 
 ## Database
 
@@ -60,7 +74,9 @@ extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
      state.ts --createTicket (alvao.tsx, priority if any)--> ALVAO
               <--ticketId-- (stored)
   c. suggestion after the ticket: state.ts --pushPriority (GET, PATCH)--> ALVAO
-  (each step stores its result and notifies; the retry pass redoes b, c)
+  d. state.ts --index (similarity.ts, iris.ts)--> IRIS, if on
+  (each step stores its result and notifies; the retry pass redoes b, c, d)
+portal report detail --similarReports--> state.ts --search--> IRIS
 portal tab <--SSE /updates (whole page, morphed)-- updates.ts
 portal: POST /actions/set-final-priority --> setFinalPriority --> state.ts
 
@@ -100,6 +116,16 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   `--fit` fits the temperature on dev and compares on test
   (`triage/eval-format-example.csv` shows the format only;
   `triage/devset.csv` is synthetic, for tuning until real tickets come).
+
+- Similar reports: after the insert `saveReport` also indexes the report
+  in IRIS (not awaited; `similarityIndexed` in SQLite, retried by the same
+  pass as ALVAO). Its text (`reportText`): the user's words, the screen,
+  the console errors, failed requests as method, path without ids,
+  status. IRIS embeds it itself (EMBEDDING column of
+  `Similarity.Item`); the report detail asks IRIS for the items nearest to
+  the report's stored vector (no model call), keeps those above 0.65 and
+  shows them. Off, or IRIS not answering within the setting's timeout:
+  no panel, one `console.warn` line. Saving the section runs a pass.
 
 - Passive metrics: `src/shared/metrics.ts` is the contract (a generic event
   any source fills as far as it can, plus the batch's context); one row
@@ -175,6 +201,12 @@ src/server/state.ts      shared state's only writer and its reads: reports
 src/server/alvao.tsx     ALVAO REST client: requester lookup, the ticket
                          (description, link to the replay), the priority update
 src/server/transcribe.ts dictation: audio to whisper-server, text back
+src/server/similarity.ts similar items by meaning in IRIS: index, search,
+                         and the report's text (reportText); the only
+                         module that knows IRIS, with iris.ts (one SQL
+                         statement over HTTP, the Atelier query API)
+iris/                    the IRIS image: Dockerfile, setup.sql (the table,
+                         the model's config), start.sh
 src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
                          search; src/shared/manuals.ts is their contract
 src/server/db.ts, schema.ts   libSQL + Drizzle; the tables

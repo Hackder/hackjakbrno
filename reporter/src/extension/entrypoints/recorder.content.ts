@@ -9,13 +9,13 @@ import {
   isNisPage,
   METRICS_FLUSH_EVENTS,
   METRICS_FLUSH_MS,
-  screenTitle,
   SEGMENT_INCREMENTAL_CHARS,
   SEGMENT_MS,
   UI_TAG,
 } from "../core/config.ts";
 import { METRIC_TEXT_MAX, type MetricEvent } from "../../shared/metrics.ts";
 import { startHttpSource } from "../core/http-source.ts";
+import { screenTitle } from "../core/nis.ts";
 import {
   collectResponse,
   METRICS_EVENT,

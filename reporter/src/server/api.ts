@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
-import { type ClientConfig, roleAudiencesFrom } from "../shared/config.ts";
+import type { ClientConfig } from "../shared/config.ts";
 import { MetricBatchSchema } from "../shared/metrics.ts";
 import { HintRequestSchema, ReportInputSchema } from "../shared/report.ts";
 import type { ManualHtmlSchema } from "../shared/manuals.ts";
@@ -147,29 +147,6 @@ export const api = new Hono()
       attachments: reports.attachments,
       // Only the language model writes it.
       hint: llmEndpoint(model) === null ? "off" : model.hint,
-      nisUser: {
-        selector: reports.nisUserSelector,
-        pattern: reports.nisUserPattern,
-      },
-      roleAudiences: roleAudiencesFrom(reports.roleAudiences),
-      nisVersion: {
-        selector: reports.nisVersionSelector,
-        pattern: reports.nisVersionPattern,
-      },
-      patient: {
-        name: {
-          selector: reports.patientNameSelector,
-          pattern: reports.patientNamePattern,
-        },
-        birthNumber: {
-          selector: reports.patientBirthNumberSelector,
-          pattern: reports.patientBirthNumberPattern,
-        },
-        id: {
-          selector: reports.patientIdSelector,
-          pattern: reports.patientIdPattern,
-        },
-      },
     } satisfies ClientConfig);
   })
   // Dictation's Whisper engine: one part of a recording in, its text out.

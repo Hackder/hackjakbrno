@@ -179,8 +179,9 @@ from the search module, kind `document_chunk`; titles containing the
 query first, then by the best chunk's score, +0.1 for the screen's
 manuals, +0.05 for the user's role's audiences) and
 `documentsForScreen(screen)` are the boundary. The role is read off the
-NIS page with the user (group `role` of Nastavení → Hlášení → Uživatel
-NIS); "Návody podle role" there maps it to audiences ("Určeno pro"), which
+NIS page with the user (`src/extension/core/nis.ts`, plain code for the
+mock, rewritten for the real NIS at deployment); its `ROLE_AUDIENCES` maps
+it to audiences ("Určeno pro"), which
 the extension's list puts first (`byAudience`) and the search and the hint
 boost. The indexer
 (`indexDocumentsLogged` in `state.ts`, after every change and in the retry

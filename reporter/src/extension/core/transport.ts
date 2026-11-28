@@ -82,8 +82,24 @@ export function holdRecording(on: boolean): void {
 export const NOT_RESPONDING =
   "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.";
 
-// Asks the background worker, which calls the server; undefined when it does
-// not answer or answers something else than `schema`.
+// After the extension is reloaded or updated, this content script lives on
+// in an open NIS tab without it: browser.runtime then throws "Extension
+// context invalidated" (from the call, or its promise), and its id is gone.
+
+/** False once the extension was reloaded or updated under this page. */
+export function extensionAlive(): boolean {
+  try {
+    // SAFETY: typed as always there, but undefined once the extension is gone.
+    return (browser.runtime.id as string | undefined) !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+// Every message to the background worker goes through here (the call is in
+// the try, so its throw is caught too). Asks the worker, which calls the
+// server; undefined when it does not answer, answers something else than
+// `schema`, or the extension is gone.
 async function ask<T>(
   message: RuntimeMessage,
   schema: z.ZodType<T>,
@@ -94,6 +110,11 @@ async function ask<T>(
   } catch {
     return undefined;
   }
+}
+
+// A message that needs no answer.
+function post(message: RuntimeMessage): void {
+  void ask(message, z.unknown());
 }
 
 export async function sendReport(input: ReportInput): Promise<SubmitResult> {
@@ -143,11 +164,7 @@ export async function requestHint(
   request: HintRequest,
   signal: AbortSignal,
 ): Promise<HintResponse | undefined> {
-  signal.addEventListener("abort", () => {
-    browser.runtime
-      .sendMessage({ kind: "hintAbort" } satisfies RuntimeMessage)
-      .catch(() => undefined);
-  });
+  signal.addEventListener("abort", () => post({ kind: "hintAbort" }));
   return ask({ kind: "hint", request }, HintResponseSchema);
 }
 
@@ -178,9 +195,14 @@ export async function searchManuals(
 }
 
 // Forwards the recorder's metric events to the background worker, which
-// sends them to the server; lost if either is not there.
+// sends them to the server; lost if either is not there. Stops once the
+// extension is reloaded under the page.
 export function forwardMetrics(): void {
-  window.addEventListener(METRICS_EVENT, (event) => {
+  window.addEventListener(METRICS_EVENT, function onMetrics(event) {
+    if (!extensionAlive()) {
+      window.removeEventListener(METRICS_EVENT, onMetrics);
+      return;
+    }
     const detail = z
       .string()
       .safeParse(event instanceof CustomEvent ? event.detail : undefined);
@@ -191,11 +213,6 @@ export function forwardMetrics(): void {
     if (!parsed.success) {
       return;
     }
-    browser.runtime
-      .sendMessage({
-        kind: "metrics",
-        events: parsed.data.events,
-      } satisfies RuntimeMessage)
-      .catch(() => undefined);
+    post({ kind: "metrics", events: parsed.data.events });
   });
 }

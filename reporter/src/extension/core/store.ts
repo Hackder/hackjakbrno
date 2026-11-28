@@ -10,20 +10,15 @@ import {
   type ReportInput,
 } from "../../shared/report.ts";
 import {
-  nisPatient,
-  nisSession,
-  pageValue,
-  screenTitle,
-  userAudiences,
-} from "./config.ts";
-import {
   ENGINES,
   type EngineName,
   EngineNameSchema,
   type Take,
 } from "./dictation.ts";
+import { type NisFacts, nisFacts, screenTitle, userAudiences } from "./nis.ts";
 import {
   collectRecording,
+  extensionAlive,
   holdRecording,
   loadConfig,
   type Recording,
@@ -102,9 +97,9 @@ export type DictationState =
 export interface State {
   shown: boolean;
   tab: Tab;
-  /** The NIS screen the window was last opened over (config's screenTitle). */
+  /** The NIS screen the window was last opened over (nis.ts). */
   screen: string;
-  /** The manuals' audiences the user's role prefers, best first (config's userAudiences). */
+  /** The manuals' audiences the user's role prefers, best first (nis.ts). */
   audiences: string[];
   report: ReportState;
   /** The dictation engine of the form's switch, from extension storage. */
@@ -153,10 +148,12 @@ export function subscribe(listener: () => void): () => void {
 
 /** Shows the window on `tab`; the report tab starts a report if there is none. */
 export function show(tab: Tab) {
-  setState({ shown: true, tab, screen: screenTitle() });
-  void loadConfig().then((config) =>
-    setState({ audiences: userAudiences(config) }),
-  );
+  setState({
+    shown: true,
+    tab,
+    screen: screenTitle(),
+    audiences: userAudiences(),
+  });
   if (tab === "report" && state.report.status === "idle") {
     void startReport();
   } else {
@@ -217,15 +214,13 @@ async function startReport() {
     collectRecording(),
     loadConfig(),
   ]);
-  pageConfig = config;
   if (state.report === opening) {
-    // Everything attached automatically, captured with the recording; the
-    // NIS user and the open patient where the server's config says the page
-    // shows them.
+    // Everything attached automatically, captured with the recording: what
+    // the page shows of the NIS session and the open patient (nis.ts).
     const page = {
       pageUrl: location.href,
       userAgent: navigator.userAgent,
-      ...pageFacts(config),
+      ...pageFacts(),
     };
     const allowed = config?.dictation;
     setState({
@@ -235,7 +230,6 @@ async function startReport() {
           : EngineNameSchema.options.filter((name) => allowed[name]),
       attachments: config?.attachments ?? state.attachments,
       hintMode: config?.hint ?? state.hintMode,
-      audiences: userAudiences(config),
       report: {
         status: "editing",
         draft: {
@@ -253,22 +247,8 @@ async function startReport() {
   }
 }
 
-type PageFacts = Required<
-  Pick<
-    ReportInput,
-    | "pageTitle"
-    | "nisUser"
-    | "nisRole"
-    | "nisDepartment"
-    | "nisVersion"
-    | "patientName"
-    | "patientBirthNumber"
-    | "patientId"
-  >
->;
+type PageFacts = NisFacts & Required<Pick<ReportInput, "pageTitle">>;
 
-/** The server's settings as last loaded: where the page shows its facts. */
-let pageConfig: ClientConfig | undefined;
 /** The last read that found the NIS session (its user or version). */
 let lastFacts: PageFacts | undefined;
 
@@ -276,13 +256,8 @@ let lastFacts: PageFacts | undefined;
 // user, no version) is not working, e.g. Chameleon crashed to a blank page
 // before the report opened: the last read that had it stands in. With the
 // session the page is read as it is, so no patient open is no patient.
-function pageFacts(config: ClientConfig | undefined): PageFacts {
-  const facts = {
-    pageTitle: screenTitle(),
-    ...nisSession(config?.nisUser),
-    ...nisPatient(config?.patient),
-    nisVersion: pageValue(config?.nisVersion),
-  };
+function pageFacts(): PageFacts {
+  const facts = { pageTitle: screenTitle(), ...nisFacts() };
   if (facts.nisUser === "" && facts.nisVersion === "") {
     return lastFacts ?? facts;
   }
@@ -294,14 +269,18 @@ const PAGE_READ_MS = 2000;
 
 /**
  * Keeps the page's facts remembered while the NIS works, for a report
- * opened after it broke. A read every 2 s is a few querySelector calls; a
- * MutationObserver would run on every change of a busy page.
+ * opened after it broke; stops once the extension is reloaded under the
+ * page. A read every 2 s is a few querySelector calls; a MutationObserver
+ * would run on every change of a busy page.
  */
 export function rememberPage() {
-  void loadConfig().then((config) => {
-    pageConfig = config;
-  });
-  setInterval(() => pageFacts(pageConfig), PAGE_READ_MS);
+  const timer = setInterval(() => {
+    if (extensionAlive()) {
+      pageFacts();
+    } else {
+      clearInterval(timer);
+    }
+  }, PAGE_READ_MS);
 }
 
 // While the form is shown, what it says about the recording follows the
@@ -542,8 +521,14 @@ browser.storage.local.onChanged.addListener((changes) => {
   }
 });
 
+// Once the extension is reloaded under the page its storage throws; the
+// switch then stays as it is (the window says to refresh the page).
 export async function setEngine(engine: EngineName) {
-  await browser.storage.local.set({ [ENGINE_KEY]: engine });
+  try {
+    await browser.storage.local.set({ [ENGINE_KEY]: engine });
+  } catch {
+    return;
+  }
 }
 
 /**

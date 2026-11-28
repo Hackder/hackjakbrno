@@ -274,10 +274,16 @@ entrypoints/background.ts          one `switch` over message kinds; calls
   `background.ts`.
 - The UI copies Chameleon (`mockups/01-paticka-menu.html`): a button in the
   footer of its left menu, the form in its window frame above it.
-- NIS pages are `NIS_ORIGINS` (add the real NIS there). WXT dev registers
-  content scripts through `chrome.scripting`, which refuses ports in match
-  patterns, so the patterns cover every port and both content scripts return
-  early unless `isNisPage()`; the portal never gets the button or recorder.
+- NIS pages are `NIS_ORIGINS` (add the real NIS there). Match patterns
+  cover every port of a host (`chrome.scripting` refuses ports), so both
+  content scripts return early unless `isNisPage()`; the portal never gets
+  the button or recorder.
+- Dev declares the content scripts in the manifest too (hooks in
+  `wxt.config.ts`). WXT dev would register them from the background only
+  once its websocket to the dev server (:3000) answers: never retried, and a
+  hot reload drops `persistAcrossSessions`, so after a Chrome restart or
+  update, or a dev server started after Chrome, the NIS page got no
+  scripts and no error. A changed content script now reloads the extension.
 - A shadow root cannot declare `@font-face`, so `fonts.ts` adds the faces
   (OFL, `public/fonts/`) to `document.fonts` under our own family name.
 - Bundles are ASCII-only (`charset: "ascii"` in `wxt.config.ts`): Chrome
@@ -286,5 +292,6 @@ entrypoints/background.ts          one `switch` over message kinds; calls
 Run: `pnpm dev` (or `pnpm dev:extension`) builds `dist/extension/chrome-mv3-dev`
 and rebuilds on change. Load it once in Chrome: `chrome://extensions` →
 Developer mode → Load unpacked → that folder; WXT then reloads the extension
-on change (reload the NIS tab for content scripts). Production build:
-`pnpm exec wxt build` → `dist/extension/chrome-mv3`.
+on change (then reload the NIS tab). After restarting `dev`, reload the
+extension once (Alt+R or its card), so it connects to the new dev server.
+Production build: `pnpm exec wxt build` → `dist/extension/chrome-mv3`.

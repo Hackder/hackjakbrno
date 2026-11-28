@@ -63,7 +63,7 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
               aria-label="Přehrát nebo pozastavit"
             >
               <span class="bg-surface/95 text-accent playing:opacity-0 group-hover/stage:bg-surface grid size-14 place-items-center rounded-full border shadow-md transition-opacity group-focus-visible/stage:ring-2 group-focus-visible/stage:ring-accent">
-                <Icon icon="play" class="translate-x-px text-2xl" />
+                <Icon icon="play" class="-translate-x-px text-2xl" />
               </span>
             </button>
           </div>
@@ -112,7 +112,10 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
                 class={`${CONTROL} text-fg`}
                 aria-label="Přehrát (mezerník)"
               >
-                <Icon icon="play" class="playing:hidden text-lg" />
+                <Icon
+                  icon="play"
+                  class="playing:hidden -translate-x-px text-lg"
+                />
                 <Icon icon="pause" class="playing:inline hidden text-lg" />
               </button>
               <button
@@ -146,15 +149,20 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
                     </button>
                   ))}
                 </Segmented>
+                {/* On/off, drawn like <SwitchField>'s switch. */}
                 <button
                   type="button"
                   id="replay-skip"
-                  aria-pressed="true"
-                  class={`${CONTROL} aria-pressed:text-accent`}
-                  title="Přeskakovat úseky, kdy uživatel nic nedělal"
+                  role="switch"
+                  aria-checked="true"
+                  class={`${CONTROL} group/skip whitespace-nowrap`}
+                  title="Úseky, kdy uživatel nic nedělal, se přetočí rychle"
                 >
-                  <Icon icon="fast-forward" class="text-base" />
-                  <span class="hidden sm:inline">Přeskakovat nečinnost</span>
+                  <span
+                    aria-hidden="true"
+                    class="bg-line-strong group-aria-checked/skip:bg-accent h-4 w-7 shrink-0 rounded-full transition-colors duration-150 after:mt-0.5 after:ml-0.5 after:block after:size-3 after:rounded-full after:bg-white after:shadow-[0_1px_2px_rgb(26_34_43/0.2)] after:transition-transform after:duration-150 group-aria-checked/skip:after:translate-x-3 motion-reduce:after:transition-none"
+                  />
+                  Přeskočit nečinnost
                 </button>
                 <button
                   type="button"

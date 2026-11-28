@@ -73,7 +73,12 @@ export const RuntimeMessageSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("report"), report: ReportInputSchema }),
   z.object({ kind: z.literal("config") }),
   z.object({ kind: z.literal("manuals") }),
-  z.object({ kind: z.literal("search"), query: z.string() }),
+  z.object({
+    kind: z.literal("search"),
+    query: z.string(),
+    screen: z.string(),
+  }),
+  z.object({ kind: z.literal("manual"), id: z.number() }),
   z.object({ kind: z.literal("metrics"), events: z.array(MetricEventSchema) }),
   // Runtime messages carry JSON only: the dictation's audio as base64.
   z.object({

@@ -33,8 +33,9 @@ the replay). Follow the root
   `whisper-server -m data/ggml-large-v3-turbo-q5_0.bin --vad -vm data/ggml-silero-v6.2.0.bin --convert --port 8178`.
   `--vad` skips silence (otherwise Whisper makes up text for it);
   `--convert` turns the browser's webm/opus into WAV with ffmpeg.
-- Similar reports ("Podobná hlášení" on the report detail; off by default,
-  Nastavení → Podobná hlášení turns it on) need InterSystems IRIS with the
+- Search (similar reports, the manuals' search) needs
+  nothing by default (Data flow → Search). Its optional IRIS backend (Nastavení →
+  Vyhledávání → InterSystems IRIS) needs IRIS with the
   model inside: `reporter/iris/start.sh` (Docker). The first run builds the
   image (`reporter-iris`, ~10 min, 6.7 GB on disk: IRIS Community 2026.3,
   CPU torch, sentence-transformers and the model
@@ -48,7 +49,7 @@ the replay). Follow the root
   errors, the last two embedded apart; one query ranks the others: the same
   signature first ("stejná chyba"), then the closer of words-to-words and
   errors-to-errors, plus 0.05 for the same screen, from 0.6
-  (`src/server/similarity.ts`). After `setup.sql` changes, re-run
+  (`src/server/search/iris.ts`). After `setup.sql` changes, re-run
   `start.sh`: it replaces the container when the image changed, and the new
   index is empty while SQLite still says indexed, so run `UPDATE reports SET
   similarity_indexed = 0` on the reporter's database (it prints this); the
@@ -81,11 +82,11 @@ extension, so each is a real report with a real replay. Then:
   another) through `saveReport`, as the scenario's persona, at its
   `daysAgo` and `time` counted back from today, oldest first, the replay's
   timestamps moved along; it waits for the triage, the ALVAO tickets and
-  the IRIS indexing, which need those up (what fails is retried by the
+  the search indexing (IRIS when chosen; what fails is retried by the
   server's retry pass, except the triage). Stop the server first, so
   tickets are not filed twice. To start over:
   `rm -r data/reporter.db data/objects && pnpm db:push && pnpm seed` (this also drops the
-  settings and portal users; similar reports stay off until turned on).
+  settings and portal users).
 
 ## Object storage
 
@@ -122,6 +123,34 @@ key columns makes drizzle-kit empty the tables, and dropping a column
 where one is added makes it ask whether that is a rename, which fails
 without a terminal.)
 
+## Manuals
+
+Admins manage the manuals in the portal's Návody (upload by button or drop,
+several at once; edit the facts; replace the file; delete), everyone signed
+in reads them there, and the extension's Návody tab shows the same through
+`/api/manuals*`. A manual is a `documents` row; its file (PDF or Markdown,
+20 MB at most; `format` is the extension point for more) is an object in
+the store (`documents/<uuid>/<name>`, a new key per upload). At upload
+(`documents.ts`) the file is checked by extension and content, a Markdown
+file is rendered to HTML once (micromark + GFM: raw HTML escaped, links in a
+new tab, images as links, `==text==` as <mark>, headings with `md-<slug>`
+ids), and the text is cut into chunks of at most 600 characters
+(`document_chunks`): a PDF by page (running header/footer and page numbers
+dropped), Markdown by heading, then by paragraph. A chunk's anchor
+(`page=N`, the heading's id, or "") is stable while the file is not
+replaced: document id + anchor is the reference to store. Search
+(`searchManuals(query, screen?)` in `manuals.ts`: the chunks from the
+search module, kind `document_chunk`; titles containing the query first,
+then by the best chunk's score, +0.1 for the screen's manuals) and
+`documentsForScreen(screen)` are the boundary. The indexer
+(`indexDocumentsLogged` in `state.ts`, after every change and in the retry
+pass) reads `documentChunks(id?)` (each chunk with its manual's facts) and
+the change feed: `documentsToIndex()` / `markDocumentIndexed`
+(the `indexed` flag, reset by every change; the built-in backend's, since
+IRIS holds no chunks yet) and `documentDeletionsToIndex()`
+/ `clearDocumentDeletions` (tombstones). A new database gets the CSV list
+and the bundled PDF once, at server start, when the table is empty.
+
 ## Stack
 
 Node 26 · Hono on `@hono/node-server` · Hono JSX rendered on the server ·
@@ -141,9 +170,10 @@ extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
      state.ts --createTicket (alvao.tsx, priority if any)--> ALVAO
               <--ticketId-- (stored)
   c. suggestion after the ticket: state.ts --pushPriority (GET, PATCH)--> ALVAO
-  d. state.ts --index (similarity.ts, iris.ts)--> IRIS, if on
+  d. state.ts --index (search/)--> built-in index (SQLite) or IRIS
   (each step stores its result and notifies; the retry pass redoes b, c, d)
-portal report detail --similarReports--> state.ts --search--> IRIS
+portal report detail --similarReports--> state.ts --search (search/)--> built-in or IRIS
+extension/portal manual search --searchManuals--> manuals.ts --searchDocumentChunks--> state.ts --> built-in
 portal tab <--SSE /updates (whole page, morphed)-- updates.ts
 portal report detail --alvaoTicketPriority--> state.ts --ticketPriority (GET)--> ALVAO
 
@@ -187,15 +217,38 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   (`triage/eval-format-example.csv` shows the format only;
   `triage/devset.csv` is synthetic, for tuning until real tickets come).
 
-- Similar reports: after the insert `saveReport` also indexes the report
-  in IRIS (not awaited; `similarityIndexed` in SQLite, retried by the same
-  pass as ALVAO). Its text (`reportText`): the user's words, the screen,
-  the console errors, failed requests as method, path without ids,
-  status. IRIS embeds it itself (EMBEDDING column of
-  `Similarity.Item`); the report detail asks IRIS for the items nearest to
-  the report's stored vector (no model call), keeps those above 0.65 and
-  shows them. Off, or IRIS not answering within the setting's timeout:
-  no panel, one `console.warn` line. Saving the section runs a pass.
+- Search (`src/server/search/`): one interface (`kinds.ts`: `Backend` with
+  `index(kind, id, fields)`, `remove(kind, {id} | {group})`,
+  `search(kind, {like: id} | {fields}, {limit})`, `catchUp()`), two
+  backends, chosen in Nastavení → Vyhledávání (`search.backend`):
+  built in (`builtin.ts`, default) or InterSystems IRIS (`iris.ts`, reports
+  only: `IRIS_KINDS` in `search.ts`; other kinds stay built in). A kind
+  (`KINDS`) is its text fields plus optional `exact` (equal: first,
+  "stejná chyba"), `boost` (equal: +0.05), `group` (removed together) and
+  its `minScore`: `report` (description and errors; signature; screen;
+  0.6) and `document_chunk` (text; its manual; 0.5). The report's fields
+  are `reportKeys` (`search/keys.ts`, with `normalise` and
+  `errorSignature`). Both backends rank alike: the same `exact` first,
+  then the closest text field, plus the boost, from `minScore`.
+  Built in: tables `search_items`, FTS5 `search_texts` (unicode61,
+  diacritics folded), `search_vectors` (F32_BLOB + libSQL vector index)
+  and `search_model`, made on first use (not Drizzle's:
+  `drizzle.config.ts` filters `search_*` and `libsql_*` out, or the push
+  would drop them). Candidates from the same `exact`, FTS5 (bm25) and the
+  vector index; a field's score is the better of the embeddings' cosine
+  and the word sets' cosine (words cut to 5 letters; for typed text the
+  share of its words found). Vectors only with an embeddings URL set
+  (OpenAI-compatible `/embeddings`, e.g. Ollama's `/v1`): `catchUp`
+  embeds the texts without one, after indexing and in the retry pass,
+  so ingest never waits; another model drops them all and re-embeds.
+  After the insert `saveReport` indexes the report (not awaited), in the
+  chosen backend: flag `searchIndexed` (built in) or `similarityIndexed`
+  (IRIS), retried by the same pass as ALVAO. The report detail asks for
+  the 5 nearest (IRIS: by stored vectors, no model call). A failing
+  backend (IRIS not answering within its timeout): no panel, one
+  `console.warn` line. Saving the section runs a pass. To rebuild the
+  built-in index: drop the `search_*` tables and `UPDATE reports SET
+  search_indexed = 0, documents SET indexed = 0`.
 
 - Passive metrics: `src/shared/metrics.ts` is the contract (a generic event
   any source fills as far as it can, plus the batch's context); one row
@@ -204,7 +257,8 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 
 - Settings: every operational setting (the severity model and its
   prompt, the triage timings, the ALVAO connection, the tickets' fields,
-  the dictation engines and Whisper's URL, the object storage) is declared once in `src/server/settings.ts` (`SYSTEMS`:
+  the dictation engines and Whisper's URL, the object storage, the
+  search backend) is declared once in `src/server/settings.ts` (`SYSTEMS`:
   system → group → field: kind, Czech label and hint, default; kinds toggle,
   choice, text, url, secret, prose, number, duration). A group may be led
   by its first field: a toggle, whose other fields show only while it is
@@ -292,15 +346,19 @@ src/server/state.ts      shared state's only writer and its reads: reports
 src/server/alvao.tsx     ALVAO REST client: requester lookup, the ticket
                          (description, link to the replay), the priority update
 src/server/transcribe.ts dictation: audio to whisper-server, text back
-src/server/similarity.ts similar items by meaning in IRIS: index, search,
-                         and the report's text (reportText); the only
-                         module that knows IRIS, with iris.ts (one SQL
-                         statement over HTTP, the Atelier query API)
+src/server/search/       search (Data flow): kinds.ts the contract,
+                         search.ts picks the backend, builtin.ts (libSQL
+                         FTS5 + vectors, embeddings client), iris.ts (IRIS
+                         over the Atelier query API), keys.ts what a report
+                         is compared by
 iris/                    the IRIS image: Dockerfile, setup.sql (the table,
                          the model's config), start.sh
 src/server/seed.ts       demo data: `seed:export` and `seed` (Demo data)
-src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
-                         search; src/shared/manuals.ts is their contract
+src/server/documents.ts  a manual's upload read: format (extension and
+                         content), chunks, Markdown -> safe HTML, title;
+                         the manuals a new database starts with
+src/server/manuals.ts    the manuals' boundary: list, search, for a screen
+                         (Manuals below); src/shared/manuals.ts their contract
 src/server/db.ts, schema.ts   libSQL + Drizzle; the tables
 src/server/storage.ts    the object store (folder or S3) and the keys;
                          storage-migrate.ts moves old blobs into it
@@ -312,6 +370,7 @@ src/server/auth/         device sessions, login limiter, scrypt password
 src/server/web/web.tsx   createApp: headers, API, gate, routes, actions
 src/server/web/reports.tsx  report list and report detail pages
 src/server/web/metrics.tsx  the "Provoz" page: last hour per instance
+src/server/web/docs.tsx  the "Návody" pages: manuals and one manual
 src/server/web/replay.tsx   markup of <report-replay> (static/replay.js,
                          a Rocket component over vendored rrweb's Replayer)
 src/server/web/          layout, updates stream, view sessions, busy

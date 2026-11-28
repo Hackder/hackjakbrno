@@ -112,6 +112,10 @@ export const ADMIN_ROUTES = new Set([
   "POST /actions/create-user",
   "POST /actions/update-user",
   "POST /actions/delete-user",
+  "POST /actions/documents/upload",
+  "POST /actions/documents/update",
+  "POST /actions/documents/replace",
+  "POST /actions/documents/delete",
 ]);
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

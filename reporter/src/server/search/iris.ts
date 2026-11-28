@@ -5,7 +5,7 @@ import {
   type Fields,
   type Hit,
   type Kind,
-  MIN_SCORE,
+  KINDS,
   type Query,
   SAME_BOOST,
 } from "./kinds.ts";
@@ -94,13 +94,15 @@ const REASONS = {
 } as const;
 
 /**
- * The IRIS backend: reports only (table Similarity.Report, iris/setup.sql),
- * searched only `like` an indexed report, by its stored vectors (no model
- * call).
+ * The IRIS backend: reports only (table Similarity.Report, iris/setup.sql;
+ * search.ts sends it no other kind, see IRIS_KINDS), searched only `like`
+ * an indexed report, by its stored vectors (no model call).
  */
 export function irisBackend(connection: IrisConnection): Backend {
   return {
-    async index(_kind, id, fields: Fields<"report">) {
+    async index<K extends Kind>(_kind: K, id: number, fields: Fields<K>) {
+      // SAFETY: IRIS holds reports only, so K is "report".
+      const report = fields as Fields<"report">;
       // "" is stored as NULL: no signature, no text to compare.
       await irisQuery(
         connection,
@@ -109,25 +111,28 @@ export function irisBackend(connection: IrisConnection): Backend {
            (ReportId, Screen, Signature, Description, Errors) VALUES (?, ?, ?, ?, ?)`,
         [
           id,
-          fields.screen,
-          fields.signature,
-          fields.description,
-          fields.errors,
+          report.screen,
+          report.signature,
+          report.description,
+          report.errors,
         ],
       );
     },
 
-    async remove(_kind, id) {
+    async remove(_kind, which) {
+      if (!("id" in which)) {
+        throw new Error("IRIS: reports have no groups");
+      }
       await irisQuery(
         connection,
         z.unknown(),
         "DELETE FROM Similarity.Report WHERE ReportId = ?",
-        [id],
+        [which.id],
       );
     },
 
     // The same signature first; then by the closer of words-to-words and
-    // errors-to-errors, plus a bonus for the same screen, from MIN_SCORE.
+    // errors-to-errors, plus a bonus for the same screen, from KINDS.report.minScore.
     async search<K extends Kind>(
       _kind: K,
       query: Query<K>,
@@ -159,7 +164,10 @@ export function irisBackend(connection: IrisConnection): Backend {
         [query.like],
       );
       const hits = rows
-        .filter((row) => row.Reason === "sameError" || row.Score >= MIN_SCORE)
+        .filter(
+          (row) =>
+            row.Reason === "sameError" || row.Score >= KINDS.report.minScore,
+        )
         .map((row): Hit<"report"> => ({
           id: row.ReportId,
           reason: REASONS[row.Reason],

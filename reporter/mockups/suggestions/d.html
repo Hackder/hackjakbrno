@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>D – Lístek u docku</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:ital,wght@0,400;0,500;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="shared.css" />
+    <style>
+      .window {
+        left: 8px;
+        top: 101px;
+        width: 460px;
+        height: 690px;
+      }
+      /* A small Chameleon frame standing on the dock: the window is gone,
+         the user is back in Chameleon, the note waits here. */
+      .slip {
+        position: absolute;
+        z-index: 2;
+        left: 8px;
+        bottom: 109px;
+        width: 340px;
+        border: 1px solid var(--titlebar);
+        background: var(--content);
+        box-shadow:
+          0 2px 4px #0b223a33,
+          0 8px 20px #0b223a40;
+        animation: slip-in 220ms ease-out both;
+      }
+      @keyframes slip-in {
+        from {
+          opacity: 0;
+          translate: 0 8px;
+        }
+      }
+      .slip__bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 28px;
+        padding-left: 10px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #fff;
+        background: var(--titlebar);
+      }
+      .slip__bar .titlebar__button {
+        width: 24px;
+        height: 20px;
+        margin-left: auto;
+      }
+      .slip__body {
+        display: grid;
+        gap: 10px;
+        padding: 12px;
+      }
+      .slip__sent {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin: 0;
+        font-size: 13px;
+      }
+      .slip__sent .icon {
+        color: #2f8a3a;
+        stroke-width: 2.6;
+      }
+      .slip__seek {
+        display: grid;
+        gap: 6px;
+        padding-top: 10px;
+        border-top: 1px solid var(--line);
+        font-size: 13px;
+      }
+      .slip__seek p {
+        margin: 0;
+      }
+      .slip__seek small {
+        color: var(--muted);
+      }
+      /* Indeterminate: a short segment gliding along a hairline. */
+      .slip__track {
+        position: relative;
+        height: 2px;
+        overflow: hidden;
+        border-radius: 1px;
+        background: #d4d6e0;
+      }
+      .slip__track::after {
+        content: "";
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 30%;
+        background: var(--header);
+        animation: glide 1.6s ease-in-out infinite;
+      }
+      @keyframes glide {
+        from {
+          translate: -100% 0;
+        }
+        to {
+          translate: 340% 0;
+        }
+      }
+      .slip__tip {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      .slip__head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin: 0;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--header);
+      }
+      .slip__actions {
+        display: flex;
+        gap: 8px;
+      }
+      .dock-button__spin {
+        position: absolute;
+        top: -2px;
+        right: 2px;
+        display: grid;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        color: #fff;
+        background: var(--sidebar);
+      }
+      .dock-button__spin .icon {
+        stroke-width: 2.6;
+      }
+      /* The Návody tab with the report's hint on top. */
+      .for-report {
+        display: grid;
+        gap: 12px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-left: 3px solid var(--header);
+        border-radius: 2px;
+        background: #fff;
+      }
+      .for-report h3,
+      .docs-section h3 {
+        margin: 0;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .for-report h3 b {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .search-box {
+        flex: none;
+        padding: 16px 16px 0;
+      }
+      .search {
+        position: relative;
+        display: block;
+      }
+      .search .icon {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        color: var(--muted);
+      }
+      .search input {
+        width: 100%;
+        height: 32px;
+        padding: 0 32px;
+        border: 1px solid #a9b0c0;
+        border-radius: 2px;
+        background: #fff;
+      }
+      .docs-section {
+        display: grid;
+        gap: 8px;
+      }
+      .rows {
+        border: 1px solid var(--line);
+        border-radius: 2px;
+        background: #fff;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 16px 1fr;
+        align-items: center;
+        gap: 8px;
+        width: 100%;
+        min-height: 40px;
+        padding: 4px 8px;
+        border: 0;
+        font-size: 13px;
+        text-align: left;
+        background: none;
+      }
+      .row + .row {
+        border-top: 1px solid #e6e7ee;
+      }
+      .row .icon {
+        color: var(--header);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="note">
+      <h1>D · Lístek u docku <a href="index.html">všechny varianty</a></h1>
+      <p>
+        Odeslání okno zavře a uživatel se hned vrací do Chameleonu. Nad dockem
+        zůstane malý lístek: potvrzení s číslem hlášení, pod ním tenká linka,
+        dokud se hledá (backend počítá po odeslání, nejdéle ~15 s). Když
+        nápověda dorazí, lístek ukáže jen krátkou radu (≤ 220 znaků) a „Zobrazit
+        postup“, který otevře záložku Návody: nahoře řešení k hlášení, pod ním
+        obvyklé návody k obrazovce, a reference otevírají stávající čtečku. Když
+        nic není, lístek s potvrzením po chvíli sám zmizí, takže nejčastější
+        případ je nejtišší. Nevýhody: lístek může zakrýt menu Chameleonu, rada
+        se dá přehlédnout, a odpověď „Pomohlo to?“ je až o krok dál v Návodech.
+      </p>
+    </div>
+    <nav class="states" aria-label="Stavy"></nav>
+
+    <div class="stage">
+      <section
+        class="window"
+        aria-label="Podpora Chameleon"
+        data-when="s1 steps doc*"
+      >
+        <div class="titlebar">
+          <div class="tabs" role="tablist">
+            <button
+              type="button"
+              class="tab"
+              role="tab"
+              data-when="s1"
+              aria-selected="true"
+            >
+              <i data-icon="report" data-size="14"></i> Nahlásit problém
+            </button>
+            <button
+              type="button"
+              class="tab"
+              role="tab"
+              data-when="steps doc*"
+              aria-selected="false"
+            >
+              <i data-icon="report" data-size="14"></i> Nahlásit problém
+            </button>
+            <button
+              type="button"
+              class="tab"
+              role="tab"
+              data-when="s1"
+              aria-selected="false"
+            >
+              <i data-icon="docs" data-size="14"></i> Návody
+            </button>
+            <button
+              type="button"
+              class="tab"
+              role="tab"
+              data-when="steps doc*"
+              aria-selected="true"
+            >
+              <i data-icon="docs" data-size="14"></i> Návody
+            </button>
+          </div>
+          <button
+            type="button"
+            class="titlebar__button"
+            aria-label="Minimalizovat"
+          >
+            <i data-icon="minimize"></i>
+          </button>
+          <button type="button" class="titlebar__button" aria-label="Zvětšit">
+            <i data-icon="maximize"></i>
+          </button>
+          <button
+            type="button"
+            class="titlebar__button titlebar__close"
+            aria-label="Zavřít"
+          >
+            <i data-icon="close"></i>
+          </button>
+        </div>
+
+        <div class="pane" data-when="s1">
+          <div class="body">
+            <label class="field">
+              <span class="field__label"
+                >Co se stalo? <span>Stačí jedna věta.</span></span
+              >
+              <textarea>
+Nejde mi schválit podání Abraxane, vyskočí chyba verifikace, že se dalo objednat jen do 14:30. Pacient je tu dnes.</textarea>
+            </label>
+            <div class="dictation">
+              <button type="button" class="btn btn--ghost btn--small">
+                <i data-icon="mic"></i> Diktovat
+              </button>
+            </div>
+            <section class="attach">
+              <h3>Automaticky se přiloží</h3>
+              <ul>
+                <li>
+                  <i data-icon="check"></i> Záznam obrazovky
+                  <span class="meta">1 min 12 s, nahrává se dál</span>
+                </li>
+                <li>
+                  <i data-icon="check"></i> Chyby systému
+                  <span class="meta">žádné nezachyceny</span>
+                </li>
+                <li>
+                  <i data-icon="check"></i> Stránka
+                  <span class="meta">Oprava instrukce Chemo plán</span>
+                </li>
+              </ul>
+            </section>
+          </div>
+          <div class="actions">
+            <button
+              type="button"
+              class="btn btn--ghost actions__start"
+              aria-label="Přiložit obrázek"
+            >
+              <i data-icon="image"></i>
+            </button>
+            <button type="button" class="btn">Zrušit</button>
+            <button type="button" class="btn btn--green" data-go="s2">
+              <i data-icon="send"></i> Odeslat <kbd>Ctrl↵</kbd>
+            </button>
+          </div>
+        </div>
+
+        <!-- The Návody tab, the report's hint on top -->
+        <div class="pane" data-when="steps">
+          <div class="search-box">
+            <label class="search">
+              <i data-icon="search"></i>
+              <input
+                type="search"
+                placeholder="Hledat v návodech"
+                aria-label="Hledat v návodech"
+              />
+            </label>
+          </div>
+          <div class="body">
+            <section class="for-report">
+              <h3>Možné řešení k hlášení <b>č. 1042</b></h3>
+              <div data-render="answer"></div>
+              <div data-render="helped" data-question="Pomohlo to?"></div>
+            </section>
+            <section class="docs-section">
+              <h3>Pro tuto obrazovku</h3>
+              <div class="rows">
+                <button type="button" class="row">
+                  <i data-icon="file"></i>Chemoterapie – základy
+                </button>
+                <button type="button" class="row">
+                  <i data-icon="file"></i>Chemoterapie – podrobně
+                </button>
+                <button type="button" class="row" data-go="doc1">
+                  <i data-icon="file"></i>Chemoterapie – schválení
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <div class="pane" data-when="doc*">
+          <div
+            class="pane"
+            data-render="reader"
+            data-back="steps"
+            data-back-label="Návody"
+            data-tabs
+          ></div>
+        </div>
+        <span class="grip"></span>
+      </section>
+
+      <!-- The slip on the dock -->
+      <aside
+        class="slip"
+        data-when="s2 s3 s5"
+        aria-label="Nahlásit problém"
+        aria-live="polite"
+      >
+        <div class="slip__bar">
+          Nahlásit problém
+          <button
+            type="button"
+            class="titlebar__button titlebar__close"
+            aria-label="Skrýt"
+          >
+            <i data-icon="close" data-size="14"></i>
+          </button>
+        </div>
+        <div class="slip__body">
+          <p class="slip__sent">
+            <i data-icon="check"></i> Hlášení č. 1042 je u IT.
+          </p>
+          <div class="slip__seek" data-when="s2">
+            <p>Hledám možné řešení v návodech…</p>
+            <div class="slip__track" aria-hidden="true"></div>
+            <small>Můžete pokračovat v práci.</small>
+          </div>
+          <div class="slip__seek" data-when="s3">
+            <p class="slip__head">
+              <i data-icon="bulb" data-size="14"></i> Možná to vyřešíte hned
+            </p>
+            <p class="slip__tip">
+              Režim Abraxane weekly má uzávěrku lékárny ve 14:30. Po ní systém
+              podání neověří, dokud k němu nedoplníte poznámku pro lékárnu.
+            </p>
+            <div class="slip__actions">
+              <button type="button" class="btn btn--small" data-go="steps">
+                <i data-icon="docs" data-size="14"></i> Zobrazit postup
+              </button>
+              <button type="button" class="btn btn--small btn--ghost">
+                Skrýt
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <nav class="dock" aria-label="Podpora">
+        <button type="button" class="dock-help" data-when="s1 s2 s3 s5">
+          <i data-icon="docs" data-size="18"></i><span>Návody k obrazovce</span
+          ><kbd>F1</kbd>
+        </button>
+        <button
+          type="button"
+          class="dock-help"
+          data-when="steps doc*"
+          aria-expanded="true"
+        >
+          <i data-icon="docs" data-size="18"></i><span>Návody k obrazovce</span
+          ><kbd>F1</kbd>
+        </button>
+        <button
+          type="button"
+          class="dock-button"
+          data-when="s1"
+          aria-expanded="true"
+        >
+          <span class="dock-button__icon"
+            ><i data-icon="report" data-size="30"></i
+            ><span class="dock-button__dot"></span
+          ></span>
+          <span
+            ><b>Nahlásit problém</b
+            ><small>IT dostane záznam posl. 60 s</small></span
+          >
+        </button>
+        <button type="button" class="dock-button" data-when="s2">
+          <span class="dock-button__icon"
+            ><i data-icon="report" data-size="30"></i
+            ><span class="dock-button__spin"
+              ><i data-icon="spinner" data-size="12"></i></span
+          ></span>
+          <span
+            ><b>Nahlásit problém</b
+            ><small>Odesláno, hledám řešení…</small></span
+          >
+        </button>
+        <button type="button" class="dock-button" data-when="s3 steps doc*">
+          <span class="dock-button__icon"
+            ><i data-icon="report" data-size="30"></i
+            ><span class="dock-button__dot"></span
+          ></span>
+          <span><b>Nahlásit problém</b><small>Odesláno, č. 1042</small></span>
+        </button>
+        <button type="button" class="dock-button" data-when="s5">
+          <span class="dock-button__icon"
+            ><i data-icon="report" data-size="30"></i
+            ><span class="dock-button__dot"></span
+          ></span>
+          <span><b>Nahlásit problém</b><small>Odesláno, č. 1042</small></span>
+        </button>
+      </nav>
+    </div>
+
+    <script src="shared.js"></script>
+    <script>
+      initMockup([
+        ["s1", "1 Psaní"],
+        ["s2", "2 Odesláno, hledá se"],
+        ["s3", "3 Rada na lístku"],
+        ["steps", "3b Postup v Návodech"],
+        ["doc1", "4a Návod (Markdown)"],
+        ["doc2", "4b Návod (PDF)"],
+        ["s5", "5 Nic nenalezeno"],
+      ]);
+    </script>
+  </body>
+</html>

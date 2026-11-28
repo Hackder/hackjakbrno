@@ -281,7 +281,7 @@ await test("built-in: words with Czech diacritics and endings, the same error fi
     await backend.search("report", { like: 1 }, { limit: 5 }),
     [],
   );
-  await backend.remove("report", 1);
+  await backend.remove("report", { id: 1 });
   assert.deepEqual(
     await backend.search("report", { like: 1 }, { limit: 5 }),
     [],
@@ -364,4 +364,56 @@ await test("built-in: vectors find what words miss, the better of the two counts
   );
   await next.catchUp();
   assert.equal(second.calls, 1, "nothing left to embed");
+});
+
+await test("built-in: manual chunks by typed words, removed by manual", async () => {
+  await using search = await builtin(null);
+  const { backend } = search;
+  const long =
+    "Objednání pacienta na vyšetření: v modulu Objednávání zvolte pracoviště, termín a typ výkonu, pak potvrďte tlačítkem Uložit. Pacient dostane zprávu.";
+  await backend.index("document_chunk", 10, { text: long, document: "1" });
+  await backend.index("document_chunk", 11, {
+    text: "Tisk propouštěcí zprávy z modulu Dokumentace.",
+    document: "1",
+  });
+  await backend.index("document_chunk", 20, {
+    text: "Plán chemoterapie založíte v modulu Chemoterapie.",
+    document: "2",
+  });
+  // Two typed words in a long text: all of them found, so a full score.
+  const found = await backend.search(
+    "document_chunk",
+    { fields: { text: "objednani vysetreni" } },
+    { limit: 5 },
+  );
+  assert.deepEqual(
+    found.map(({ id, score }) => ({ id, score })),
+    [{ id: 10, score: 1 }],
+  );
+  // Half the words: still a hit; a third: not.
+  assert.deepEqual(
+    (
+      await backend.search(
+        "document_chunk",
+        { fields: { text: "plán ozařování" } },
+        { limit: 5 },
+      )
+    ).map(({ id }) => id),
+    [20],
+  );
+  assert.deepEqual(
+    await backend.search(
+      "document_chunk",
+      { fields: { text: "plán ozařování mozku" } },
+      { limit: 5 },
+    ),
+    [],
+  );
+  await backend.remove("document_chunk", { group: "1" });
+  assert.deepEqual(
+    await backend
+      .search("document_chunk", { fields: { text: "modulu" } }, { limit: 5 })
+      .then((hits) => hits.map(({ id }) => id)),
+    [20],
+  );
 });

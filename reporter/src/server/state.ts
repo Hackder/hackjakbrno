@@ -26,7 +26,12 @@ import {
   type RrwebEvent,
   RrwebEventSchema,
 } from "../shared/report.ts";
-import { jsonParse } from "../shared/std.ts";
+import type {
+  ChunkText,
+  DocumentChunk,
+  DocumentFormat,
+} from "../shared/manuals.ts";
+import { type Result, err, jsonParse, ok } from "../shared/std.ts";
 import {
   createTicket,
   pushAttachments,
@@ -36,8 +41,12 @@ import {
 import { revokeUserDevices } from "./auth/devices.ts";
 import { hashPassword } from "./auth/password.ts";
 import { db } from "./db.ts";
+import { readDocument, startingManuals } from "./documents.ts";
 import type { Identity } from "./identity.ts";
 import {
+  documentChunks as documentChunksTable,
+  documentDeletions,
+  documents,
   metricEvents,
   reportAttachments,
   reports,
@@ -54,15 +63,20 @@ import {
   settingsFrom,
 } from "./settings.ts";
 import { reportKeys } from "./search/keys.ts";
-import type { Hit } from "./search/kinds.ts";
+import { type Hit, KIND_IDS } from "./search/kinds.ts";
 import { searchBackend } from "./search/search.ts";
-import { type ObjectStore, newReportKeys, objectStore } from "./storage.ts";
+import {
+  type ObjectStore,
+  newDocumentKey,
+  newReportKeys,
+  objectStore,
+} from "./storage.ts";
 import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
 import { titleWith } from "./triage/title.ts";
 import { type Probabilities, ProbabilitiesSchema } from "./triage/decision.ts";
 
-// The app's shared state (the reports, the settings, the portal's users) and its only writer. Everything else reads it through the
+// The app's shared state (the reports, the settings, the portal's users, the manuals) and its only writer. Everything else reads it through the
 // functions below or asks for a change through the writers (`saveReport`,
 // `saveSettings`, ...); every change notifies the listeners, which are
 // the tabs' /updates streams, so each open portal tab re-renders. The
@@ -447,8 +461,8 @@ async function retryTicketsLogged(): Promise<void> {
   }
 }
 
-// Each search backend's own indexed flag, so switching back and forth
-// indexes in each only what it misses.
+// Each search backend's own indexed flag on reports, so switching back
+// and forth indexes in each only what it misses.
 const INDEXED = {
   builtin: "searchIndexed",
   iris: "similarityIndexed",
@@ -464,7 +478,7 @@ async function indexReport(id: number): Promise<void> {
   if (row === undefined || row[flag]) {
     return;
   }
-  await searchBackend(search, db.$client).index(
+  await searchBackend(search, db.$client, "report").index(
     "report",
     id,
     reportKeys({ ...row, events: await readEvents(row.replayKey) }),
@@ -490,18 +504,65 @@ async function indexReportLogged(id: number): Promise<void> {
   await catchUpLogged();
 }
 
+// What the backends left for later: the built-in vectors of every kind.
 async function catchUpLogged(): Promise<void> {
+  const { search } = await settings();
   try {
-    await searchBackend((await settings()).search, db.$client).catchUp();
+    for (const kind of KIND_IDS) {
+      await searchBackend(search, db.$client, kind).catchUp();
+    }
   } catch (error) {
     // The embeddings endpoint may be down: words still work.
     console.warn(`Search vectors not complete, later: ${String(error)}`);
   }
 }
 
+// The manuals' chunks in the search: deleted manuals' removed, changed
+// ones' replaced (the change feed below: `documentDeletionsToIndex`,
+// `documentsToIndex`), each manual marked once all its chunks are in.
+// One pass at a time (a pass replaces a manual's chunks: two at once
+// could leave half), each started after a manual changes and by the retry
+// pass. `documents.indexed` is the built-in backend's: IRIS does not hold
+// chunks yet (IRIS_KINDS in search/search.ts).
+let documentIndexing = Promise.resolve();
+
+function indexDocumentsLogged(): Promise<void> {
+  documentIndexing = documentIndexing.then(async () => {
+    try {
+      const backend = searchBackend(
+        (await settings()).search,
+        db.$client,
+        "document_chunk",
+      );
+      const deleted = await documentDeletionsToIndex();
+      for (const id of deleted) {
+        await backend.remove("document_chunk", { group: String(id) });
+      }
+      await clearDocumentDeletions(deleted);
+      for (const version of await documentsToIndex()) {
+        await backend.remove("document_chunk", {
+          group: String(version.id),
+        });
+        for (const chunk of await documentChunks(version.id)) {
+          await backend.index("document_chunk", chunk.id, {
+            text: chunk.text,
+            document: String(chunk.documentId),
+          });
+        }
+        await markDocumentIndexed(version);
+      }
+    } catch (error) {
+      console.warn(`Manuals not in the search yet: ${String(error)}`);
+      return;
+    }
+    await catchUpLogged();
+  });
+  return documentIndexing;
+}
+
 // Indexes the reports not indexed in the chosen backend yet, oldest
-// first, one at a time; ends at the first failure (the backend is
-// probably down); then what the backend left for later.
+// first, one at a time, ending at the first failure (the backend is
+// probably down); then the manuals and what the backends left for later.
 async function retryIndexing(): Promise<void> {
   const { search } = await settings();
   const flag = INDEXED[search.backend];
@@ -517,10 +578,10 @@ async function retryIndexing(): Promise<void> {
       console.warn(
         `Report ${String(id)}: not in the search, retrying later: ${String(error)}`,
       );
-      return;
+      break;
     }
   }
-  await catchUpLogged();
+  await indexDocumentsLogged();
 }
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -614,11 +675,10 @@ async function generateTitle(id: number, input: ReportInput): Promise<void> {
   try {
     const endpoint = await savedEndpoint();
     const started = performance.now();
-    const result = await titleWith(
-      endpoint,
-      input.message,
-      extractContext(input),
-    );
+    const result = await titleWith(endpoint, {
+      text: input.message,
+      screen: extractContext(input).screen,
+    });
     const ms = Math.round(performance.now() - started);
     if (!result.ok) {
       console.error(`Title #${id}: ${endpoint.model}: ${result.error}`);
@@ -728,11 +788,11 @@ export async function similarReports(
 ): Promise<SimilarReport[] | null> {
   let hits: Hit<"report">[];
   try {
-    hits = await searchBackend((await settings()).search, db.$client).search(
+    hits = await searchBackend(
+      (await settings()).search,
+      db.$client,
       "report",
-      { like: id },
-      { limit: SIMILAR_LIMIT },
-    );
+    ).search("report", { like: id }, { limit: SIMILAR_LIMIT });
   } catch (error) {
     console.warn(`Report ${String(id)}: no similar reports: ${String(error)}`);
     return null;
@@ -750,6 +810,27 @@ export async function similarReports(
     const row = rows.find((each) => each.id === hitId);
     return row === undefined ? [] : [{ ...hit, report: toReport(row) }];
   });
+}
+
+/**
+ * The manuals' chunks that match typed text, best first, at most `limit`
+ * (src/server/manuals.ts searches with it); none when the search fails
+ * (logged).
+ */
+export async function searchDocumentChunks(
+  text: string,
+  limit: number,
+): Promise<Hit<"document_chunk">[]> {
+  try {
+    return await searchBackend(
+      (await settings()).search,
+      db.$client,
+      "document_chunk",
+    ).search("document_chunk", { fields: { text } }, { limit });
+  } catch (error) {
+    console.warn(`Manual search failed: ${String(error)}`);
+    return [];
+  }
 }
 
 /** How long a ticket's priority read from ALVAO is shown before reading again. */
@@ -1148,4 +1229,373 @@ export async function deleteUser(userId: number): Promise<void> {
   await db.delete(users).where(eq(users.id, userId));
   notify();
   revokeUserDevices(userId);
+}
+
+// ---------------------------------------------------------------------------
+// Manuals: rows with their file in the object store (read by documents.ts)
+// ---------------------------------------------------------------------------
+
+/** What an admin edits of a manual. */
+export interface DocumentMeta {
+  title: string;
+  section: string;
+  audience: string;
+  screens: string;
+}
+
+/** A manual without its text, as lists show it. */
+export interface DocumentInfo extends DocumentMeta {
+  id: number;
+  format: DocumentFormat | null;
+  fileName: string | null;
+  size: number | null;
+  pages: number | null;
+  uploadedBy: string | null;
+  updatedAt: Temporal.Instant;
+}
+
+const DOCUMENT_INFO = {
+  id: documents.id,
+  title: documents.title,
+  section: documents.section,
+  audience: documents.audience,
+  screens: documents.screens,
+  format: documents.format,
+  fileName: documents.fileName,
+  size: documents.size,
+  pages: documents.pages,
+  uploadedBy: documents.uploadedBy,
+  updatedAtMs: documents.updatedAtMs,
+};
+
+function toDocumentInfo<T extends { updatedAtMs: number }>({
+  updatedAtMs,
+  ...row
+}: T): Omit<T, "updatedAtMs"> & { updatedAt: Temporal.Instant } {
+  return {
+    ...row,
+    updatedAt: Temporal.Instant.fromEpochMilliseconds(updatedAtMs),
+  };
+}
+
+/** Every manual, in the order they were added. */
+export async function listDocuments(): Promise<DocumentInfo[]> {
+  const rows = await db
+    .select(DOCUMENT_INFO)
+    .from(documents)
+    .orderBy(asc(documents.id));
+  return rows.map(toDocumentInfo);
+}
+
+/** A manual with its rendered Markdown; null: there is none. */
+export async function findDocument(
+  id: number,
+): Promise<(DocumentInfo & { html: string | null }) | null> {
+  const [row] = await db
+    .select({ ...DOCUMENT_INFO, html: documents.html })
+    .from(documents)
+    .where(eq(documents.id, id));
+  return row === undefined ? null : toDocumentInfo(row);
+}
+
+/**
+ * The manuals' chunks with their facts, in reading order: one manual's, or
+ * all (by manual). Search (src/server/manuals.ts) and indexers read them.
+ */
+export async function documentChunks(
+  documentId?: number,
+): Promise<DocumentChunk[]> {
+  return db
+    .select({
+      id: documentChunksTable.id,
+      documentId: documentChunksTable.documentId,
+      position: documentChunksTable.position,
+      anchor: documentChunksTable.anchor,
+      label: documentChunksTable.label,
+      text: documentChunksTable.text,
+      title: documents.title,
+      section: documents.section,
+      audience: documents.audience,
+      screens: documents.screens,
+    })
+    .from(documentChunksTable)
+    .innerJoin(documents, eq(documents.id, documentChunksTable.documentId))
+    .where(
+      documentId === undefined
+        ? undefined
+        : eq(documentChunksTable.documentId, documentId),
+    )
+    .orderBy(
+      asc(documentChunksTable.documentId),
+      asc(documentChunksTable.position),
+    );
+}
+
+// The change feed for an indexer (IRIS, later), like reports'
+// `similarityIndexed`: manuals whose current version it lacks, and
+// deleted ones it has yet to remove.
+
+/** A manual to (re)index: read its `documentChunks`, then mark it. */
+export interface DocumentVersion {
+  id: number;
+  updatedAtMs: number;
+}
+
+export async function documentsToIndex(): Promise<DocumentVersion[]> {
+  return db
+    .select({ id: documents.id, updatedAtMs: documents.updatedAtMs })
+    .from(documents)
+    .where(eq(documents.indexed, false))
+    .orderBy(asc(documents.id));
+}
+
+/** Marks that version indexed; a newer one (changed meanwhile) stays due. */
+export async function markDocumentIndexed({
+  id,
+  updatedAtMs,
+}: DocumentVersion): Promise<void> {
+  await db
+    .update(documents)
+    .set({ indexed: true })
+    .where(and(eq(documents.id, id), eq(documents.updatedAtMs, updatedAtMs)));
+}
+
+/** Ids of deleted manuals an indexer has yet to remove. */
+export async function documentDeletionsToIndex(): Promise<number[]> {
+  const rows = await db
+    .select({ id: documentDeletions.documentId })
+    .from(documentDeletions);
+  return rows.map((row) => row.id);
+}
+
+/** The indexer removed these. */
+export async function clearDocumentDeletions(ids: number[]): Promise<void> {
+  await db
+    .delete(documentDeletions)
+    .where(inArray(documentDeletions.documentId, ids));
+}
+
+/** A manual's file; null: none, or its object is missing. */
+export async function readDocumentFile(
+  id: number,
+): Promise<{ format: DocumentFormat; name: string; data: Buffer } | null> {
+  const [row] = await db
+    .select({
+      format: documents.format,
+      objectKey: documents.objectKey,
+      fileName: documents.fileName,
+    })
+    .from(documents)
+    .where(eq(documents.id, id));
+  if (row?.format == null || row.objectKey === null) {
+    return null;
+  }
+  const data = await (await objects()).get(row.objectKey);
+  return data === null
+    ? null
+    : { format: row.format, name: row.fileName ?? "", data };
+}
+
+export interface UploadedFile {
+  name: string;
+  bytes: Uint8Array;
+}
+
+/** What a stored file gives a manual. */
+interface StoredFile {
+  /** The title it suggests. */
+  title: string;
+  columns: Partial<typeof documents.$inferInsert>;
+  chunks: ChunkText[];
+}
+
+/**
+ * Reads an uploaded file (refused: why) and puts it into the store under a
+ * new key.
+ */
+async function storeFile(
+  file: UploadedFile,
+  uploadedBy: string | null,
+): Promise<Result<StoredFile, string>> {
+  const read = await readDocument(file.name, file.bytes);
+  if (!read.ok) {
+    return read;
+  }
+  const { format, html, pages, chunks, title } = read.value;
+  const objectKey = newDocumentKey(file.name);
+  await (await objects()).put(objectKey, Buffer.from(file.bytes));
+  return ok({
+    title,
+    chunks,
+    columns: {
+      format,
+      objectKey,
+      fileName: file.name,
+      size: file.bytes.length,
+      pages,
+      html,
+      uploadedBy,
+    },
+  });
+}
+
+/** Replaces a manual's chunks, in its transaction. */
+async function writeChunks(
+  tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+  documentId: number,
+  chunks: ChunkText[],
+): Promise<void> {
+  await tx
+    .delete(documentChunksTable)
+    .where(eq(documentChunksTable.documentId, documentId));
+  if (chunks.length > 0) {
+    await tx
+      .insert(documentChunksTable)
+      .values(
+        chunks.map((chunk, position) => ({ ...chunk, documentId, position })),
+      );
+  }
+}
+
+/** Removes a file no row points at any more; a failure leaves an orphan. */
+async function dropObject(objectKey: string | null | undefined): Promise<void> {
+  if (objectKey == null) {
+    return;
+  }
+  try {
+    await (await objects()).delete(objectKey);
+  } catch (error) {
+    console.warn("Could not delete the manual's file", objectKey, error);
+  }
+}
+
+/**
+ * Adds a manual, with a file or without one (then `meta.title` names it).
+ * What `meta` leaves out is empty, the title the file's (the Markdown's
+ * first heading, else its name).
+ */
+export async function addDocument(
+  file: UploadedFile | null,
+  meta: Partial<DocumentMeta>,
+  uploadedBy: string | null,
+): Promise<Result<number, string>> {
+  const stored = file === null ? null : await storeFile(file, uploadedBy);
+  if (stored?.ok === false) {
+    return stored;
+  }
+  const now = Temporal.Now.instant().epochMilliseconds;
+  try {
+    const id = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(documents)
+        .values({
+          title: meta.title ?? stored?.value.title ?? "",
+          section: meta.section ?? "",
+          audience: meta.audience ?? "",
+          screens: meta.screens ?? "",
+          ...stored?.value.columns,
+          createdAtMs: now,
+          updatedAtMs: now,
+        })
+        .returning({ id: documents.id });
+      assert(row !== undefined, "an insert returns its row");
+      await writeChunks(tx, row.id, stored?.value.chunks ?? []);
+      return row.id;
+    });
+    notify();
+    void indexDocumentsLogged();
+    return ok(id);
+  } catch (error) {
+    await dropObject(stored?.value.columns.objectKey);
+    throw error;
+  }
+}
+
+export async function updateDocument(
+  id: number,
+  meta: DocumentMeta,
+): Promise<void> {
+  await db
+    .update(documents)
+    .set({
+      ...meta,
+      updatedAtMs: Temporal.Now.instant().epochMilliseconds,
+      indexed: false,
+    })
+    .where(eq(documents.id, id));
+  notify();
+  void indexDocumentsLogged();
+}
+
+/** Gives a manual a new file (refused: why); its facts stay. */
+export async function replaceDocumentFile(
+  id: number,
+  file: UploadedFile,
+  uploadedBy: string,
+): Promise<Result<null, string>> {
+  const [before] = await db
+    .select({ objectKey: documents.objectKey })
+    .from(documents)
+    .where(eq(documents.id, id));
+  if (before === undefined) {
+    return err("Návod už neexistuje.");
+  }
+  const stored = await storeFile(file, uploadedBy);
+  if (!stored.ok) {
+    return stored;
+  }
+  await db.transaction(async (tx) => {
+    await tx
+      .update(documents)
+      .set({
+        ...stored.value.columns,
+        updatedAtMs: Temporal.Now.instant().epochMilliseconds,
+        indexed: false,
+      })
+      .where(eq(documents.id, id));
+    await writeChunks(tx, id, stored.value.chunks);
+  });
+  await dropObject(before.objectKey);
+  notify();
+  void indexDocumentsLogged();
+  return ok(null);
+}
+
+/** Deletes a manual, its chunks and file; an indexer is told (tombstone). */
+export async function deleteDocument(id: number): Promise<void> {
+  const row = await db.transaction(async (tx) => {
+    await writeChunks(tx, id, []);
+    const [deleted] = await tx
+      .delete(documents)
+      .where(eq(documents.id, id))
+      .returning({ objectKey: documents.objectKey });
+    if (deleted !== undefined) {
+      await tx
+        .insert(documentDeletions)
+        .values({
+          documentId: id,
+          deletedAtMs: Temporal.Now.instant().epochMilliseconds,
+        })
+        .onConflictDoNothing();
+    }
+    return deleted;
+  });
+  await dropObject(row?.objectKey);
+  notify();
+  void indexDocumentsLogged();
+}
+
+/**
+ * Fills an empty manuals table with the manuals the app starts with
+ * (documents.ts), so a new database lists them; once, at server start.
+ */
+export async function importStartingManuals(): Promise<void> {
+  const [any] = await db.select({ id: documents.id }).from(documents).limit(1);
+  if (any !== undefined) {
+    return;
+  }
+  for (const { file, ...meta } of await startingManuals()) {
+    const added = await addDocument(file, meta, null);
+    assert(added.ok, "the bundled manuals' files are valid");
+  }
 }

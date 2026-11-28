@@ -1,128 +1,124 @@
-import { readFile } from "node:fs/promises";
-import { extractText, getDocumentProxy } from "unpdf";
-import { z } from "zod/v4";
-import { fold, type Manual, type SearchResult } from "../shared/manuals.ts";
+import {
+  fold,
+  type Manual,
+  manualsForScreen,
+  type SearchResult,
+} from "../shared/manuals.ts";
+import {
+  documentChunks,
+  listDocuments,
+  searchDocumentChunks,
+} from "./state.ts";
 
-// The manuals of the Návody tab: the list from materials/navody_SONIS.csv
-// and the text of the PDFs we have (manuals/), extracted once at start.
-
-const ROOT = new URL("../../../", import.meta.url);
-/** Manual number (Číslo in the CSV) -> its PDF in manuals/. */
-const PDFS = new Map([[53, "sonis-radioterapie-lekar.pdf"]]);
-
-const RowSchema = z.tuple([
-  z.coerce.number().int(),
-  z.string().min(1),
-  z.string(),
-  z.string(),
-]);
-
-interface Pdf {
-  bytes: Uint8Array<ArrayBuffer>;
-  /** Each page's text with whitespace collapsed, and the same folded. */
-  pages: { text: string; folded: string }[];
-}
-
-interface Library {
-  manuals: Manual[];
-  pdfs: Map<number, Pdf>;
-}
-
-// Started on import, so the text is ready by the first search.
-const library = loadLibrary();
-
-async function loadLibrary(): Promise<Library> {
-  // The CSV: BOM, CRLF, `;`-separated, a header row.
-  const csv = await readFile(new URL("materials/navody_SONIS.csv", ROOT), {
-    encoding: "utf8",
-  });
-  const rows = csv
-    .replace(/^﻿/, "")
-    .split(/\r?\n/)
-    .slice(1)
-    .filter((line) => line.trim() !== "")
-    .map((line) => RowSchema.parse(line.split(";")));
-
-  // The PDFs' text, page by page.
-  const pdfs = new Map<number, Pdf>();
-  for (const [id, file] of PDFS) {
-    const bytes = new Uint8Array(
-      await readFile(new URL(`manuals/${file}`, ROOT)),
-    );
-    // pdf.js may detach the buffer it gets: give it a copy.
-    const document = await getDocumentProxy(bytes.slice(), { verbosity: 0 });
-    const { text } = await extractText(document, { mergePages: false });
-    const pages = text.map((page) => {
-      const collapsed = page.replace(/\s+/g, " ").trim();
-      return { text: collapsed, folded: fold(collapsed) };
-    });
-    pdfs.set(id, { bytes, pages });
-  }
-
-  const manuals = rows.map(([id, title, section, audience]) => ({
-    id,
-    title,
-    section,
-    audience,
-    pages: pdfs.get(id)?.pages.length ?? null,
-  }));
-  return { manuals, pdfs };
-}
+// The manuals as the extension's Návody tab sees them, their search, and
+// those for a screen: the boundary another engine (IRIS vectors) replaces
+// or blends into. The search indexes the chunks from the change feed in
+// state.ts (`documentChunks`, `documentsToIndex`, ...).
 
 export async function listManuals(): Promise<Manual[]> {
-  return (await library).manuals;
+  return (await listDocuments()).map(
+    ({ id, title, section, audience, screens, format, pages }) => ({
+      id,
+      title,
+      section,
+      audience,
+      screens,
+      format,
+      pages,
+    }),
+  );
 }
 
-/** The PDF's bytes; undefined when the manual has none. */
-export async function manualPdf(
-  id: number,
-): Promise<Uint8Array<ArrayBuffer> | undefined> {
-  return (await library).pdfs.get(id)?.bytes;
+/**
+ * The manuals for an NIS screen (its title), best first: by their screens,
+ * then title, then section; the extension's "Pro tuto obrazovku" matching.
+ */
+export async function documentsForScreen(screen: string): Promise<Manual[]> {
+  return manualsForScreen(await listManuals(), screen);
 }
 
 /** Characters of context before and after the match in a snippet. */
 const BEFORE = 40;
 const AFTER = 70;
+/** Chunks the search returns at most, over all manuals. */
+const CHUNK_HITS = 50;
+/** Added to the score of the manuals for the user's screen. */
+const SCREEN_BOOST = 0.1;
 
-// Diacritics- and case-insensitive substring search over titles and PDF
-// pages. Title matches come first, then text-only ones; within each, the
-// most matching pages first, then the CSV's order (the sort is stable).
-// Hits are in page order.
-export async function searchManuals(query: string): Promise<SearchResult[]> {
+// The manuals for typed text: the search (src/server/search/, words and,
+// with embeddings, meaning) finds the chunks; a title containing the text
+// (diacritics and case aside) comes first, then by the best chunk's score
+// plus SCREEN_BOOST for the manuals for `screen` (the user's NIS screen, if
+// known), then the list's order (the sort is stable). Hits, one per
+// matching chunk, are in reading order.
+export async function searchManuals(
+  query: string,
+  screen = "",
+): Promise<SearchResult[]> {
   const needle = fold(query.trim());
   if (needle === "") {
     return [];
   }
-  const { manuals, pdfs } = await library;
+  const manuals = await listManuals();
+  const [chunks, found] = await Promise.all([
+    documentChunks(),
+    searchDocumentChunks(query, CHUNK_HITS),
+  ]);
+  const byId = new Map(chunks.map((chunk) => [chunk.id, chunk]));
+  const hits = Map.groupBy(
+    found.flatMap(({ id, score }) => {
+      const chunk = byId.get(id);
+      return chunk === undefined ? [] : [{ chunk, score }];
+    }),
+    ({ chunk }) => chunk.documentId,
+  );
+  const here = new Set(
+    manualsForScreen(manuals, screen).map((manual) => manual.id),
+  );
+  const words = needle.split(/[^a-z0-9]+/).filter((word) => word.length >= 3);
   const results = manuals.map((manual) => {
-    const hits = (pdfs.get(manual.id)?.pages ?? []).flatMap((page, index) => {
-      const at = page.folded.indexOf(needle);
-      if (at === -1) {
-        return [];
-      }
-      // Cut at word boundaries, with an ellipsis where the text goes on.
-      let start = Math.max(0, at - BEFORE);
-      let end = Math.min(page.text.length, at + needle.length + AFTER);
-      if (start > 0) {
-        start = Math.min(at, page.text.indexOf(" ", start) + 1);
-      }
-      if (end < page.text.length) {
-        end = Math.max(page.text.lastIndexOf(" ", end), at + needle.length);
-      }
-      const snippet = `${start > 0 ? "…" : ""}${page.text.slice(start, end)}${end < page.text.length ? "…" : ""}`;
-      return [{ page: index + 1, snippet }];
-    });
+    const mine = hits.get(manual.id) ?? [];
     return {
       id: manual.id,
       titleMatch: fold(manual.title).includes(needle),
-      hits,
+      hits: mine
+        .toSorted((a, b) => a.chunk.position - b.chunk.position)
+        .map(({ chunk: { anchor, label, text } }) => ({
+          anchor,
+          label,
+          snippet: snippet(text, words),
+        })),
+      score:
+        Math.max(0, ...mine.map((hit) => hit.score)) +
+        (here.has(manual.id) ? SCREEN_BOOST : 0),
     };
   });
   return results
     .filter((result) => result.titleMatch || result.hits.length > 0)
     .sort((a, b) =>
       a.titleMatch === b.titleMatch
-        ? b.hits.length - a.hits.length
+        ? b.score - a.score
         : Number(b.titleMatch) - Number(a.titleMatch),
-    );
+    )
+    .map(({ score: _score, ...result }) => result);
+}
+
+// The text around the first of the query's words (folded) it contains,
+// or its first four letters, or its start (a hit by meaning alone); cut at
+// word boundaries, with an ellipsis where the text goes on.
+function snippet(text: string, words: string[]): string {
+  const folded = fold(text);
+  const found = [...words, ...words.map((word) => word.slice(0, 4))]
+    .map((word) => ({ at: folded.indexOf(word), length: word.length }))
+    .find(({ at }) => at !== -1) ?? { at: 0, length: 0 };
+  const { at, length } = found;
+  let start = Math.max(0, at - BEFORE);
+  let end = Math.min(text.length, at + length + AFTER);
+  if (start > 0) {
+    start = Math.min(at, text.indexOf(" ", start) + 1);
+  }
+  if (end < text.length) {
+    end = Math.max(text.lastIndexOf(" ", end), at + length);
+  }
+  return `${start > 0 ? "…" : ""}${text.slice(start, end)}${end < text.length ? "…" : ""}`;
 }

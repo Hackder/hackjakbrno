@@ -7,9 +7,17 @@ import { z } from "zod/v4";
 import type { ClientConfig } from "../shared/config.ts";
 import { MetricBatchSchema } from "../shared/metrics.ts";
 import { ReportInputSchema } from "../shared/report.ts";
+import type { ManualHtmlSchema } from "../shared/manuals.ts";
+import { CONTENT_TYPES } from "./documents.ts";
 import { identityOf } from "./identity.ts";
-import { listManuals, manualPdf, searchManuals } from "./manuals.ts";
-import { saveMetrics, saveReport, settings } from "./state.ts";
+import { listManuals, searchManuals } from "./manuals.ts";
+import {
+  findDocument,
+  readDocumentFile,
+  saveMetrics,
+  saveReport,
+  settings,
+} from "./state.ts";
 import { transcribe } from "./transcribe.ts";
 
 // The extension's API, called from its background service worker through
@@ -131,33 +139,57 @@ export const api = new Hono()
       });
     },
   )
-  // The Návody tab: the list, full-text search, and a manual's PDF (shown
-  // in an iframe on the NIS page, so it may be framed).
+  // The Návody tab: the list, full-text search, a Markdown manual's HTML,
+  // and a manual's file (a PDF is shown in an iframe on the NIS page and
+  // in the portal, so it may be framed).
   .get("/api/manuals", async (context) => context.json(await listManuals()))
   .get(
     "/api/manuals/search",
     sValidator(
       "query",
-      z.object({ q: z.string().max(200) }),
+      // `screen`: the user's NIS screen, whose manuals rank higher.
+      z.object({
+        q: z.string().max(200),
+        screen: z.string().max(200).optional(),
+      }),
       rejectInvalid("Neplatné hledání"),
     ),
-    async (context) =>
-      context.json(await searchManuals(context.req.valid("query").q)),
+    async (context) => {
+      const { q, screen } = context.req.valid("query");
+      return context.json(await searchManuals(q, screen));
+    },
   )
   .get(
-    "/api/manuals/:id/pdf",
+    "/api/manuals/:id/html",
     sValidator(
       "param",
       z.object({ id: z.coerce.number().int() }),
       rejectInvalid("Neplatný návod"),
     ),
     async (context) => {
-      const pdf = await manualPdf(context.req.valid("param").id);
-      if (pdf === undefined) {
-        throw new HTTPException(404, { message: "Návod nemá PDF." });
+      const html = (await findDocument(context.req.valid("param").id))?.html;
+      if (html == null) {
+        throw new HTTPException(404, { message: "Návod není v Markdownu." });
       }
-      return context.body(pdf, 200, {
-        "Content-Type": "application/pdf",
+      return context.json({ html } satisfies z.infer<typeof ManualHtmlSchema>);
+    },
+  )
+  .get(
+    "/api/manuals/:id/file",
+    sValidator(
+      "param",
+      z.object({ id: z.coerce.number().int() }),
+      rejectInvalid("Neplatný návod"),
+    ),
+    async (context) => {
+      const file = await readDocumentFile(context.req.valid("param").id);
+      if (file === null) {
+        throw new HTTPException(404, { message: "Návod nemá soubor." });
+      }
+      return context.body(new Uint8Array(file.data), 200, {
+        "Content-Type": CONTENT_TYPES[file.format],
+        // Its name in the viewer's title and when saved.
+        "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(file.name)}`,
         // Replaces the app's CSP (web.tsx keeps a route's own), which
         // forbids framing and plugins.
         "Content-Security-Policy": "frame-ancestors *",

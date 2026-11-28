@@ -138,7 +138,15 @@ export default defineBackground(() => {
         return true;
       case "search":
         void client.api.manuals.search
-          .$get({ query: { q: message.data.query } })
+          .$get({
+            query: { q: message.data.query, screen: message.data.screen },
+          })
+          .then((response) => response.json())
+          .then(sendResponse, () => sendResponse(null));
+        return true;
+      case "manual":
+        void client.api.manuals[":id"].html
+          .$get({ param: { id: String(message.data.id) } })
           .then((response) => response.json())
           .then(sendResponse, () => sendResponse(null));
         return true;

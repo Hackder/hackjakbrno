@@ -107,6 +107,7 @@ export function BrandMark() {
 const NAV = [
   { key: "reports", href: "/", icon: "tray", label: "Hlášení" },
   { key: "metrics", href: "/metrics", icon: "pulse", label: "Provoz" },
+  { key: "docs", href: "/docs", icon: "book-open-text", label: "Návody" },
   { key: "settings", href: "/settings", icon: "gear-six", label: "Nastavení" },
 ] as const satisfies {
   key: string;

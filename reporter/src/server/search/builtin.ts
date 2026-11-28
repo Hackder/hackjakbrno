@@ -8,14 +8,13 @@ import {
   KINDS,
   type Kind,
   type KindDefinition,
-  MIN_SCORE,
   SAME_BOOST,
 } from "./kinds.ts";
 
 // The built-in search, in the reporter's own libSQL database: nothing to
-// install. An item is a row of search_items (its kind, id, `exact` and
-// `boost` values) and one row of the FTS5 table search_texts per non-empty
-// text field; with an embeddings endpoint set, each text row also gets a
+// install. An item is a row of search_items (its kind, id, `exact`,
+// `boost` and `group` values) and one row of the FTS5 table search_texts
+// per non-empty text field; with an embeddings endpoint set, each text row also gets a
 // vector in search_vectors (F32_BLOB, libSQL's vector index), filled by
 // `catchUp`, so indexing never waits for the endpoint. None of these
 // tables is Drizzle's (drizzle.config.ts filters them out); they are made
@@ -26,10 +25,12 @@ import {
 // candidate's text fields are scored apart, each the better of two
 // similarities in 0..1: the cosine of the two embeddings and the cosine of
 // the two texts' word sets (words cut to STEM letters, diacritics and case
-// folded: Czech inflects the ends). The closest field counts, plus the
-// boost, from MIN_SCORE. Both are cosines, so one threshold and one shown
-// percentage fit either; a rank fusion (RRF) would order the lists but
-// give no score to cut at or show.
+// folded: Czech inflects the ends); for typed text instead of an item, the
+// share of its words the item has (a short query against a long text). The
+// closest field counts, plus the boost, from the kind's minScore. Both are
+// in 0..1 with 1 = the same, so one threshold and one shown percentage fit
+// either; a rank fusion (RRF) would order the lists but give no score to
+// cut at or show.
 
 /** Turns texts into vectors, one per text, in order; throws on failure. */
 export interface Embedder {
@@ -96,30 +97,51 @@ const CANDIDATES = 50;
 /** Texts embedded per endpoint call. */
 const BATCH = 32;
 
-/** A kind's `exact` and `boost` field names; "" for one it has not. */
+/** A kind's `exact`, `boost` and `group` field names; "" for one it has not. */
 interface MetaNames {
   exact: string;
   boost: string;
+  group: string;
 }
 
-function namesOf({ exact = "", boost = "" }: KindDefinition): MetaNames {
-  return { exact, boost };
+function namesOf({
+  exact = "",
+  boost = "",
+  group = "",
+}: KindDefinition): MetaNames {
+  return { exact, boost, group };
 }
 
 // A text's word set: words of 3+ letters, folded as FTS5's unicode61
-// with remove_diacritics 2 folds them, cut to STEM letters.
+// with remove_diacritics 2 folds them, a longer word's last vowel off
+// (plán/plánu), cut to STEM letters.
 function stems(text: string): Set<string> {
   const words = text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .match(/[\p{L}\p{N}]{3,}/gu);
-  return new Set((words ?? []).map((word) => word.slice(0, STEM)));
+  return new Set(
+    (words ?? []).map((word) =>
+      (word.length > 4 ? word.replace(/[aeiouy]$/u, "") : word).slice(0, STEM),
+    ),
+  );
 }
 
-function setCosine(a: Set<string>, b: Set<string>): number {
-  const shared = [...a].filter((word) => b.has(word)).length;
-  return shared === 0 ? 0 : shared / Math.sqrt(a.size * b.size);
+// How alike two word sets are: their cosine, or with `typed` the share of
+// the query's (a) words that b has. A word matches one it starts or ends
+// (plan, planovani), as FTS5's prefix query found it.
+function wordScore(a: Set<string>, b: Set<string>, typed: boolean): number {
+  const theirs = [...b];
+  const shared = [...a].filter(
+    (word) =>
+      b.has(word) ||
+      theirs.some((other) => other.startsWith(word) || word.startsWith(other)),
+  ).length;
+  if (shared === 0) {
+    return 0;
+  }
+  return typed ? shared / a.size : shared / Math.sqrt(a.size * b.size);
 }
 
 function cosine(a: number[], b: number[]): number {
@@ -167,7 +189,9 @@ export function builtinBackend(
       made = client.executeMultiple(`
         CREATE TABLE IF NOT EXISTS search_items (
           id INTEGER PRIMARY KEY, kind TEXT NOT NULL, item_id INTEGER NOT NULL,
-          exact TEXT NOT NULL, boost TEXT NOT NULL, UNIQUE (kind, item_id));
+          exact TEXT NOT NULL, boost TEXT NOT NULL, grp TEXT NOT NULL,
+          UNIQUE (kind, item_id));
+        CREATE INDEX IF NOT EXISTS search_items_grp ON search_items (kind, grp);
         CREATE VIRTUAL TABLE IF NOT EXISTS search_texts USING fts5(
           text, item UNINDEXED, field UNINDEXED,
           tokenize = "unicode61 remove_diacritics 2");
@@ -188,11 +212,16 @@ export function builtinBackend(
     return rows.length === 0 ? null : ModelSchema.parse(rows[0]);
   }
 
-  // Statements removing item `id`'s texts and their vectors.
-  async function dropTexts(kind: Kind, id: number): Promise<InStatement[]> {
+  // Statements removing the texts of item `id` or of a group's items,
+  // and their vectors.
+  async function dropTexts(
+    kind: Kind,
+    which: { id: number } | { group: string },
+  ): Promise<InStatement[]> {
     const texts = {
-      sql: "SELECT rowid FROM search_texts WHERE item = (SELECT id FROM search_items WHERE kind = ? AND item_id = ?)",
-      args: [kind, id],
+      sql: `SELECT rowid FROM search_texts WHERE item IN (SELECT id FROM search_items
+        WHERE kind = ? AND ${"id" in which ? "item_id" : "grp"} = ?)`,
+      args: [kind, "id" in which ? which.id : which.group],
     };
     return [
       ...((await storedModel()) === null
@@ -256,18 +285,25 @@ export function builtinBackend(
     async index(kind, id, fields) {
       await ready();
       const { texts } = KINDS[kind];
-      const { exact, boost } = namesOf(KINDS[kind]);
+      const { exact, boost, group } = namesOf(KINDS[kind]);
       const values: Record<string, string> = fields;
       const item =
         "(SELECT id FROM search_items WHERE kind = ? AND item_id = ?)";
       await client.batch(
         [
           {
-            sql: `INSERT INTO search_items (kind, item_id, exact, boost) VALUES (?, ?, ?, ?)
-              ON CONFLICT (kind, item_id) DO UPDATE SET exact = excluded.exact, boost = excluded.boost`,
-            args: [kind, id, values[exact] ?? "", values[boost] ?? ""],
+            sql: `INSERT INTO search_items (kind, item_id, exact, boost, grp) VALUES (?, ?, ?, ?, ?)
+              ON CONFLICT (kind, item_id) DO UPDATE
+              SET exact = excluded.exact, boost = excluded.boost, grp = excluded.grp`,
+            args: [
+              kind,
+              id,
+              values[exact] ?? "",
+              values[boost] ?? "",
+              values[group] ?? "",
+            ],
           },
-          ...(await dropTexts(kind, id)),
+          ...(await dropTexts(kind, { id })),
           ...texts
             .filter((field) => (values[field] ?? "") !== "")
             .map((field) => ({
@@ -279,14 +315,14 @@ export function builtinBackend(
       );
     },
 
-    async remove(kind, id) {
+    async remove(kind, which) {
       await ready();
       await client.batch(
         [
-          ...(await dropTexts(kind, id)),
+          ...(await dropTexts(kind, which)),
           {
-            sql: "DELETE FROM search_items WHERE kind = ? AND item_id = ?",
-            args: [kind, id],
+            sql: `DELETE FROM search_items WHERE kind = ? AND ${"id" in which ? "item_id" : "grp"} = ?`,
+            args: [kind, "id" in which ? which.id : which.group],
           },
         ],
         "write",
@@ -294,8 +330,9 @@ export function builtinBackend(
     },
 
     async search(kind, query, { limit }) {
-      const { texts } = KINDS[kind];
+      const { texts, minScore } = KINDS[kind];
       const { exact, boost } = namesOf(KINDS[kind]);
+      const typed = !("like" in query);
       const withVectors =
         embedder !== null && (await storedModel())?.model === embedder.model;
 
@@ -373,7 +410,7 @@ export function builtinBackend(
       ids.delete(target.id);
 
       // Each candidate scored like IRIS: the same exact value first, the
-      // closest text, the boost for the same screen, from MIN_SCORE.
+      // closest text, the boost for the same screen, from minScore.
       const targetStems = new Map(
         texts.map((field) => [field, stems(target.fields.get(field) ?? "")]),
       );
@@ -391,9 +428,10 @@ export function builtinBackend(
                 ours === undefined || theirs === undefined
                   ? 0
                   : cosine(ours, theirs);
-              const words = setCosine(
+              const words = wordScore(
                 targetStems.get(field) ?? new Set(),
                 stems(item.fields.get(field) ?? ""),
+                typed,
               );
               return { field, score: Math.max(meaning, words) };
             })
@@ -407,7 +445,7 @@ export function builtinBackend(
               (sameExact ? 1 : 0) + best.score + (sameBoost ? SAME_BOOST : 0),
           };
         })
-        .filter((hit) => hit.reason === "exact" || hit.raw >= MIN_SCORE)
+        .filter((hit) => hit.reason === "exact" || hit.raw >= minScore)
         .toSorted((a, b) => b.raw - a.raw)
         .slice(0, limit)
         .map(({ raw, ...hit }) => ({ ...hit, score: Math.min(raw, 1) }));

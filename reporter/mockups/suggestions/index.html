@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="cs">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Nápověda k hlášení</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fira+Sans:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      body {
+        margin: 0;
+        padding: 40px 24px;
+        font:
+          15px/1.55 "Fira Sans",
+          system-ui,
+          sans-serif;
+        background: #f5f6f8;
+        color: #1a222b;
+      }
+      main {
+        max-width: 680px;
+        margin: 0 auto;
+      }
+      h1 {
+        font-weight: 500;
+        font-size: 1.5rem;
+        margin: 0 0 4px;
+      }
+      p {
+        margin: 0 0 16px;
+        color: #4a5562;
+      }
+      ul {
+        list-style: none;
+        margin: 8px 0 24px;
+        padding: 0;
+        border: 1px solid #e3e6ea;
+        border-radius: 8px;
+        background: #fff;
+      }
+      li + li {
+        border-top: 1px solid #e3e6ea;
+      }
+      ul a {
+        display: block;
+        padding: 14px 18px;
+        text-decoration: none;
+        color: inherit;
+      }
+      ul a:hover {
+        background: #f0f2f4;
+      }
+      a:focus-visible {
+        outline: 2px solid #1c5084;
+        outline-offset: -2px;
+      }
+      strong {
+        display: block;
+        color: #1c5084;
+        font-weight: 500;
+      }
+      span {
+        color: #4a5562;
+        font-size: 0.875rem;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Nápověda k hlášení: 4 varianty</h1>
+      <p>
+        Po odeslání hlášení se lokální model podívá na záznam, chybu a obrazovku
+        a v návodech najde, co by mohlo pomoct: krátkou radu, kroky a odkaz na
+        konkrétní místo v návodu. Hlášení jde do IT vždy; nápověda je navíc a
+        ukáže se, jen když jde o něco, co uživatel zvládne sám (u chyby systému
+        se neukáže nic). Každá varianta se dá proklikat stavy 1–5, stav je v
+        adrese (např. <code>c.html#doc2</code>).
+      </p>
+      <p>
+        Společné pro všechny: PDF se zvýrazněnou pasáží vyžaduje vlastní
+        vykreslení (pdf.js) místo vestavěného prohlížeče PDF, který dnes ve
+        čtečce používáme; ten umí jen skočit na stranu.
+      </p>
+      <ul>
+        <li>
+          <a href="a.html">
+            <strong>A · Řešení pod formulářem</strong>
+            <span
+              >Hledá se už během psaní a ukáže se pod formulářem, ještě před
+              odesláním. Průzkum: backend počítá až po odeslání.</span
+            >
+          </a>
+        </li>
+        <li>
+          <a href="b.html">
+            <strong>B · Návod vedle řešení</strong>
+            <span
+              >Po odeslání řešení v záložce; reference rozšíří okno doprava o
+              čtečku, postup zůstává vidět vlevo.</span
+            >
+          </a>
+        </li>
+        <li>
+          <a href="c.html">
+            <strong>C · Řešení jako další krok</strong>
+            <span
+              >Odeslání vede na obrazovku Odesláno + hledání; řešení je pak
+              hlavní obsah, kroky jako zaškrtávací seznam.</span
+            >
+          </a>
+        </li>
+        <li>
+          <a href="d.html">
+            <strong>D · Lístek u docku</strong>
+            <span
+              >Okno se po odeslání zavře, rada přijde na malý lístek nad dockem,
+              postup a návody v záložce Návody.</span
+            >
+          </a>
+        </li>
+      </ul>
+    </main>
+  </body>
+</html>

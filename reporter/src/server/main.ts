@@ -2,10 +2,11 @@ import { serve } from "@hono/node-server";
 import { flushDeviceWrites, loadDevices } from "./auth/devices.ts";
 import { closeDb, db } from "./db.ts";
 import { ensureDotEnv, env } from "./env.ts";
-import { startRetries } from "./state.ts";
+import { importStartingManuals, startRetries } from "./state.ts";
 import { createApp } from "./web/web.tsx";
 
-// Process start: `.env`, the signed-in devices, the server, and shutdown.
+// Process start: `.env`, the signed-in devices, the manuals, the server,
+// and shutdown.
 
 if (env.NODE_ENV === "development") {
   ensureDotEnv();
@@ -19,6 +20,9 @@ if (env.AUTH_PASSWORD_HASH !== undefined) {
     "AUTH_PASSWORD_HASH is not set: the portal is public, anyone who can reach it can use it",
   );
 }
+
+// A new database starts with the manuals we had.
+await importStartingManuals();
 
 const app = createApp({ passwordHash: env.AUTH_PASSWORD_HASH });
 

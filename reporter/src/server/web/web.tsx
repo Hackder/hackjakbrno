@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { type Context, Hono } from "hono";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { bodyLimit } from "hono/body-limit";
 import { etag } from "hono/etag";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
@@ -12,11 +13,18 @@ import { db } from "../db.ts";
 import { devModeApp } from "../dev-mode.tsx";
 import { env } from "../env.ts";
 import { api } from "../api.ts";
+import { searchManuals } from "../manuals.ts";
 import { reports } from "../schema.ts";
 import {
   type Account,
   BUILT_IN_ADMIN,
+  addDocument,
+  deleteDocument,
   findAccount,
+  findDocument,
+  listDocuments,
+  replaceDocumentFile,
+  updateDocument,
   findReport,
   similarReports,
   alvaoTicketPriority,
@@ -43,6 +51,7 @@ import { classifySample } from "../triage/classify.ts";
 import { exhaustiveCheck } from "../utils.ts";
 import { type AppEnv, authGate, canManageDevice, mountAuth } from "./auth.tsx";
 import { busyActions } from "./busy.ts";
+import { DocPage, DocsPage } from "./docs.tsx";
 import { ReloadTab } from "./connection.tsx";
 import { Layout } from "./layout.tsx";
 import { METRICS_MINUTES, MetricsPage } from "./metrics.tsx";
@@ -217,6 +226,32 @@ async function View({
         />
       );
     }
+    case "docs": {
+      const query = view.page.query.trim();
+      return (
+        <DocsPage
+          sessionId={sessionId}
+          account={shown}
+          admin={account.role === "admin"}
+          manuals={await listDocuments()}
+          query={query}
+          results={query === "" ? null : await searchManuals(query)}
+          uploaded={view.page.uploaded}
+        />
+      );
+    }
+    case "doc":
+      return (
+        <DocPage
+          sessionId={sessionId}
+          account={shown}
+          admin={account.role === "admin"}
+          manual={await findDocument(view.page.id)}
+          page={view.page.page}
+          form={view.page.form}
+          fileError={view.page.fileError}
+        />
+      );
     case "components":
       return <ComponentsPage account={shown} />;
     default:
@@ -262,6 +297,26 @@ async function pageResponse(
     </Layout>,
   );
 }
+
+/** A manual's id from the URL or a query; anything else is a 404. */
+function documentId(raw: string | undefined): number {
+  const id = z.coerce.number().int().positive().safeParse(raw);
+  if (!id.success) {
+    throw new HTTPException(404, { message: "Návod neexistuje." });
+  }
+  return id.data;
+}
+
+/** Several files at the upload's 20 MB each. */
+const UPLOAD_LIMIT = 100 * 1024 * 1024;
+
+/** A manual's edit dialog. */
+const DocumentFormSchema = z.object({
+  title: z.string().trim().min(1, "Vyplňte název.").max(200),
+  section: z.string().trim().max(100),
+  audience: z.string().trim().max(100),
+  screens: z.string().trim().max(300),
+});
 
 /** The report list's URL; anything off falls back to the default. */
 const ReportsQuerySchema = z
@@ -447,6 +502,28 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     );
   }
   app.get(
+    "/docs",
+    async (context) =>
+      await pageResponse(
+        context,
+        { kind: "docs", query: (context.req.query("q") ?? "").slice(0, 200) },
+        deviceIdOf(context, gate),
+      ),
+  );
+  app.get("/docs/:id", async (context) => {
+    const id = documentId(context.req.param("id"));
+    if ((await findDocument(id)) === null) {
+      throw new HTTPException(404, { message: "Návod neexistuje." });
+    }
+    const doc: Page = { kind: "doc", id };
+    // A search hit's PDF page (`?page=N`, its anchor).
+    const page = context.req.query("page") ?? "";
+    if (/^\d{1,5}$/.test(page)) {
+      doc.page = `page=${page}`;
+    }
+    return await pageResponse(context, doc, deviceIdOf(context, gate));
+  });
+  app.get(
     "/settings",
     async (context) =>
       await pageResponse(
@@ -481,6 +558,14 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
   // Every action, the ones ./auth mounts below included: one sent from a
   // busy control ends its busy state on the tab's stream when it is done,
   // and a retry of it (same request id) is not run again.
+  // Uploads are refused by their size before anything reads them.
+  app.use(
+    "/actions/documents/*",
+    bodyLimit({
+      maxSize: UPLOAD_LIMIT,
+      onError: (context) => context.text("Soubory jsou příliš velké.", 413),
+    }),
+  );
   app.use("/actions/*", busyActions());
 
   // A settings system's form (`?system=`); an empty secret keeps the
@@ -549,6 +634,81 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
         view.page.modelTest = result;
       }
     });
+    return context.body(null, 204);
+  });
+
+  // Manuals (admins only, ADMIN_ROUTES in ./auth). Each uploaded file is
+  // a new manual titled by it; what was refused shows on this tab.
+  app.post("/actions/documents/upload", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const uploadedBy = context.get("account")?.displayName ?? null;
+    let added = 0;
+    const errors: string[] = [];
+    for (const file of (await context.req.formData()).getAll("files")) {
+      if (!(file instanceof File) || file.name === "") {
+        continue;
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const result = await addDocument(
+        { name: file.name, bytes },
+        {},
+        uploadedBy,
+      );
+      if (result.ok) {
+        added += 1;
+      } else {
+        errors.push(result.error);
+      }
+    }
+    mutateView(session, (view) => {
+      if (view.page.kind === "docs") {
+        view.page.uploaded = {
+          at: Temporal.Now.instant().epochMilliseconds,
+          added,
+          errors,
+        };
+      }
+    });
+    return context.body(null, 204);
+  });
+
+  app.post("/actions/documents/update", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const id = documentId(context.req.query("id"));
+    const form = DocumentFormSchema.safeParse(await readSignals(context.req));
+    if (form.success) {
+      await updateDocument(id, form.data);
+    }
+    mutateView(session, (view) => {
+      if (view.page.kind === "doc") {
+        view.page.form = form.success ? savedForm() : invalidForm(form.error);
+      }
+    });
+    return context.body(null, 204);
+  });
+
+  app.post("/actions/documents/replace", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const id = documentId(context.req.query("id"));
+    const file = (await context.req.formData()).get("file");
+    if (!(file instanceof File)) {
+      throw new HTTPException(400, { message: "Chybí soubor." });
+    }
+    const result = await replaceDocumentFile(
+      id,
+      { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) },
+      context.get("account")?.displayName ?? "",
+    );
+    mutateView(session, (view) => {
+      if (view.page.kind === "doc") {
+        view.page.fileError = result.ok ? undefined : result.error;
+      }
+    });
+    return context.body(null, 204);
+  });
+
+  app.post("/actions/documents/delete", async (context) => {
+    await deleteDocument(documentId(context.req.query("id")));
     return context.body(null, 204);
   });
 

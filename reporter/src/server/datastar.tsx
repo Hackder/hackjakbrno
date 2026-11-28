@@ -44,6 +44,17 @@ export async function readSignals(
     // A form's post (`busy(...).submit`): its fields are its signals, the
     // view session id one of them.
     return Object.fromEntries(new URLSearchParams(await req.text()));
+  } else if (
+    (req.header("content-type") ?? "").startsWith("multipart/form-data")
+  ) {
+    // A form with files (enctype multipart/form-data): its text fields are
+    // its signals; the action reads the files from `req.formData()`, which
+    // Hono keeps.
+    return Object.fromEntries(
+      [...(await req.formData())].flatMap(([name, value]) =>
+        value instanceof File ? [] : [[name, value]],
+      ),
+    );
   } else {
     raw = jsonParse(await req.text());
   }

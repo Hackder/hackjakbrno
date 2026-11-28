@@ -61,169 +61,134 @@ kbd {
   box-shadow: inset 0 -1px 0 #00000026;
 }
 
-/* Entry points: native items of Chameleon's left menu. Their height
-   (101px, the same collapsed) is DOCK_H in Window.tsx. */
+/* Entry points: native items of Chameleon's left menu, one row recipe for
+   both; the report entry differs only in weight. Their height (101px, the
+   same collapsed) is DOCK_H in Window.tsx. The dock is part of the menu, so
+   it stacks at the page's base level: under every host layer (dialogs,
+   dropdowns, popups) and under our window. */
 .dock {
   container-type: inline-size;
+  z-index: 0;
   left: 0;
   bottom: 0;
   width: 230px;
-  padding: 8px 0;
+  padding: 6px 0;
   border-top: 1px solid #ffffff26;
   color: #fff;
   background: var(--sidebar);
 }
-.dock-help {
+.dock-entry {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   width: 100%;
-  height: 32px;
-  padding: 0 8px 0 24px;
+  height: 44px;
+  padding: 0 10px 0 16px;
   border: 0;
-  font-size: 13px;
+  font-size: 13.5px;
+  line-height: 17px;
   text-align: left;
-  color: #ffffffcc;
+  color: #ffffffe6;
   background: none;
 }
-.dock-button > span:last-child {
-  min-width: 0;
+.dock-entry:hover {
+  background: #ffffff14;
+}
+.dock-entry[aria-expanded="true"] {
+  color: #fff;
+  background: var(--sidebar-active);
+}
+.dock-entry:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+.dock-entry--primary {
+  font-weight: 500;
+}
+.dock-entry__icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+.dock-entry .icon {
+  stroke-width: 1.75;
 }
 /* A narrow menu cuts the labels short. */
-.dock-help > span,
-.dock-button b,
-.dock-button small {
+.dock-entry__text,
+.dock-entry small {
+  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.dock-help kbd {
+.dock-entry small {
+  display: block;
+  font-size: 11.5px;
+  line-height: 15px;
+  font-weight: 400;
+  color: #ffffffb3;
+}
+.dock-entry kbd {
   margin-left: auto;
   color: inherit;
   background: #ffffff1f;
   box-shadow: none;
 }
-.dock-help:hover {
-  background: #ffffff14;
-}
-.dock-help[aria-expanded="true"] {
-  color: #fff;
-  background: var(--sidebar-active);
-}
-.dock-help:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: -2px;
-}
-.dock-button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  height: 52px;
-  padding: 0 8px;
-  border: 0;
-  text-align: left;
-  background: none;
-}
-.dock-button:hover {
-  background: #ffffff14;
-}
-.dock-button:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: -2px;
-}
-.dock-button[aria-expanded="true"] {
-  background: var(--sidebar-active);
-}
-.dock-button__icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 50px;
-  height: 36px;
-}
-.dock-button__icon .icon {
-  stroke-width: 1.6;
-}
-.dock-button__dot {
+/* State on the report icon, only while there is one: a minimized report
+   (a small white mark at the icon's foot), a running dictation (a red
+   recording dot that breathes; still with reduced motion). */
+.dock-entry__marker {
   position: absolute;
-  top: 2px;
-  right: 6px;
-  width: 8px;
-  height: 8px;
+  right: -3px;
+  bottom: -1px;
   border-radius: 50%;
-  background: var(--orange);
   box-shadow: 0 0 0 2px var(--sidebar);
 }
-.dock-button[aria-expanded="true"] .dock-button__dot {
+.dock-entry:hover .dock-entry__marker {
+  box-shadow: 0 0 0 2px #3b6793;
+}
+.dock-entry[aria-expanded="true"] .dock-entry__marker {
   box-shadow: 0 0 0 2px var(--sidebar-active);
 }
-/* A report in progress: the quiet marker; a live dictation: a red mic
-   badge that pulses gently (static with reduced motion). */
-.dock-button__dot--draft {
+.dock-entry__marker--draft {
+  width: 7px;
+  height: 7px;
   background: #fff;
 }
-.dock-button__live {
-  position: absolute;
-  top: -2px;
-  right: 2px;
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  color: #fff;
-  background: #e5484d;
-  box-shadow: 0 0 0 2px var(--sidebar);
-  animation: live-pulse 1.6s ease-in-out infinite alternate;
+.dock-entry__marker--live {
+  width: 9px;
+  height: 9px;
+  background: #ff5a5f;
+  animation: rec-breathe 1.4s ease-in-out infinite alternate;
 }
-.dock-button[aria-expanded="true"] .dock-button__live {
-  box-shadow: 0 0 0 2px var(--sidebar-active);
-}
-.dock-button__live .icon {
-  stroke-width: 2.4;
-}
-@keyframes live-pulse {
+@keyframes rec-breathe {
   to {
     opacity: 0.55;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .dock-button__live {
+  .dock-entry__marker--live {
     animation: none;
   }
-}
-.dock-button small.dock-button__status--live {
-  font-weight: 500;
-  color: #fff;
-}
-.dock-button b {
-  display: block;
-  font-weight: 500;
-}
-.dock-button small {
-  display: block;
-  font-size: 11px;
-  color: #ffffffb3;
 }
 /* Only as wide as an icon (Chameleon's collapsed menu): icons only, like
    its own items. */
 @container (width < 100px) {
-  .dock-help,
-  .dock-button {
+  .dock-entry {
     justify-content: center;
     padding: 0;
   }
-  .dock-help > span,
-  .dock-help kbd,
-  .dock-button > span:last-child {
+  .dock-entry__text,
+  .dock-entry kbd {
     display: none;
   }
 }
 
 /* Window: Chameleon's modal frame; Window.tsx sets its position and size,
-   and only the user changes them (no transitions); it always ends above
-   the dock. Maximized, it fills the viewport above the dock. */
+   and only the user changes them (no transitions). Maximized, it fills the
+   viewport. It stacks above the dock and the host page. */
 .window {
   display: flex;
   flex-direction: column;
@@ -237,9 +202,8 @@ kbd {
 .window:focus {
   outline: none;
 }
-/* Above the dock (DOCK_H in Window.tsx). */
 .window--max {
-  inset: 8px 8px calc(101px + 8px);
+  inset: 8px;
 }
 .window--dragging iframe {
   pointer-events: none;
@@ -738,6 +702,9 @@ mark {
   background: none;
 }
 .page-chip {
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
   padding: 0 6px;
   border-radius: 9px;
   font-size: 11px;
@@ -755,7 +722,8 @@ mark {
   color: var(--muted);
 }
 
-/* Návody: the reader, the browser's PDF viewer under a header. */
+/* Návody: the reader, the browser's PDF viewer or a Markdown manual under
+   a header. */
 .reader-head {
   display: flex;
   flex: none;
@@ -786,6 +754,105 @@ mark {
   min-height: 0;
   border: 0;
   background: #525659;
+}
+
+/* A Markdown manual: the server's HTML (src/server/documents.ts) on white,
+   in Chameleon's blues. The portal's copy is `markdown` in src/input.css. */
+.reader-md {
+  display: block;
+  padding: 20px 24px 32px;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  background: #fff;
+}
+.reader-md > * {
+  max-width: 72ch;
+  margin: 0 0 12px;
+}
+.reader-md :is(h1, h2, h3, h4, h5, h6) {
+  margin: 24px 0 8px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--titlebar);
+}
+.reader-md > :first-child {
+  margin-top: 0;
+}
+.reader-md h1 {
+  font-size: 20px;
+}
+.reader-md h2 {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  font-size: 17px;
+}
+.reader-md :is(h3, h4, h5, h6) {
+  font-size: 15px;
+}
+.reader-md :is(ul, ol) {
+  padding-left: 24px;
+}
+.reader-md li + li {
+  margin-top: 4px;
+}
+.reader-md li:has(> input[type="checkbox"]) {
+  margin-left: -20px;
+  list-style: none;
+}
+.reader-md a {
+  color: var(--header);
+}
+.reader-md code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.88em;
+  background: var(--content);
+}
+.reader-md pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--sidebar);
+  border-radius: 2px;
+  line-height: 1.5;
+  background: var(--content);
+}
+.reader-md pre code {
+  padding: 0;
+  background: none;
+}
+.reader-md blockquote {
+  padding-left: 12px;
+  border-left: 3px solid var(--lavender);
+  color: var(--muted);
+}
+.reader-md table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.reader-md :is(th, td) {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.reader-md th {
+  font-weight: 500;
+  color: #fff;
+  background: var(--sidebar);
+}
+.reader-md tr:nth-child(even) td {
+  background: #f7f7fb;
+}
+.reader-md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
 }
 
 /* Resize grips: 6px edges, 12px corners, and a visible grip in the

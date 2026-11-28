@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import { env } from "./env.ts";
 import type { Settings } from "./settings.ts";
 
-// Where the reports' recordings and images live: objects by key, in a local
+// Where the reports' recordings and images and the manuals' files live:
+// objects by key, in a local
 // folder (the default) or an S3-compatible bucket (settings: storage). The
 // database holds only the keys. A key is the object's path in the folder and
 // in the bucket (after the prefix) alike, so moving between them is a copy:
@@ -35,16 +36,30 @@ export function newReportKeys(): ReportKeys {
   return {
     replay: `${folder}/replay.json.gz`,
     attachment(position, name) {
-      // ASCII letters, digits, ".", "-" and "_": the same file name in every
-      // file system and bucket. The number keeps equal names apart.
-      const safe = name
-        .normalize("NFKD")
-        .replace(/\p{M}/gu, "")
-        .replace(/[^\w.-]+/g, "_")
-        .slice(0, 100);
-      return `${folder}/attachments/${String(position + 1)}-${safe}`;
+      // The number keeps equal names apart.
+      return `${folder}/attachments/${String(position + 1)}-${safeName(name)}`;
     },
   };
+}
+
+/**
+ * The key of a manual's file (src/server/documents.ts), new for each
+ * upload, so a replaced file never overwrites the one a row points at.
+ */
+export function newDocumentKey(name: string): string {
+  return `documents/${randomUUID()}/${safeName(name)}`;
+}
+
+/**
+ * ASCII letters, digits, ".", "-" and "_": the same file name in every
+ * file system and bucket.
+ */
+function safeName(name: string): string {
+  return name
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^\w.-]+/g, "_")
+    .slice(0, 100);
 }
 
 // The default folder: `objects` next to a database file.

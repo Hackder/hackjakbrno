@@ -5,6 +5,7 @@ import {
   sqliteTable,
   text,
 } from "drizzle-orm/sqlite-core";
+import { DOCUMENT_FORMATS } from "../shared/manuals.ts";
 import { ATTACHMENT_TYPES } from "../shared/report.ts";
 import { PRIORITIES } from "./triage/decision.ts";
 
@@ -174,4 +175,61 @@ export const devices = sqliteTable("devices", {
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
+});
+
+/**
+ * The manuals of the extension's Návody tab and the portal's Návody page,
+ * managed by admins (src/server/documents.ts reads an upload). The file is
+ * an object in the object store (src/server/storage.ts) under `objectKey`;
+ * a listed manual may have none yet (then `format` is null too). Its text
+ * is in `document_chunks`; `html` is a Markdown file's, rendered once, at
+ * upload.
+ */
+export const documents = sqliteTable("documents", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull(),
+  section: text("section").notNull(),
+  /** "Určeno pro": Obecné, Lékař, Sestra… */
+  audience: text("audience").notNull(),
+  /** The NIS screens it is for, free text, for "Pro tuto obrazovku". */
+  screens: text("screens").notNull().default(""),
+  format: text("format", { enum: DOCUMENT_FORMATS }),
+  objectKey: text("object_key"),
+  /** The uploaded file's name. */
+  fileName: text("file_name"),
+  size: integer("size"),
+  /** A PDF's pages; null for other formats. */
+  pages: integer("pages"),
+  html: text("html"),
+  /** Who uploaded the file (a portal account's name); null: imported. */
+  uploadedBy: text("uploaded_by"),
+  createdAtMs: integer("created_at_ms").notNull(),
+  updatedAtMs: integer("updated_at_ms").notNull(),
+  /**
+   * An indexer (IRIS, later) has this version (`updatedAtMs`) of its
+   * chunks and facts; every change resets it.
+   */
+  indexed: integer("indexed", { mode: "boolean" }).notNull().default(false),
+});
+
+/** A manual's text in chunks (src/shared/manuals.ts `ChunkText`). */
+export const documentChunks = sqliteTable(
+  "document_chunks",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    documentId: integer("document_id")
+      .notNull()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    anchor: text("anchor").notNull(),
+    label: text("label").notNull(),
+    text: text("text").notNull(),
+  },
+  (table) => [index("document_chunks_document_id").on(table.documentId)],
+);
+
+/** Deleted manuals an indexer has yet to remove; it clears them. */
+export const documentDeletions = sqliteTable("document_deletions", {
+  documentId: integer("document_id").primaryKey(),
+  deletedAtMs: integer("deleted_at_ms").notNull(),
 });

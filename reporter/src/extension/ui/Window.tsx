@@ -33,7 +33,7 @@ interface Rect {
 
 const MIN_W = 360;
 const MIN_H = 260;
-// Height of the dock in styles.css (.dock): the window stays above it.
+// Height of the dock in styles.css (.dock): the window opens above it.
 const DOCK_H = 101;
 const EDGES = ["n", "s", "e", "w", "nw", "ne", "sw", "se"] as const;
 type Grip = (typeof EDGES)[number] | "move";
@@ -42,15 +42,10 @@ function clamp(value: number, [min, max]: readonly [number, number]): number {
   return Math.min(Math.max(value, min), max);
 }
 
-/** Height of the area the window may cover: the viewport above the dock. */
-function areaHeight(): number {
-  return window.innerHeight - DOCK_H;
-}
-
-/** The rect, moved and shrunk only as far as needed to be inside the area. */
+/** The rect, moved and shrunk only as far as needed to be inside the viewport. */
 function inViewport({ x, y, w, h }: Rect): Rect {
   const vw = window.innerWidth;
-  const vh = areaHeight();
+  const vh = window.innerHeight;
   const fitW = clamp(w, [Math.min(MIN_W, vw), vw]);
   const fitH = clamp(h, [Math.min(MIN_H, vh), vh]);
   return {
@@ -66,7 +61,7 @@ function initialRect(): Rect {
   const h = 560;
   return inViewport({
     x: 8,
-    y: areaHeight() - 8 - h,
+    y: window.innerHeight - DOCK_H - 8 - h,
     w: 400,
     h,
   });
@@ -91,7 +86,7 @@ export function Window({
   // moves; pointer capture does not reach into the PDF viewer.
   const [dragging, setDragging] = useState(false);
 
-  // A smaller viewport pushes the window back above the dock.
+  // A smaller viewport pushes the window back inside it.
   useEffect(() => {
     function onResize() {
       setRect((current) => inViewport(current));
@@ -118,7 +113,7 @@ export function Window({
   }, [onEscape, onSubmit]);
 
   // Moves the window (title bar) or one of its edges (grips) with the
-  // pointer, within the area and never below the minimum size.
+  // pointer, within the viewport and never below the minimum size.
   function track(event: PointerEvent, grip: Grip) {
     const onButton =
       event.target instanceof Element &&
@@ -133,7 +128,7 @@ export function Window({
       const dx = moveEvent.clientX - event.clientX;
       const dy = moveEvent.clientY - event.clientY;
       const vw = window.innerWidth;
-      const vh = areaHeight();
+      const vh = window.innerHeight;
       const next = { ...start };
       if (grip === "move") {
         next.x = clamp(start.x + dx, [0, vw - start.w]);
@@ -169,7 +164,7 @@ export function Window({
     window.addEventListener("pointercancel", end);
   }
 
-  // Maximized, styles.css fills the area; the rect waits for restore.
+  // Maximized, styles.css fills the viewport; the rect waits for restore.
   return (
     <section
       ref={ref}

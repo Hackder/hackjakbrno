@@ -139,8 +139,11 @@
   }
 }
 
-/* `busy:` a button with aria-busy="true", or anything inside it. */
-@custom-variant busy (&:is(button[aria-busy="true"], button[aria-busy="true"] *));
+/*
+ * `busy:` a button (or a file picker's label) with aria-busy="true", or
+ * anything inside it.
+ */
+@custom-variant busy (&:is(:is(button, label)[aria-busy="true"], :is(button, label)[aria-busy="true"] *));
 
 /*
  * The live connection (src/server/web/connection.tsx): static/script.js sets
@@ -158,6 +161,79 @@
 @custom-variant playing (:where([data-playing]) &);
 @custom-variant is-fullscreen (&:fullscreen);
 @custom-variant in-fullscreen (:fullscreen &);
+
+/*
+ * A Markdown manual, rendered on the server (src/server/documents.ts):
+ * headings, lists, tables, code, highlights. The extension has its own copy
+ * in its styles.
+ */
+@utility markdown {
+  @apply text-fg max-w-3xl text-sm leading-relaxed;
+  overflow-wrap: anywhere;
+
+  & > * + * {
+    margin-top: 0.75rem;
+  }
+  & :is(h1, h2, h3, h4, h5, h6) {
+    @apply font-medium leading-snug;
+    margin-top: 1.5rem;
+  }
+  & > :first-child {
+    margin-top: 0;
+  }
+  & h1 {
+    @apply text-xl;
+  }
+  & h2 {
+    @apply border-b pb-1 text-base;
+  }
+  & :is(h3, h4, h5, h6) {
+    @apply text-sm;
+  }
+  & :is(ul, ol) {
+    padding-left: 1.5rem;
+  }
+  & ul {
+    list-style: disc;
+  }
+  & ol {
+    list-style: decimal;
+  }
+  & li + li {
+    margin-top: 0.25rem;
+  }
+  & li:has(> input[type="checkbox"]) {
+    list-style: none;
+    margin-left: -1.25rem;
+  }
+  & a {
+    @apply text-accent underline underline-offset-2;
+  }
+  & :not(pre) > code {
+    @apply bg-subtle rounded px-1 py-px font-mono text-[0.92em];
+  }
+  & pre {
+    @apply bg-subtle overflow-x-auto rounded-md border px-3 py-2.5 font-mono text-xs leading-relaxed;
+  }
+  & blockquote {
+    @apply border-line-strong text-fg-2 border-l-2 pl-3;
+  }
+  & table {
+    @apply block w-max max-w-full overflow-x-auto border-collapse text-xs;
+  }
+  & :is(th, td) {
+    @apply border px-2.5 py-1.5 text-left align-top;
+  }
+  & th {
+    @apply bg-page font-medium;
+  }
+  & mark {
+    @apply bg-warn-soft text-fg rounded-sm px-0.5 ring-1 ring-warn/25;
+  }
+  & hr {
+    @apply my-6;
+  }
+}
 
 /*
  * `chosen:` the chosen segment of a <Segmented>: a pressed button, the

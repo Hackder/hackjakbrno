@@ -87,7 +87,7 @@ export const users = [
 
 export const mainPatient = {
   cardNo: 61,
-  title: "MUDr.",
+  title: null,
   surname: "Hukill",
   firstName: "Jesus",
   birthNumber: "5609210882",

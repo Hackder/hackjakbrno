@@ -1,7 +1,7 @@
-INSERT INTO %Embedding.Config (Name, Configuration, EmbeddingClass, Description)
+INSERT OR UPDATE INTO %Embedding.Config (Name, Configuration, EmbeddingClass, Description)
   VALUES ('minilm', '{"modelName":"sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2","hfCachePath":"/usr/irissys/hf"}', '%Embedding.SentenceTransformers', 'Multilingual MiniLM, 384 dims')
 go
-CREATE TABLE Similarity.Report (
+CREATE TABLE IF NOT EXISTS Similarity.Report (
   ReportId INTEGER NOT NULL,
   Screen VARCHAR(200),
   Signature VARCHAR(1000),
@@ -12,7 +12,7 @@ CREATE TABLE Similarity.Report (
   CONSTRAINT ReportKey UNIQUE (ReportId)
 )
 go
-CREATE TABLE Similarity.DocumentChunk (
+CREATE TABLE IF NOT EXISTS Similarity.DocumentChunk (
   ChunkId INTEGER NOT NULL,
   DocumentId INTEGER NOT NULL,
   Text VARCHAR(4000),
@@ -22,7 +22,7 @@ CREATE TABLE Similarity.DocumentChunk (
 go
 CREATE INDEX DocumentIdx ON Similarity.DocumentChunk (DocumentId)
 go
-CREATE TABLE Storage.Object (
+CREATE TABLE IF NOT EXISTS Storage.Object (
   ObjectKey VARCHAR(400) COLLATE %EXACT NOT NULL,
   Part INTEGER NOT NULL,
   Data LONGVARBINARY,

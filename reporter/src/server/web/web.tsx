@@ -7,7 +7,7 @@ import { z } from "zod/v4";
 import { staticCacheControl } from "../assets.ts";
 import { isSignedIn, listDevices } from "../auth/devices.ts";
 import { gzipCompress } from "../compress.ts";
-import { datastarSse } from "../datastar.tsx";
+import { datastarSse, readSignals } from "../datastar.tsx";
 import { db } from "../db.ts";
 import { devModeApp } from "../dev-mode.tsx";
 import { env } from "../env.ts";
@@ -17,7 +17,9 @@ import {
   findReport,
   listReports,
   metricsByMinute,
+  modelSettings,
   readReportEventsGzip,
+  saveModelSettings,
 } from "../state.ts";
 import { exhaustiveCheck } from "../utils.ts";
 import { type AppEnv, authGate, mountAuth } from "./auth.tsx";
@@ -27,7 +29,15 @@ import { Layout } from "./layout.tsx";
 import { METRICS_MINUTES, MetricsPage } from "./metrics.tsx";
 import { ReportPage, ReportsPage } from "./reports.tsx";
 import { SettingsView, SignedOutView } from "./settings.tsx";
-import { type Page, type ViewState, openView, sessionOf } from "./session.ts";
+import {
+  type ModelFormState,
+  type Page,
+  type ViewState,
+  mutateView,
+  openView,
+  sessionOf,
+  viewSessionOf,
+} from "./session.ts";
 import { streamUpdates } from "./updates.ts";
 
 // The web layer reads state and renders it; it changes nothing itself
@@ -75,9 +85,11 @@ const FIXED_URL_CACHE = "public, max-age=86400";
  * `deviceId` is null while the password gate is off.
  */
 async function View({
+  sessionId,
   view,
   deviceId,
 }: {
+  sessionId: string;
   view: ViewState;
   deviceId: string | null;
 }) {
@@ -97,6 +109,9 @@ async function View({
     case "settings":
       return (
         <SettingsView
+          sessionId={sessionId}
+          model={await modelSettings()}
+          modelForm={view.page.modelForm}
           gate={
             deviceId === null
               ? null
@@ -143,10 +158,25 @@ async function pageResponse(
   const session = openView({ page });
   return await context.html(
     <Layout sessionId={session.id} replay={page.kind === "report"}>
-      <View view={session.view} deviceId={deviceId} />
+      <View sessionId={session.id} view={session.view} deviceId={deviceId} />
     </Layout>,
   );
 }
+
+const ModelSettingsFormSchema = z.object({
+  baseUrl: z
+    .string()
+    .trim()
+    .pipe(
+      z.url({
+        protocol: /^https?$/,
+        error: "Zadejte adresu začínající http:// nebo https://.",
+      }),
+    ),
+  apiKey: z.string().trim(),
+  model: z.string().trim().min(1, "Zadejte název modelu."),
+  severityPrompt: z.string().trim(),
+});
 
 /** What the app is built with; src/server/main.ts passes the environment's. */
 export interface AppOptions {
@@ -282,7 +312,7 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     async (context) =>
       await pageResponse(
         context,
-        { kind: "settings" },
+        { kind: "settings", modelForm: { kind: "editing" } },
         deviceIdOf(context, gate),
       ),
   );
@@ -293,7 +323,9 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     const deviceId = deviceIdOf(context, gate);
     return datastarSse(context, async (sender) => {
       await streamUpdates(sessionId, sender, {
-        render: (view) => <View view={view} deviceId={deviceId} />,
+        render: (view) => (
+          <View sessionId={sessionId} view={view} deviceId={deviceId} />
+        ),
         signedIn: () =>
           deviceId === null || isSignedIn(deviceId, Temporal.Now.instant()),
         reload: () => <ReloadTab />,
@@ -310,6 +342,38 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
   // busy control ends its busy state on the tab's stream when it is done,
   // and a retry of it (same request id) is not run again.
   app.use("/actions/*", busyActions());
+
+  // The severity model's settings form; an empty key keeps the stored one.
+  app.post("/actions/model-settings", async (context) => {
+    const session = await viewSessionOf(context.req);
+    const form = ModelSettingsFormSchema.safeParse(
+      await readSignals(context.req),
+    );
+    let modelForm: ModelFormState = { kind: "saved" };
+    if (form.success) {
+      const { apiKey, ...rest } = form.data;
+      await saveModelSettings(apiKey === "" ? rest : form.data);
+    } else {
+      modelForm = {
+        kind: "invalid",
+        errors: Object.fromEntries(
+          form.error.issues.map((issue) => [
+            String(issue.path[0]),
+            issue.message,
+          ]),
+        ),
+      };
+    }
+    mutateView(session, (view) => {
+      view.page = { kind: "settings", modelForm };
+    });
+    return context.body(null, 204);
+  });
+
+  app.post("/actions/remove-model-api-key", async (context) => {
+    await saveModelSettings({ apiKey: "" });
+    return context.body(null, 204);
+  });
 
   if (passwordHash !== undefined) {
     mountAuth(app, passwordHash);

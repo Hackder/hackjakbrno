@@ -5,9 +5,14 @@ import { desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
 import type { MetricBatch } from "../shared/metrics.ts";
 import type { ReportInput } from "../shared/report.ts";
 import { db } from "./db.ts";
-import { metricEvents, reports } from "./schema.ts";
+import {
+  metricEvents,
+  modelSettings as modelSettingsTable,
+  reports,
+} from "./schema.ts";
 
-// The app's shared state, the reports, and its only writer. Everything else
+// The app's shared state (the reports, the severity model's settings) and
+// its only writer. Everything else
 // reads it through the functions below or asks for a change through
 // `saveReport`; every change notifies the listeners, which are the tabs'
 // /updates streams, so each open portal tab re-renders. The database is
@@ -166,4 +171,70 @@ export async function metricsByMinute(
       };
     }),
   }));
+}
+
+const DEFAULT_SEVERITY_PROMPT = `Jsi asistent oddělení NIS Masarykova onkologického ústavu. Posuzuješ závažnost hlášení problému v nemocničním informačním systému (NIS). Dostaneš zprávu uživatele (lékaře nebo sestry), stránku či obrazovku, na které problém nastal, chyby z konzole prohlížeče a neúspěšné síťové požadavky.
+
+Závažnost urči podle dopadu na péči o pacienty a na práci oddělení:
+- kritická: znemožňuje práci s pacientem nebo ohrožuje správnost jeho dat (nelze uložit či podat léčbu, chybná data pacienta, nefunguje celý modul),
+- vysoká: důležitá funkce nefunguje a rozumné náhradní řešení není,
+- střední: funkce nefunguje nebo dává chybný výsledek, ale náhradní řešení existuje,
+- nízká: kosmetická vada, drobná nepohodlnost nebo požadavek na změnu.
+
+Odpověz jediným slovem: kritická, vysoká, střední, nebo nízká.`;
+
+/** How the severity model is reached (an OpenAI-compatible API) and asked. */
+export interface ModelSettings {
+  /** The API's base URL, e.g. https://api.openai.com/v1. */
+  baseUrl: string;
+  /** "" for none: local endpoints often need no key. */
+  apiKey: string;
+  model: string;
+  /** The model's system prompt. */
+  severityPrompt: string;
+  /** When they were last saved; null: never, these are the defaults. */
+  updatedAt: Temporal.Instant | null;
+}
+
+/**
+ * The severity model's settings as saved in the portal (Nastavení), or the
+ * defaults before the first save. Read from the database on every call, so
+ * call it at use time: a save applies without a restart.
+ */
+export async function modelSettings(): Promise<ModelSettings> {
+  const [row] = await db.select().from(modelSettingsTable);
+  if (row === undefined) {
+    return {
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "",
+      model: "gpt-4o-mini",
+      severityPrompt: DEFAULT_SEVERITY_PROMPT,
+      updatedAt: null,
+    };
+  }
+  const { id: _id, updatedAtMs, severityPrompt, ...rest } = row;
+  return {
+    ...rest,
+    // An emptied prompt is the way back to the default.
+    severityPrompt:
+      severityPrompt === "" ? DEFAULT_SEVERITY_PROMPT : severityPrompt,
+    updatedAt: Temporal.Instant.fromEpochMilliseconds(updatedAtMs),
+  };
+}
+
+/** Changes the given settings, keeps the rest, and notifies. */
+export async function saveModelSettings(
+  change: Partial<Omit<ModelSettings, "updatedAt">>,
+): Promise<void> {
+  const { updatedAt: _updatedAt, ...current } = await modelSettings();
+  const row = {
+    ...current,
+    ...change,
+    updatedAtMs: Temporal.Now.instant().epochMilliseconds,
+  };
+  await db
+    .insert(modelSettingsTable)
+    .values({ id: 1, ...row })
+    .onConflictDoUpdate({ target: modelSettingsTable.id, set: row });
+  notify();
 }

@@ -10,6 +10,8 @@ plan changes. Move items to "Done" (or delete them) once they land.
   portal shrinks to mostly the replay page.
 - **Severity by a model.** An LLM or decision model judges severity (and
   maybe assigns) between ingest (`saveReport`) and ticket creation.
+  Its settings (OpenAI-compatible base URL, key, model, prompt) are edited
+  in Nastavení and read with `modelSettings()` (`reporter/src/server/state.ts`).
 - **Dedup** (maybe): LLM or fingerprint (endpoint, error text, DOM path) so
   repeated reports attach to one ticket instead of creating duplicates.
 - **Context capture.** Read structured context from the NIS screen and send

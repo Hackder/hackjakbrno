@@ -15,7 +15,14 @@ export type Page =
   | { kind: "reports" }
   | { kind: "report"; id: number }
   | { kind: "metrics" }
-  | { kind: "settings" };
+  | { kind: "settings"; modelForm: ModelFormState };
+
+/** The model settings form's outcome on this tab: shown until the next. */
+export type ModelFormState =
+  | { kind: "editing" }
+  | { kind: "saved" }
+  /** Messages by field name. */
+  | { kind: "invalid"; errors: Record<string, string> };
 
 /** What one tab shows. Add a page's UI state (an open form, a filter) here. */
 export interface ViewState {

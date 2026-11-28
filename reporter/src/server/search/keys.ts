@@ -21,7 +21,10 @@ export interface ReportKeys {
    */
   signature: string;
   description: string;
-  /** Every console error and failed request, normalised, one per line. */
+  /**
+   * Every console error and failed request, normalised, one per line; then
+   * a 4xx's refusal, as in `signature`.
+   */
   errors: string;
 }
 
@@ -39,13 +42,15 @@ export function reportKeys(
     return `${request.method} ${normalise(path)} ${String(request.status)}`;
   });
   const status = failed.at(-1)?.status ?? 0;
-  const refused = status >= 400 && status < 500;
-  const signature = errorSignature(errors, requests);
+  const reason = status >= 400 && status < 500 ? refusal(input) : "";
   return {
     screen,
-    signature: refused ? `${signature} ${refusal(input)}`.trim() : signature,
+    signature: `${errorSignature(errors, requests)} ${reason}`.trim(),
     description: input.message.trim().slice(0, MAX_TEXT),
-    errors: [...errors, ...requests].join("\n").slice(0, MAX_TEXT),
+    errors: [...errors, ...requests, reason]
+      .filter((line) => line !== "")
+      .join("\n")
+      .slice(0, MAX_TEXT),
   };
 }
 

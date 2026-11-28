@@ -83,8 +83,9 @@ interface Layers {
  * live in the browser's top layer, above anything the page draws. The dock
  * sits behind the page's windows and dialogs; it comes up (into the top
  * layer, under our window) while the pointer is on the mark, then the dock,
- * or focus is in either, until Esc. A modal dialog the page opens lands
- * above the top layer, so then we raise ourselves again. Returns the cleanup.
+ * or focus is in either, until Esc. A popover or modal dialog the page
+ * opens lands above ours in the top layer, so then we raise ourselves again
+ * (a modal dialog still makes us inert until it closes). Returns the cleanup.
  */
 function layer({ mark, dock, frame }: Layers): () => void {
   let hovered = false;
@@ -179,23 +180,19 @@ function layer({ mark, dock, frame }: Layers): () => void {
       { signal },
     );
   }
-  const modals = new MutationObserver((records) => {
-    if (
-      records.some(
-        (r) => r.target instanceof Element && r.target.matches("dialog:modal"),
-      )
-    ) {
-      raise();
-    }
-  });
-  modals.observe(document, {
-    subtree: true,
-    attributes: true,
-    attributeFilter: ["open"],
-  });
+  // Toggle (popovers, dialogs) does not bubble or leave our shadow root, so
+  // only the page's own reach the document.
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      if (event instanceof ToggleEvent && event.newState === "open") {
+        raise();
+      }
+    },
+    { capture: true, signal },
+  );
   raise();
   return () => {
-    modals.disconnect();
     off.abort();
     clearTimeout(conceal);
   };

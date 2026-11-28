@@ -4,6 +4,7 @@ import {
   manualsForScreen,
   type SearchResult,
 } from "../shared/manuals.ts";
+import { stems, wordScore } from "./search/kinds.ts";
 import {
   documentChunks,
   listDocuments,
@@ -46,11 +47,18 @@ const CHUNK_HITS = 50;
 const SCREEN_BOOST = 0.1;
 /** Added to the score of the manuals for the user's role's audiences. */
 const AUDIENCE_BOOST = 0.05;
+/**
+ * Added, times the share of the typed words in the manual's title or a
+ * matching chunk's heading: a manual about the text outranks one that
+ * mentions it, even one for the user's screen and role.
+ */
+const HEADING_BOOST = 0.2;
 
 // The manuals for typed text: the search (src/server/search/, words and,
 // with embeddings, meaning) finds the chunks; a title containing the text
 // (diacritics and case aside) comes first, then by the best chunk's score
-// plus SCREEN_BOOST for the manuals for `screen` (the user's NIS screen, if
+// plus HEADING_BOOST for the typed words in its title or headings, plus
+// SCREEN_BOOST for the manuals for `screen` (the user's NIS screen, if
 // known) and AUDIENCE_BOOST for those for `audiences` (the user's role's,
 // shared/config.ts), then the list's order (the sort is stable). Hits, one per
 // matching chunk, are in reading order.
@@ -80,8 +88,14 @@ export async function searchManuals(
     manualsForScreen(manuals, screen).map((manual) => manual.id),
   );
   const words = needle.split(/[^a-z0-9]+/).filter((word) => word.length >= 3);
+  const typed = stems(query);
   const results = manuals.map((manual) => {
     const mine = hits.get(manual.id) ?? [];
+    const heading = Math.max(
+      ...[manual.title, ...mine.map(({ chunk }) => chunk.label)].map((text) =>
+        wordScore(typed, stems(text), true),
+      ),
+    );
     return {
       id: manual.id,
       titleMatch: fold(manual.title).includes(needle),
@@ -94,6 +108,7 @@ export async function searchManuals(
         })),
       score:
         Math.max(0, ...mine.map((hit) => hit.score)) +
+        HEADING_BOOST * heading +
         (here.has(manual.id) ? SCREEN_BOOST : 0) +
         (audiences.includes(manual.audience) ? AUDIENCE_BOOST : 0),
     };

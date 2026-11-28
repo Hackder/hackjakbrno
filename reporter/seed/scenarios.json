@@ -6,112 +6,144 @@
       "login": "kovarik.t",
       "role": "Lékař",
       "department": "Klinika komplexní onkologické péče, ambulance A-ONK2",
-      "workstation": "MOU-AMB-PC017"
+      "workstation": "MOU-AMB-PC017",
+      "nisUser": "U5092",
+      "nisDepartment": "A-ONK2"
     },
     "novotny": {
       "name": "doc. MUDr. Aleš Novotný, Ph.D.",
       "login": "novotny.a",
       "role": "Lékař",
       "department": "Klinika komplexní onkologické péče, ambulance A-ONK2",
-      "workstation": "MOU-AMB-PC001"
+      "workstation": "MOU-AMB-PC001",
+      "nisUser": "U5092",
+      "nisDepartment": "A-ONK2"
     },
     "mikulova": {
       "name": "MUDr. Zuzana Mikulová",
       "login": "mikulova.z",
       "role": "Lékař",
       "department": "Klinika komplexní onkologické péče, ambulance A-ONK1",
-      "workstation": "MOU-AMB-PC021"
+      "workstation": "MOU-AMB-PC021",
+      "nisUser": "U5092",
+      "nisDepartment": "A-ONK2"
     },
     "sedlackova": {
       "name": "MUDr. Eva Sedláčková",
       "login": "sedlackova.e",
       "role": "Lékař",
       "department": "Oddělení chemoterapie",
-      "workstation": "MOU-CHT-PC004"
+      "workstation": "MOU-CHT-PC004",
+      "nisUser": "U5093",
+      "nisDepartment": "A-CHT"
     },
     "pazdera": {
       "name": "MUDr. Jakub Pazdera",
       "login": "pazdera.j",
       "role": "Lékař",
       "department": "Oddělení chemoterapie",
-      "workstation": "MOU-CHT-PC006"
+      "workstation": "MOU-CHT-PC006",
+      "nisUser": "U5093",
+      "nisDepartment": "A-CHT"
     },
     "hruby": {
       "name": "MUDr. Martin Hrubý",
       "login": "hruby.m",
       "role": "Lékař",
       "department": "Klinika radiační onkologie",
-      "workstation": "MOU-RT-PC002"
+      "workstation": "MOU-RT-PC002",
+      "nisUser": "U5092",
+      "nisDepartment": "A-ONK2"
     },
     "varga": {
       "name": "MUDr. Peter Varga",
       "login": "varga.p",
       "role": "Lékař",
       "department": "Interní oddělení",
-      "workstation": "MOU-INT-PC008"
+      "workstation": "MOU-INT-PC008",
+      "nisUser": "U5092",
+      "nisDepartment": "A-ONK2"
     },
     "bartosova": {
       "name": "Bc. Lenka Bartošová",
       "login": "bartosova.l",
       "role": "Všeobecná sestra",
       "department": "Klinika komplexní onkologické péče, ambulance A-ONK2",
-      "workstation": "MOU-AMB-PC042"
+      "workstation": "MOU-AMB-PC042",
+      "nisUser": "U5097",
+      "nisDepartment": "A-ONK2"
     },
     "urbanova": {
       "name": "Mgr. Petra Urbanová",
       "login": "urbanova.p",
       "role": "Staniční sestra",
       "department": "Klinika komplexní onkologické péče, ambulance A-ONK2",
-      "workstation": "MOU-AMB-PC030"
+      "workstation": "MOU-AMB-PC030",
+      "nisUser": "U5097",
+      "nisDepartment": "A-ONK2"
     },
     "lukesova": {
       "name": "Kateřina Lukešová",
       "login": "lukesova.k",
       "role": "Všeobecná sestra",
       "department": "Klinika komplexní onkologické péče, ambulance A-ONK1",
-      "workstation": "MOU-AMB-PC009"
+      "workstation": "MOU-AMB-PC009",
+      "nisUser": "U5097",
+      "nisDepartment": "A-ONK2"
     },
     "kralova": {
       "name": "Jana Králová",
       "login": "kralova.j",
       "role": "Všeobecná sestra",
       "department": "Oddělení chemoterapie, stacionář",
-      "workstation": "MOU-CHT-PC011"
+      "workstation": "MOU-CHT-PC011",
+      "nisUser": "U5093",
+      "nisDepartment": "A-CHT"
     },
     "kubikova": {
       "name": "Mária Kubíková",
       "login": "kubikova.m",
       "role": "Všeobecná sestra",
       "department": "Klinika radiační onkologie",
-      "workstation": "MOU-RT-PC014"
+      "workstation": "MOU-RT-PC014",
+      "nisUser": "U5097",
+      "nisDepartment": "A-ONK2"
     },
     "sykorova": {
       "name": "Ivana Sýkorová",
       "login": "sykorova.i",
       "role": "Zdravotní sestra, příjem",
       "department": "Příjmová ambulance",
-      "workstation": "MOU-REC-PC001"
+      "workstation": "MOU-REC-PC001",
+      "nisUser": "U5097",
+      "nisDepartment": "A-ONK2"
     },
     "machacek": {
       "name": "Ondřej Macháček",
       "login": "machacek.o",
       "role": "Administrativní pracovník",
       "department": "Objednávací centrum",
-      "workstation": "MOU-OBJ-PC003"
+      "workstation": "MOU-OBJ-PC003",
+      "nisUser": "U5097",
+      "nisDepartment": "A-ONK2"
     },
     "kolar": {
       "name": "PharmDr. Jiří Kolář",
       "login": "kolar.j",
       "role": "Farmaceut",
       "department": "Ústavní lékárna, příprava cytostatik",
-      "workstation": "MOU-LEK-PC002"
+      "workstation": "MOU-LEK-PC002",
+      "nisUser": "U5093",
+      "nisDepartment": "A-CHT"
     },
     "zeman": {
       "name": "Bc. Lukáš Zeman",
       "login": "zeman.l",
       "role": "Radiologický asistent",
       "department": "Klinika radiační onkologie",
-      "workstation": "MOU-RT-PC010"
+      "workstation": "MOU-RT-PC010",
+      "nisUser": "U5097",
+      "nisDepartment": "A-ONK2"
     }
   },
   "problems": {

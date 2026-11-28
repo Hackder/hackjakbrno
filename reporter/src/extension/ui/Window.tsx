@@ -1,106 +1,227 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
-import { Icon, type IconName } from "./icons.tsx";
+import { Icon } from "./icons.tsx";
 
-// Chameleon's window frame (its WindowFrame/Modal): title bar with the
-// window icons, dragged by the title bar the way Chameleon drags.
+// Chameleon's window frame (its WindowFrame/Modal): a title bar to drag it
+// by, with tabs, maximize and close buttons, and edges and corners to resize
+// it from. Only the user moves or resizes it; its top-left corner is its
+// anchor. Hidden, it keeps its content, place and size.
 
 interface WindowProps {
-  title: string;
-  icon: IconName;
-  /** Close button and Esc; without it the window cannot be closed. */
+  label: string;
+  shown: boolean;
+  /** The title bar's content: the tabs. */
+  bar: ComponentChildren;
+  /** Close button and Esc; without it the close button is disabled. */
   onClose: (() => void) | undefined;
+  /** Ctrl/⌘+Enter, from anywhere in the window. */
+  onSubmit: (() => void) | undefined;
   children: ComponentChildren;
 }
 
-export function Window({ title, icon, onClose, children }: WindowProps) {
-  const ref = useRef<HTMLElement>(null);
-  // Where the user dragged it, relative to its spot in the stylesheet. Purely
-  // presentational, so it lives here (like Chameleon's Modal keeps its own
-  // offset) and resets when the window unmounts.
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
+interface Rect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
-  // Esc closes. (Chameleon's own dialogs ignore Esc; ours keep it so they
-  // are quick to dismiss.)
+const MIN_W = 360;
+const MIN_H = 260;
+// Height of the dock in styles.css (.dock): the window opens above it.
+const DOCK_H = 101;
+const EDGES = ["n", "s", "e", "w", "nw", "ne", "sw", "se"] as const;
+type Grip = (typeof EDGES)[number] | "move";
+
+function clamp(value: number, [min, max]: readonly [number, number]): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+/** The rect, moved and shrunk only as far as needed to be inside the viewport. */
+function inViewport({ x, y, w, h }: Rect): Rect {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const fitW = clamp(w, [Math.min(MIN_W, vw), vw]);
+  const fitH = clamp(h, [Math.min(MIN_H, vh), vh]);
+  return {
+    x: clamp(x, [0, vw - fitW]),
+    y: clamp(y, [0, vh - fitH]),
+    w: fitW,
+    h: fitH,
+  };
+}
+
+// Over the left menu and calendar, just above the dock, left of the grid.
+function initialRect(): Rect {
+  const h = 560;
+  return inViewport({
+    x: 8,
+    y: window.innerHeight - DOCK_H - 8 - h,
+    w: 400,
+    h,
+  });
+}
+
+export function Window({
+  label,
+  shown,
+  bar,
+  onClose,
+  onSubmit,
+  children,
+}: WindowProps) {
+  const ref = useRef<HTMLElement>(null);
+  // Position and size are presentational, so they live here (like
+  // Chameleon's Modal keeps its own); the window stays mounted.
+  const [rect, setRect] = useState(initialRect);
+  const [maximized, setMaximized] = useState(false);
+  // While dragging, frames (the PDF reader) must not take the pointer's
+  // moves; pointer capture does not reach into the PDF viewer.
+  const [dragging, setDragging] = useState(false);
+
+  // A smaller viewport pushes the window back inside it.
+  useEffect(() => {
+    function onResize() {
+      setRect((current) => inViewport(current));
+    }
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // Esc closes, Ctrl/⌘+Enter submits. (Chameleon's own dialogs ignore Esc;
+  // ours keep it so they are quick to dismiss.)
   useEffect(() => {
     const element = ref.current;
     function onKeyDown(event: KeyboardEvent) {
+      const modifier = event.ctrlKey || event.metaKey;
       if (event.key === "Escape") {
         onClose?.();
+      } else if (event.key === "Enter" && modifier && onSubmit !== undefined) {
+        event.preventDefault();
+        onSubmit();
       }
     }
     element?.addEventListener("keydown", onKeyDown);
     return () => element?.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  }, [onClose, onSubmit]);
 
-  // Chameleon's title-bar drag (WindowFrame.track "move"): the DOM follows
-  // the pointer, the pointer is kept inside the viewport and never above the
-  // point where the title bar was grabbed, so the title bar stays reachable.
-  function drag(event: PointerEvent) {
-    const element = ref.current;
+  // Moves the window (title bar) or one of its edges (grips) with the
+  // pointer, within the viewport and never below the minimum size.
+  function track(event: PointerEvent, grip: Grip) {
     const onButton =
       event.target instanceof Element &&
       event.target.closest("button") !== null;
-    if (element === null || event.button !== 0 || onButton) {
+    if (event.button !== 0 || onButton || maximized) {
       return;
     }
     event.preventDefault();
-    const style = element.style;
-    const start = offset;
-    const top = event.clientY - element.getBoundingClientRect().top;
-    let next = start;
+    setDragging(true);
+    const start = rect;
     function move(moveEvent: PointerEvent) {
-      const px = Math.min(Math.max(moveEvent.clientX, 0), window.innerWidth);
-      const py = Math.min(Math.max(moveEvent.clientY, top), window.innerHeight);
-      next = {
-        x: start.x + px - event.clientX,
-        y: start.y + py - event.clientY,
-      };
-      style.setProperty("translate", `${String(next.x)}px ${String(next.y)}px`);
+      const dx = moveEvent.clientX - event.clientX;
+      const dy = moveEvent.clientY - event.clientY;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const next = { ...start };
+      if (grip === "move") {
+        next.x = clamp(start.x + dx, [0, vw - start.w]);
+        next.y = clamp(start.y + dy, [0, vh - start.h]);
+      } else {
+        const right = start.x + start.w;
+        const bottom = start.y + start.h;
+        if (grip.includes("e")) {
+          next.w = clamp(start.w + dx, [MIN_W, vw - start.x]);
+        }
+        if (grip.includes("s")) {
+          next.h = clamp(start.h + dy, [MIN_H, vh - start.y]);
+        }
+        if (grip.includes("w")) {
+          next.x = clamp(start.x + dx, [0, right - MIN_W]);
+          next.w = right - next.x;
+        }
+        if (grip.includes("n")) {
+          next.y = clamp(start.y + dy, [0, bottom - MIN_H]);
+          next.h = bottom - next.y;
+        }
+      }
+      setRect(next);
     }
     function end() {
+      setDragging(false);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
-      if (next !== start) {
-        setOffset(next);
-      }
     }
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
     window.addEventListener("pointercancel", end);
   }
 
+  // Maximized, styles.css fills the viewport; the rect waits for restore.
   return (
     <section
       ref={ref}
-      class="window"
-      aria-label={title}
-      style={{ translate: `${String(offset.x)}px ${String(offset.y)}px` }}
+      class={`window${maximized ? " window--max" : ""}${dragging ? " window--dragging" : ""}`}
+      aria-label={label}
+      hidden={!shown}
+      style={
+        maximized
+          ? undefined
+          : {
+              left: `${String(rect.x)}px`,
+              top: `${String(rect.y)}px`,
+              width: `${String(rect.w)}px`,
+              height: `${String(rect.h)}px`,
+            }
+      }
     >
-      <div class="titlebar" onPointerDown={drag}>
-        <h2 class="titlebar__text">
-          <Icon name={icon} size={14} /> {title}
-        </h2>
-        <span class="window-icons">
-          <span class="window-icon window-icon--olive">
-            <Icon name="chat" size={16} />
-          </span>
-          {onClose === undefined ? null : (
-            <button
-              type="button"
-              class="window-icon window-icon--red"
-              aria-label="Zavřít"
-              title="Zavřít"
-              onClick={onClose}
-            >
-              <Icon name="close" size={16} />
-            </button>
-          )}
-        </span>
+      <div
+        class="titlebar"
+        onPointerDown={(event) => track(event, "move")}
+        onDblClick={(event) => {
+          if (
+            event.target instanceof Element &&
+            event.target.closest("button") === null
+          ) {
+            setMaximized(!maximized);
+          }
+        }}
+      >
+        {bar}
+        <button
+          type="button"
+          class="titlebar__button"
+          aria-label={maximized ? "Obnovit" : "Zvětšit"}
+          title={maximized ? "Obnovit velikost" : "Zvětšit na celou obrazovku"}
+          onClick={() => setMaximized(!maximized)}
+        >
+          <Icon name={maximized ? "restore" : "maximize"} size={16} />
+        </button>
+        <button
+          type="button"
+          class="titlebar__button titlebar__close"
+          aria-label="Zavřít"
+          title="Zavřít (Esc)"
+          disabled={onClose === undefined}
+          onClick={onClose}
+        >
+          <Icon name="close" size={16} />
+        </button>
       </div>
       {children}
+      {maximized ? null : (
+        <>
+          <span class="grip" />
+          {EDGES.map((edge) => (
+            <span
+              key={edge}
+              class={`resize resize--${edge}`}
+              onPointerDown={(event) => track(event, edge)}
+            />
+          ))}
+        </>
+      )}
     </section>
   );
 }

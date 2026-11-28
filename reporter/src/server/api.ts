@@ -3,7 +3,9 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
+import { z } from "zod/v4";
 import { ReportInputSchema } from "../shared/report.ts";
+import { listManuals, manualPdf, searchManuals } from "./manuals.ts";
 import { saveReport } from "./state.ts";
 
 // The extension's API, called from its background service worker through
@@ -13,6 +15,29 @@ import { saveReport } from "./state.ts";
 
 /** A report is under 1 MB of JSON (10-20 s of replay); ample headroom. */
 const REPORT_BODY_LIMIT = 50 * 1024 * 1024;
+
+/** What a validator hook gets: the issues of a failed validation. */
+type Validation =
+  | { success: true }
+  | {
+      success: false;
+      error: readonly { message: string; path?: readonly unknown[] }[];
+    };
+
+/** A validator hook answering 400 with what was wrong, prefixed by `what`. */
+function rejectInvalid(what: string) {
+  return (result: Validation) => {
+    if (!result.success) {
+      const detail = result.error
+        .map(
+          (issue) =>
+            `${(issue.path ?? []).map(String).join(".")}: ${issue.message}`,
+        )
+        .join("; ");
+      throw new HTTPException(400, { message: `${what} (${detail}).` });
+    }
+  };
+}
 
 export const api = new Hono()
   .use(
@@ -33,22 +58,44 @@ export const api = new Hono()
           413,
         ),
     }),
-    sValidator("json", ReportInputSchema, (result) => {
-      if (!result.success) {
-        const detail = result.error
-          .map(
-            (issue) =>
-              `${(issue.path ?? []).map(String).join(".")}: ${issue.message}`,
-          )
-          .join("; ");
-        throw new HTTPException(400, {
-          message: `Neplatné hlášení (${detail}).`,
-        });
-      }
-    }),
+    sValidator("json", ReportInputSchema, rejectInvalid("Neplatné hlášení")),
     async (context) => {
       const id = await saveReport(context.req.valid("json"));
       return context.json({ id }, 201);
+    },
+  )
+  // The Návody tab: the list, full-text search, and a manual's PDF (shown
+  // in an iframe on the NIS page, so it may be framed).
+  .get("/api/manuals", async (context) => context.json(await listManuals()))
+  .get(
+    "/api/manuals/search",
+    sValidator(
+      "query",
+      z.object({ q: z.string().max(200) }),
+      rejectInvalid("Neplatné hledání"),
+    ),
+    async (context) =>
+      context.json(await searchManuals(context.req.valid("query").q)),
+  )
+  .get(
+    "/api/manuals/:id/pdf",
+    sValidator(
+      "param",
+      z.object({ id: z.coerce.number().int() }),
+      rejectInvalid("Neplatný návod"),
+    ),
+    async (context) => {
+      const pdf = await manualPdf(context.req.valid("param").id);
+      if (pdf === undefined) {
+        throw new HTTPException(404, { message: "Návod nemá PDF." });
+      }
+      return context.body(pdf, 200, {
+        "Content-Type": "application/pdf",
+        // Replaces the app's CSP (web.tsx keeps a route's own), which
+        // forbids framing and plugins.
+        "Content-Security-Policy": "frame-ancestors *",
+        "Cache-Control": "no-cache",
+      });
     },
   )
   .onError((error, context) => {

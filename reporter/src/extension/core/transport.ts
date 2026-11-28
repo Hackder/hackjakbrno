@@ -1,6 +1,12 @@
 import { browser } from "wxt/browser";
 import { z } from "zod/v4";
 
+import {
+  type Manual,
+  ManualSchema,
+  type SearchResult,
+  SearchResultSchema,
+} from "../../shared/manuals.ts";
 import type { ReportInput } from "../../shared/report.ts";
 import {
   CollectResponseSchema,
@@ -78,22 +84,35 @@ export async function collectRecording(): Promise<Recording> {
   };
 }
 
-// Hands the report to the background worker, which calls the server.
-export async function sendReport(input: ReportInput): Promise<SubmitResult> {
+// Asks the background worker, which calls the server; undefined when it does
+// not answer or answers something else than `schema`.
+async function ask<T>(
+  message: RuntimeMessage,
+  schema: z.ZodType<T>,
+): Promise<T | undefined> {
   try {
-    const parsed = SubmitResultSchema.safeParse(
-      await browser.runtime.sendMessage({
-        kind: "report",
-        report: input,
-      } satisfies RuntimeMessage),
-    );
-    return parsed.success
-      ? parsed.data
-      : { ok: false, message: "Rozšíření vrátilo neplatnou odpověď." };
+    const parsed = schema.safeParse(await browser.runtime.sendMessage(message));
+    return parsed.success ? parsed.data : undefined;
   } catch {
-    return {
+    return undefined;
+  }
+}
+
+export async function sendReport(input: ReportInput): Promise<SubmitResult> {
+  return (
+    (await ask({ kind: "report", report: input }, SubmitResultSchema)) ?? {
       ok: false,
       message: "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.",
-    };
-  }
+    }
+  );
+}
+
+export async function loadManuals(): Promise<Manual[] | undefined> {
+  return ask({ kind: "manuals" }, z.array(ManualSchema));
+}
+
+export async function searchManuals(
+  query: string,
+): Promise<SearchResult[] | undefined> {
+  return ask({ kind: "search", query }, z.array(SearchResultSchema));
 }

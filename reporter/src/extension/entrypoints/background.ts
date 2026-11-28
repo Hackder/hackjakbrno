@@ -50,11 +50,22 @@ export default defineBackground(() => {
       } satisfies SubmitResult);
       return false;
     }
+    // Each case answers asynchronously: `true` keeps the channel open.
     switch (message.data.kind) {
-      // oxlint-disable-next-line typescript/no-unnecessary-condition -- one kind today; each new kind is a case here
       case "report":
         void submitReport(message.data.report).then(sendResponse);
-        // Keeps the channel open for the async answer.
+        return true;
+      case "manuals":
+        void client.api.manuals
+          .$get()
+          .then((response) => response.json())
+          .then(sendResponse, () => sendResponse(null));
+        return true;
+      case "search":
+        void client.api.manuals.search
+          .$get({ query: { q: message.data.query } })
+          .then((response) => response.json())
+          .then(sendResponse, () => sendResponse(null));
         return true;
     }
   });

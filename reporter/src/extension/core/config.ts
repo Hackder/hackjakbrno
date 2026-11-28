@@ -29,3 +29,21 @@ export const UI_TAG = "hack-reporter-ui";
 // a segment short on bursts.
 export const SEGMENT_MS = 10_000;
 export const SEGMENT_INCREMENTAL_CHARS = 150_000;
+
+// The screen the user is on, for the manuals "Pro tuto obrazovku":
+// Chameleon's active window (a patient card's module, else the window's
+// title up to its details), else the tab's title.
+export function screenTitle(): string {
+  const active = document.querySelector(".window.is-active");
+  const title =
+    active?.querySelector(".card__module")?.textContent ??
+    active?.getAttribute("aria-label")?.split(" | ")[0] ??
+    document.title;
+  return title.trim();
+}
+
+// Words of screen titles (folded) that the manuals' titles name differently.
+export const SCREEN_SYNONYMS = new Map([
+  ["cekarna", "ambulance"],
+  ["radioterapie", "rt"],
+]);

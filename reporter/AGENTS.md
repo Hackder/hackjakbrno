@@ -57,6 +57,8 @@ src/server/main.ts       process start: .env, devices, serve, shutdown
 src/server/env.ts        the only process.env reader; generates .env
 src/server/api.ts        the extension's API (CORS for chrome-extension://)
 src/server/state.ts      reports: the only writer (saveReport), the reads
+src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
+                         search; src/shared/manuals.ts is their contract
 src/server/db.ts, schema.ts   libSQL + Drizzle; reports and devices tables
 src/server/datastar.tsx  signal parsing and SSE helpers
 src/server/compress.ts   brotli/gzip middleware; per-stream SSE compression
@@ -100,9 +102,12 @@ core/messages.ts    zod schemas of both channels: window.postMessage
                     (UI script -> background)
 core/fonts.ts       registers the bundled Fira Sans on the page
 ui/                 Preact only: reads the store, calls its actions.
-                    Window.tsx is Chameleon's window frame (title bar, drag,
-                    close, Esc), icons.tsx its icons, App.tsx the dock
-                    button and the report window's content; styles.css
+                    Window.tsx is Chameleon's window frame (tabs, drag,
+                    resize, maximize, close, Esc; top-left anchored, only
+                    the user moves or resizes it, no transitions), App.tsx
+                    the two dock entries, the tabs, F1 and the report tab,
+                    Docs.tsx the Návody tab (stays mounted while hidden, so
+                    it keeps its state), icons.tsx, styles.css
 entrypoints/recorder.content.ts    MAIN world, document_start: rrweb +
                     console plugin, fetch/XHR logged as `network` custom
                     events (logRequest), rolling buffer of two segments

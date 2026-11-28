@@ -1,12 +1,21 @@
-// Chameleon's line icons (its shell/icons.tsx), plus "send" for our button.
+// Line icons in Chameleon's style (its shell/icons.tsx).
 const ICONS = {
-  warning: "M12 3L2 21h20zM12 10v5M12 18v.5",
-  check: "M4 12l5 5L20 6",
-  close: "M5 5l14 14M19 5L5 19",
-  closeCircle: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8 8l8 8M16 8l-8 8",
-  refresh: "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",
-  chat: "M3 4h13v9H8l-3 3v-3H3zM8 16v2h9l3 3v-3h1V9h-3",
-  send: "M3 11.5 21 3l-6.5 18-3-7.5L3 11.5Z",
+  report: "M4 4h16v12H9l-5 4ZM12 7.5v4M12 13.6v.1",
+  check: "m5 12 5 5 9-10",
+  close: "m6 6 12 12M18 6 6 18",
+  send: "M4 12 20 4l-6 16-3-7Z",
+  spinner: "M12 3a9 9 0 1 0 9 9",
+  retry: "M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7",
+  bang: "M12 6v8M12 18v.1",
+  docs: "M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2ZM4 20a2 2 0 0 0 2 1h13v-3",
+  file: "M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7ZM14 3v4h4M9 13h6M9 17h4",
+  chevron: "m9 6 6 6-6 6",
+  maximize: "M5 5h14v14H5Z",
+  restore: "M8 8h11v11H8ZM5 16V5h11",
+  search: "M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13ZM16 16l4.5 4.5",
+  back: "M19 12H5M11 6l-6 6 6 6",
+  external:
+    "M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5",
 };
 export type IconName = keyof typeof ICONS;
 
@@ -18,7 +27,7 @@ interface IconProps {
 export function Icon({ name, size }: IconProps) {
   return (
     <svg
-      class="icon"
+      class={`icon icon--${name}`}
       width={size}
       height={size}
       viewBox="0 0 24 24"

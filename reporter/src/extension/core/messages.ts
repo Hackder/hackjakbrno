@@ -33,9 +33,12 @@ export function collectResponse(
 }
 
 // Content script -> background worker, over browser.runtime.sendMessage.
-// One variant per kind; the background answers each with its own result.
+// One variant per kind; the background answers each with its own result
+// (the manuals' kinds with the server's JSON, or null when it failed).
 export const RuntimeMessageSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("report"), report: ReportInputSchema }),
+  z.object({ kind: z.literal("manuals") }),
+  z.object({ kind: z.literal("search"), query: z.string() }),
 ]);
 export type RuntimeMessage = z.infer<typeof RuntimeMessageSchema>;
 

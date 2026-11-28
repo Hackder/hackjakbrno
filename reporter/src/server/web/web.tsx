@@ -155,7 +155,10 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
   // redirects, errors and 404s included.
   app.use("*", async (context, next) => {
     await next();
-    context.header("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+    // A route may set its own (the manuals' PDF, which is framed).
+    if (!context.res.headers.has("Content-Security-Policy")) {
+      context.header("Content-Security-Policy", CONTENT_SECURITY_POLICY);
+    }
     context.header("X-Content-Type-Options", "nosniff");
     // Not "no-referrer": with it browsers send `Origin: null` on a form post,
     // which breaks any same-origin check on writes.

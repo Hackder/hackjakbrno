@@ -1,23 +1,27 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import { SEGMENT_MS } from "../core/config.ts";
 import {
-  close,
   type Draft,
   getState,
-  open,
+  hide,
   type ReportState,
   setDraft,
+  show,
+  type State,
   submit,
   subscribe,
+  type Tab,
 } from "../core/store.ts";
-import { Icon, type IconName } from "./icons.tsx";
+import { Docs } from "./Docs.tsx";
+import { Icon } from "./icons.tsx";
 import { Window } from "./Window.tsx";
 
-// The look of Chameleon itself: a button in the empty footer of its left
-// menu, and the form in Chameleon's window frame above it.
+// The look of Chameleon itself: two items in the empty footer of its left
+// menu, and one window with their two tabs in Chameleon's frame above them.
 
-function useReportState(): ReportState {
+function useStoreState(): State {
   const [state, setState] = useState(getState());
   useEffect(() => subscribe(() => setState(getState())), []);
   return state;
@@ -30,119 +34,211 @@ function useFocusOnMount<T extends HTMLElement>() {
   return ref;
 }
 
-const SUBMIT_KEY = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl";
+const SUBMIT_KEY = `${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl"}↵`;
+// A report holds one to two recorder segments.
+const RECORDING_HINT = `IT dostane záznam posl. ${String((2 * SEGMENT_MS) / 1000)} s`;
 
 export function App() {
-  const state = useReportState();
-  const trigger = useRef<HTMLButtonElement>(null);
-  const shown = state.status !== "closed" && state.status !== "opening";
+  const state = useStoreState();
+  const docsEntry = useRef<HTMLButtonElement>(null);
+  const reportEntry = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const { shown, tab, report } = state;
+
+  // F1 opens the manuals, or focuses their search; only when the page did
+  // not handle the key itself (Chameleon binds F1 on some screens). Our
+  // shadow root keeps its keys from the page, so it listens there too.
+  useEffect(() => {
+    const targets = [window, docsEntry.current?.getRootNode() ?? window];
+    function onKeyDown(event: Event) {
+      if (
+        event instanceof KeyboardEvent &&
+        event.key === "F1" &&
+        !event.defaultPrevented
+      ) {
+        event.preventDefault();
+        show("docs");
+        search.current?.focus();
+      }
+    }
+    for (const target of targets) {
+      target.addEventListener("keydown", onKeyDown);
+    }
+    return () => {
+      for (const target of targets) {
+        target.removeEventListener("keydown", onKeyDown);
+      }
+    };
+  }, []);
+
+  // Closing hides the window and gives focus back to the entry of its tab.
+  function close() {
+    hide();
+    (tab === "docs" ? docsEntry : reportEntry).current?.focus();
+  }
+
+  function toggle(entry: Tab) {
+    if (shown && tab === entry) {
+      hide();
+    } else {
+      show(entry);
+    }
+  }
+
   return (
     <>
-      {shown ? (
-        <ReportWindow
-          state={state}
-          onUnmount={() => trigger.current?.focus()}
-        />
-      ) : null}
-      <div class="dock">
+      <Window
+        label="Podpora Chameleon"
+        shown={shown}
+        bar={
+          <div class="tabs" role="tablist">
+            <button
+              type="button"
+              class="tab"
+              role="tab"
+              aria-selected={tab === "report"}
+              onClick={() => show("report")}
+            >
+              <Icon name="report" size={14} />
+              Nahlásit problém
+            </button>
+            <button
+              type="button"
+              class="tab"
+              role="tab"
+              aria-selected={tab === "docs"}
+              onClick={() => show("docs")}
+            >
+              <Icon name="docs" size={14} />
+              Návody
+            </button>
+          </div>
+        }
+        onClose={report.status === "sending" ? undefined : close}
+        onSubmit={
+          tab === "report" && report.status === "editing"
+            ? () => void submit()
+            : undefined
+        }
+      >
+        <div class="tabpanel" role="tabpanel" hidden={tab !== "report"}>
+          <ReportContent report={report} onClose={close} />
+        </div>
+        <div class="tabpanel" role="tabpanel" hidden={tab !== "docs"}>
+          <Docs
+            active={shown && tab === "docs"}
+            screen={state.screen}
+            search={search}
+          />
+        </div>
+      </Window>
+      <nav class="dock" aria-label="Podpora">
         <button
-          ref={trigger}
+          ref={docsEntry}
+          type="button"
+          class="dock-help"
+          aria-expanded={shown && tab === "docs"}
+          title="Návody k této obrazovce (F1)"
+          onClick={() => toggle("docs")}
+        >
+          <Icon name="docs" size={18} />
+          Návody k obrazovce
+          <kbd>F1</kbd>
+        </button>
+        <button
+          ref={reportEntry}
           type="button"
           class="dock-button"
-          aria-expanded={shown}
-          onClick={() => (state.status === "closed" ? void open() : close())}
+          aria-expanded={shown && tab === "report"}
+          onClick={() => toggle("report")}
         >
-          <Icon name="warning" size={18} />
-          Nahlásit problém
+          <span class="dock-button__icon">
+            <Icon name="report" size={30} />
+            <span class="dock-button__dot" title="Záznam obrazovky běží" />
+          </span>
+          <span>
+            <b>Nahlásit problém</b>
+            <small>{RECORDING_HINT}</small>
+          </span>
         </button>
-      </div>
+      </nav>
     </>
   );
 }
 
-type OpenState = Exclude<ReportState, { status: "closed" | "opening" }>;
-
-interface ReportWindowProps {
-  state: OpenState;
-  /** Gives focus back to the dock button when the window closes. */
-  onUnmount: () => void;
+interface ReportContentProps {
+  report: ReportState;
+  onClose: () => void;
 }
 
-function ReportWindow({ state, onUnmount }: ReportWindowProps) {
-  const unmount = useRef(onUnmount);
-  useEffect(() => () => unmount.current(), []);
-  const frame = FRAMES[state.status];
-  return (
-    <Window
-      title={frame.title}
-      icon={frame.icon}
-      onClose={state.status === "sending" ? undefined : close}
-    >
-      <WindowContent state={state} />
-    </Window>
-  );
-}
-
-const FRAMES = {
-  editing: { icon: "warning", title: "Nahlásit problém" },
-  sending: { icon: "warning", title: "Nahlásit problém | Odesílám" },
-  sent: { icon: "check", title: "Nahlásit problém | Odesláno" },
-  failed: { icon: "warning", title: "Nahlásit problém | Neodesláno" },
-} satisfies Record<OpenState["status"], { icon: IconName; title: string }>;
-
-interface WindowContentProps {
-  state: OpenState;
-}
-
-function WindowContent({ state }: WindowContentProps) {
-  switch (state.status) {
+function ReportContent({ report, onClose }: ReportContentProps) {
+  switch (report.status) {
+    case "idle":
+    case "opening":
+      return <div class="pane" />;
     case "editing":
     case "sending":
       return (
-        <ReportForm draft={state.draft} sending={state.status === "sending"} />
+        <ReportForm
+          draft={report.draft}
+          sending={report.status === "sending"}
+          onClose={onClose}
+        />
       );
     case "sent":
-      return <Sent id={state.id} />;
+      return <Sent id={report.id} onClose={onClose} />;
     case "failed":
-      return <Failed error={state.error} />;
+      return <Failed error={report.error} onClose={onClose} />;
   }
 }
 
 interface ReportFormProps {
   draft: Draft;
   sending: boolean;
+  onClose: () => void;
 }
 
-function ReportForm({ draft, sending }: ReportFormProps) {
+function ReportForm({ draft, sending, onClose }: ReportFormProps) {
   const textarea = useFocusOnMount<HTMLTextAreaElement>();
   return (
-    <div class="modal__body">
-      <p class="prompt">Co se stalo? Stačí jedna věta.</p>
-      <textarea
-        ref={textarea}
-        class="text"
-        aria-label="Popis problému"
-        value={draft.message}
-        disabled={sending}
-        onInput={(event) => setDraft({ message: event.currentTarget.value })}
-        onKeyDown={(event) => {
-          const modifier = event.ctrlKey || event.metaKey;
-          if (event.key === "Enter" && modifier) {
-            event.preventDefault();
-            void submit();
-          }
-        }}
-      />
-      <Attachments draft={draft} />
-      <div class="dialog-buttons">
+    <div class="pane">
+      <div class="body">
+        <label class="field">
+          <span class="field__label">
+            Co se stalo? <span>Stačí jedna věta.</span>
+          </span>
+          <textarea
+            ref={textarea}
+            value={draft.message}
+            disabled={sending}
+            onInput={(event) =>
+              setDraft({ message: event.currentTarget.value })
+            }
+          />
+        </label>
+        <Attachments draft={draft} />
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" disabled={sending} onClick={onClose}>
+          Zrušit
+        </button>
         <button
           type="button"
-          class="action-button action-button--green"
+          class="btn btn--green"
           disabled={sending}
           onClick={() => void submit()}
         >
-          <Icon name="send" size={22} />
-          {sending ? "Odesílám…" : `${SUBMIT_KEY}+Enter – Odeslat`}
+          {sending ? (
+            <>
+              <Icon name="spinner" size={16} />
+              Odesílám…
+            </>
+          ) : (
+            <>
+              <Icon name="send" size={16} />
+              Odeslat <kbd>{SUBMIT_KEY}</kbd>
+            </>
+          )}
         </button>
       </div>
     </div>
@@ -160,51 +256,71 @@ function Attachments({ draft }: AttachmentsProps) {
       ? `neúspěšné požadavky ${String(recording.failedRequests)}×`
       : "",
     recording.consoleErrors > 0
-      ? `chyby v konzoli ${String(recording.consoleErrors)}×`
+      ? `konzole ${String(recording.consoleErrors)}×`
       : "",
   ].filter((part) => part !== "");
   return (
-    <div class="attach">
+    <section class="attach">
       <h3>Automaticky se přiloží</h3>
-      <dl>
-        <dt>Záznam obrazovky</dt>
-        <dd>
-          {recording.events.length > 0
-            ? `posledních ${String(recording.seconds)} s před otevřením`
-            : "není k dispozici"}
-        </dd>
-        <dt>Chyby systému</dt>
-        <dd>{errors.length > 0 ? errors.join(", ") : "žádné nezachyceny"}</dd>
-        <dt>Stránka</dt>
-        <dd>{draft.pageTitle === "" ? draft.pageUrl : draft.pageTitle}</dd>
-      </dl>
-    </div>
+      <ul>
+        <li>
+          <Icon name="check" size={16} />
+          Záznam obrazovky
+          <span class="meta">
+            {recording.events.length > 0
+              ? `posledních ${String(recording.seconds)} s`
+              : "není k dispozici"}
+          </span>
+        </li>
+        <li>
+          <Icon name="check" size={16} />
+          Chyby systému
+          {errors.length > 0 ? (
+            errors.map((error) => (
+              <span key={error} class="chip">
+                {error}
+              </span>
+            ))
+          ) : (
+            <span class="meta">žádné nezachyceny</span>
+          )}
+        </li>
+        <li>
+          <Icon name="check" size={16} />
+          Stránka
+          <span class="meta">
+            {draft.pageTitle === "" ? draft.pageUrl : draft.pageTitle}
+          </span>
+        </li>
+      </ul>
+    </section>
   );
 }
 
 interface SentProps {
   id: number;
+  onClose: () => void;
 }
 
-function Sent({ id }: SentProps) {
+function Sent({ id, onClose }: SentProps) {
   const ref = useFocusOnMount<HTMLButtonElement>();
   return (
-    <div class="modal__body">
-      <Status tone="ok">
+    <div class="pane">
+      <Result tone="ok">
         <h3>Hlášení odesláno</h3>
         <p>IT oddělení ho dostalo i se záznamem obrazovky.</p>
-        <p class="ref-label">Číslo hlášení</p>
-        <p class="ref">{id}</p>
-      </Status>
-      <div class="dialog-buttons">
+        <span class="result__number">
+          Číslo hlášení <b>{id}</b>
+        </span>
+      </Result>
+      <div class="actions">
         <button
           ref={ref}
           type="button"
-          class="action-button action-button--green"
-          onClick={close}
+          class="btn btn--green"
+          onClick={onClose}
         >
-          <Icon name="check" size={22} />
-          Esc – Zavřít
+          Zavřít <kbd>Esc</kbd>
         </button>
       </div>
     </div>
@@ -213,33 +329,31 @@ function Sent({ id }: SentProps) {
 
 interface FailedProps {
   error: string;
+  onClose: () => void;
 }
 
-function Failed({ error }: FailedProps) {
+function Failed({ error, onClose }: FailedProps) {
   const ref = useFocusOnMount<HTMLButtonElement>();
   return (
-    <div class="modal__body">
-      <Status tone="error">
+    <div class="pane">
+      <Result tone="error">
         <h3>Hlášení se nepodařilo odeslat</h3>
-        <p>{error}</p>
-        <p>Text i záznam zůstávají, můžete to zkusit znovu.</p>
-      </Status>
-      <div class="dialog-buttons">
-        <button
-          type="button"
-          class="action-button action-button--red"
-          onClick={close}
-        >
-          <Icon name="closeCircle" size={22} />
-          Esc – Zavřít
+        <p>
+          <code>{error}</code>
+        </p>
+        <p>Text i záznam zůstávají uložené, můžete to zkusit znovu.</p>
+      </Result>
+      <div class="actions">
+        <button type="button" class="btn" onClick={onClose}>
+          Zavřít
         </button>
         <button
           ref={ref}
           type="button"
-          class="action-button action-button--orange"
+          class="btn btn--orange"
           onClick={() => void submit()}
         >
-          <Icon name="refresh" size={22} />
+          <Icon name="retry" size={16} />
           Zkusit znovu
         </button>
       </div>
@@ -247,15 +361,23 @@ function Failed({ error }: FailedProps) {
   );
 }
 
-interface StatusProps {
+interface ResultProps {
   tone: "ok" | "error";
   children: ComponentChildren;
 }
 
-function Status({ tone, children }: StatusProps) {
+function Result({ tone, children }: ResultProps) {
   return (
-    <div class={`status ${tone}`} role={tone === "error" ? "alert" : "status"}>
-      {children}
+    <div class="body">
+      <div
+        class={`result result--${tone}`}
+        role={tone === "error" ? "alert" : "status"}
+      >
+        <span class="result__badge">
+          <Icon name={tone === "ok" ? "check" : "bang"} size={24} />
+        </span>
+        {children}
+      </div>
     </div>
   );
 }

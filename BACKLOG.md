@@ -19,10 +19,17 @@ plan changes. Move items to "Done" (or delete them) once they land.
 - **Passive metrics, successes too.** Report outcomes of endpoints/actions
   even when they succeed, so the server can compute success rates per
   endpoint/action and spot spikes ("failed for 20 people in 10 minutes").
-- **Docs panel.** Button in the extension opens manuals for the current
-  screen; plus fast server-side full-text search. Admins upload PDFs; the
-  server extracts text and indexes it. Source list: `materials/navody_SONIS.csv`,
-  sample manual in `manuals/`.
+- **Manual upload.** The Návody tab works, but its data is hard-wired:
+  the list comes from `materials/navody_SONIS.csv`, the one PDF is mapped
+  in code, and the page text is extracted into memory at every start
+  (`reporter/src/server/manuals.ts`). Users must be able to upload PDFs
+  in the portal: a `manuals` table (PDF + page texts), text extracted once
+  on upload, search over it (probably SQLite FTS5), CSV only as a seed.
+- **PDF reader on pdf.js** (maybe). The reader iframes the server's PDF
+  into Chrome's viewer: no hit highlight, no current page, and a strict NIS
+  CSP could block the frame. Researched replacement: `pdfjs-dist` viewer
+  components in an extension page (`reader.html`, web-accessible) iframed
+  into the window, real worker there, Preact toolbar over `postMessage`.
 
 ## Ideas (unplanned)
 
@@ -50,3 +57,6 @@ plan changes. Move items to "Done" (or delete them) once they land.
   screens that changed in the release.
 
 ## Done
+
+- **Windows keep their state.** Closing the window only hides it; one
+  user-set size, resizable, top-left anchored.

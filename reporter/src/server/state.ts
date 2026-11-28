@@ -13,6 +13,7 @@ import {
   isNotNull,
   isNull,
   like,
+  ne,
   notInArray,
   or,
   sql,
@@ -470,11 +471,13 @@ const INDEXED = {
   builtin: {
     report: "searchIndexed",
     document: "indexed",
+    documentError: "indexError",
     deletion: "removed",
   },
   iris: {
     report: "similarityIndexed",
     document: "irisIndexed",
+    documentError: "irisIndexError",
     deletion: "irisRemoved",
   },
 } as const;
@@ -534,13 +537,15 @@ async function catchUpLogged(): Promise<void> {
 // `documentsToIndex`), each manual marked once all its chunks are in.
 // One pass at a time (a pass replaces a manual's chunks: two at once
 // could leave half), each started after a manual changes and by the retry
-// pass. The flags and deletions are the chosen backend's (INDEXED).
+// pass. The flags and deletions are the chosen backend's (INDEXED). A
+// failed pass leaves its reason on the manuals it did not index (the Návody
+// page shows it); the next pass retries them.
 let documentIndexing = Promise.resolve();
 
 function indexDocumentsLogged(): Promise<void> {
   documentIndexing = documentIndexing.then(async () => {
+    const { search } = await settings();
     try {
-      const { search } = await settings();
       const backend = searchBackend(search, db.$client, "document_chunk");
       const deleted = await documentDeletionsToIndex(search.backend);
       for (const id of deleted) {
@@ -558,12 +563,22 @@ function indexDocumentsLogged(): Promise<void> {
           });
         }
         await markDocumentIndexed(search.backend, version);
+        notify();
       }
     } catch (error) {
       console.warn(`Manuals not in the search yet: ${String(error)}`);
+      const reason = error instanceof Error ? error.message : String(error);
+      if (await markDocumentsFailed(search.backend, reason.slice(0, 300))) {
+        notify();
+      }
       return;
     }
     await catchUpLogged();
+  });
+  // A failed settings read or flag write must not end the chain: every
+  // later pass waits on it.
+  documentIndexing = documentIndexing.catch((error) => {
+    console.error("Indexing manuals failed", error);
   });
   return documentIndexing;
 }
@@ -1257,6 +1272,15 @@ export interface DocumentMeta {
   screens: string;
 }
 
+/**
+ * Where the chosen search backend stands with a manual's current version:
+ * its chunks are written with the file, at upload, so what is left is
+ * indexing them (failed: why the last pass did not; the next one retries).
+ */
+export type DocumentIndexing =
+  | { state: "pending" | "indexed" }
+  | { state: "failed"; reason: string };
+
 /** A manual without its text, as lists show it. */
 export interface DocumentInfo extends DocumentMeta {
   id: number;
@@ -1266,6 +1290,8 @@ export interface DocumentInfo extends DocumentMeta {
   pages: number | null;
   uploadedBy: string | null;
   updatedAt: Temporal.Instant;
+  /** Null: no file, nothing to index. */
+  indexing: DocumentIndexing | null;
 }
 
 const DOCUMENT_INFO = {
@@ -1280,36 +1306,66 @@ const DOCUMENT_INFO = {
   pages: documents.pages,
   uploadedBy: documents.uploadedBy,
   updatedAtMs: documents.updatedAtMs,
+  indexed: documents.indexed,
+  irisIndexed: documents.irisIndexed,
+  indexError: documents.indexError,
+  irisIndexError: documents.irisIndexError,
 };
 
-function toDocumentInfo<T extends { updatedAtMs: number }>({
-  updatedAtMs,
-  ...row
-}: T): Omit<T, "updatedAtMs"> & { updatedAt: Temporal.Instant } {
+/** The columns a row turns into `updatedAt` and `indexing`. */
+type IndexingColumns = Pick<
+  typeof documents.$inferSelect,
+  | "updatedAtMs"
+  | "format"
+  | "indexed"
+  | "irisIndexed"
+  | "indexError"
+  | "irisIndexError"
+>;
+
+function toDocumentInfo<T extends IndexingColumns>(
+  backend: SearchBackend,
+  { updatedAtMs, indexed, irisIndexed, indexError, irisIndexError, ...row }: T,
+): Omit<T, Exclude<keyof IndexingColumns, "format">> &
+  Pick<DocumentInfo, "updatedAt" | "indexing"> {
+  const flags = { indexed, irisIndexed, indexError, irisIndexError };
+  const reason = flags[INDEXED[backend].documentError];
+  let indexing: DocumentIndexing | null = null;
+  if (row.format !== null) {
+    if (flags[INDEXED[backend].document]) {
+      indexing = { state: "indexed" };
+    } else {
+      indexing =
+        reason === "" ? { state: "pending" } : { state: "failed", reason };
+    }
+  }
   return {
     ...row,
     updatedAt: Temporal.Instant.fromEpochMilliseconds(updatedAtMs),
+    indexing,
   };
 }
 
 /** Every manual, in the order they were added. */
 export async function listDocuments(): Promise<DocumentInfo[]> {
+  const { search } = await settings();
   const rows = await db
     .select(DOCUMENT_INFO)
     .from(documents)
     .orderBy(asc(documents.id));
-  return rows.map(toDocumentInfo);
+  return rows.map((row) => toDocumentInfo(search.backend, row));
 }
 
 /** A manual with its rendered Markdown; null: there is none. */
 export async function findDocument(
   id: number,
 ): Promise<(DocumentInfo & { html: string | null }) | null> {
+  const { search } = await settings();
   const [row] = await db
     .select({ ...DOCUMENT_INFO, html: documents.html })
     .from(documents)
     .where(eq(documents.id, id));
-  return row === undefined ? null : toDocumentInfo(row);
+  return row === undefined ? null : toDocumentInfo(search.backend, row);
 }
 
 /**
@@ -1372,8 +1428,30 @@ export async function markDocumentIndexed(
 ): Promise<void> {
   await db
     .update(documents)
-    .set({ [INDEXED[backend].document]: true })
+    .set({
+      [INDEXED[backend].document]: true,
+      [INDEXED[backend].documentError]: "",
+    })
     .where(and(eq(documents.id, id), eq(documents.updatedAtMs, updatedAtMs)));
+}
+
+/**
+ * Leaves `reason` on every manual the backend has yet to index; true when
+ * a manual's reason changed.
+ */
+async function markDocumentsFailed(
+  backend: SearchBackend,
+  reason: string,
+): Promise<boolean> {
+  const { document, documentError } = INDEXED[backend];
+  const changed = await db
+    .update(documents)
+    .set({ [documentError]: reason })
+    .where(
+      and(eq(documents[document], false), ne(documents[documentError], reason)),
+    )
+    .returning({ id: documents.id });
+  return changed.length > 0;
 }
 
 /** Ids of deleted manuals the backend has yet to remove. */
@@ -1548,6 +1626,8 @@ export async function updateDocument(
       updatedAtMs: Temporal.Now.instant().epochMilliseconds,
       indexed: false,
       irisIndexed: false,
+      indexError: "",
+      irisIndexError: "",
     })
     .where(eq(documents.id, id));
   notify();
@@ -1579,6 +1659,8 @@ export async function replaceDocumentFile(
         updatedAtMs: Temporal.Now.instant().epochMilliseconds,
         indexed: false,
         irisIndexed: false,
+        indexError: "",
+        irisIndexError: "",
       })
       .where(eq(documents.id, id));
     await writeChunks(tx, id, stored.value.chunks);

@@ -845,7 +845,8 @@ summary:hover {
   background: #e4e6f4;
 }
 /* The search's active item (arrow keys). */
-[data-active="true"] {
+[data-active="true"],
+.snippet[data-active="true"] {
   background: #e4e6f4;
   box-shadow: inset 3px 0 var(--header);
 }
@@ -928,9 +929,7 @@ mark {
 }
 .snippet {
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: baseline;
-  gap: 8px;
+  gap: 1px;
   width: 100%;
   padding: 4px 8px 6px 32px;
   border: 0;
@@ -940,17 +939,13 @@ mark {
   color: #3a4252;
   background: none;
 }
-.page-chip {
-  max-width: 14em;
+.snippet__label {
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 0 6px;
-  border-radius: 9px;
   font-size: 11px;
-  line-height: 18px;
+  font-weight: 600;
   white-space: nowrap;
   color: var(--header);
-  background: var(--lavender);
 }
 .empty {
   display: grid;

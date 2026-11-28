@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { z } from "zod/v4";
 import { jsonParse } from "../shared/std.ts";
 import { exhaustiveCheck } from "./utils.ts";
-import { SYSTEM_PROMPT } from "./triage/prompt.ts";
+import { HINT_PROMPT, PRIORITY_PROMPT, TITLE_PROMPT } from "./prompts.ts";
 
 // Every operational setting of the server, declared once: the system it
 // configures (one card of Nastavení), its group there, label, hint, kind
@@ -139,8 +139,20 @@ export const SYSTEMS = {
           prompt: {
             kind: "prose",
             label: "Prompt pro závažnost",
-            hint: "Systémový prompt modelu. Musí model vést k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká). Když pole vymažete a uložíte, vrátí se výchozí.",
-            default: SYSTEM_PROMPT,
+            hint: "Systémový prompt modelu. Pokyn k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká) přidá server. Když pole vymažete a uložíte, vrátí se výchozí.",
+            default: PRIORITY_PROMPT,
+          },
+          titlePrompt: {
+            kind: "prose",
+            label: "Prompt pro název",
+            hint: "Systémový prompt, podle kterého model napíše název hlášení. {{NO_DESCRIPTION}} se nahradí značkou, kterou model odpoví na nesmyslný text; nechte ji v textu. Když pole vymažete a uložíte, vrátí se výchozí.",
+            default: TITLE_PROMPT,
+          },
+          hintPrompt: {
+            kind: "prose",
+            label: "Prompt pro nápovědu",
+            hint: "Systémový prompt, podle kterého model radí uživateli při psaní hlášení. Tvar odpovědi (JSON) přidá server. Když pole vymažete a uložíte, vrátí se výchozí.",
+            default: HINT_PROMPT,
           },
         },
       },

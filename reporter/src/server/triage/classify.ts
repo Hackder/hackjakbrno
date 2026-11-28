@@ -9,7 +9,7 @@ import {
 } from "./calibration.ts";
 import { type Priority, type Probabilities, decide } from "./decision.ts";
 import { exampleTurns } from "./examples.ts";
-import { userMessage } from "./prompt.ts";
+import { PRIORITY_OUTPUT, userMessage } from "./prompt.ts";
 
 // The probability source, approach A (error-categorization.md, section 6):
 // the prompt asks for one digit 1-4, and the probabilities of those digits
@@ -32,8 +32,12 @@ export interface ModelEndpoint {
   /** "" for none. */
   apiKey: string;
   model: string;
-  /** The system prompt. */
+  /** The priority prompt; the answer format is appended (./prompt.ts). */
   prompt: string;
+  /** The title prompt (./title.ts). */
+  titlePrompt: string;
+  /** The hint prompt (../hint.ts). */
+  hintPrompt: string;
   /** One deadline for the whole report, so a hung model costs one timeout. */
   timeoutMs: number;
 }
@@ -176,7 +180,7 @@ async function askVariant(
     endpoint,
     {
       messages: [
-        { role: "system", content: endpoint.prompt },
+        { role: "system", content: endpoint.prompt + PRIORITY_OUTPUT },
         ...exampleTurns(variant),
         { role: "user", content: report },
       ],

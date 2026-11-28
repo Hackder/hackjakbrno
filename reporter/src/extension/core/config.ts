@@ -12,7 +12,6 @@ function matchPattern(origin: string): string {
   return `${url.protocol}//${url.hostname}/*`;
 }
 export const HOST_MATCHES = NIS_ORIGINS.map(matchPattern);
-export const SERVER_MATCH = matchPattern(SERVER_URL);
 
 export function isNisPage(): boolean {
   return NIS_ORIGINS.includes(location.origin);

@@ -41,7 +41,7 @@ async function submitReport(input: ReportInput): Promise<SubmitResult> {
 }
 
 export default defineBackground(() => {
-  browser.runtime.onMessage.addListener((raw, _sender, sendResponse) => {
+  browser.runtime.onMessage.addListener((raw, sender, sendResponse) => {
     const message = RuntimeMessageSchema.safeParse(raw);
     if (!message.success) {
       sendResponse({
@@ -65,6 +65,18 @@ export default defineBackground(() => {
         void client.api.manuals.search
           .$get({ query: { q: message.data.query } })
           .then((response) => response.json())
+          .then(sendResponse, () => sendResponse(null));
+        return true;
+      case "screenshot":
+        if (sender.tab === undefined) {
+          sendResponse(null);
+          return false;
+        }
+        void browser.tabs
+          .captureVisibleTab(sender.tab.windowId, {
+            format: "jpeg",
+            quality: 80,
+          })
           .then(sendResponse, () => sendResponse(null));
         return true;
     }

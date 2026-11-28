@@ -5,9 +5,11 @@ plan changes. Move items to "Done" (or delete them) once they land.
 
 ## Core flow (planned)
 
-- **Tickets in the hospital's ticketing system.** Each saved report creates
-  a ticket through their API, with a link back to our replay viewer. Our
-  portal shrinks to mostly the replay page.
+- **Portal shrinks to the replay page.** With tickets in ALVAO, the
+  report list may become redundant.
+- **Requester from the NIS user.** Tickets are filed for `ALVAO_REQUESTER`;
+  with context capture, look up the logged-in NIS user instead (that
+  setting as the fallback).
 - **Severity by a model.** An LLM or decision model judges severity (and
   maybe assigns) between ingest (`saveReport`) and ticket creation.
 - **Dedup** (maybe): LLM or fingerprint (endpoint, error text, DOM path) so
@@ -57,6 +59,10 @@ plan changes. Move items to "Done" (or delete them) once they land.
   screens that changed in the release.
 
 ## Done
+
+- **Tickets in ALVAO.** Each saved report creates a ticket in ALVAO Service
+  Desk (REST API v1.4) with the text, page, errors, a screenshot and a link
+  to the replay; `alvao/` is a fake ALVAO for the demo.
 
 - **Windows keep their state.** Closing the window only hides it; one
   user-set size, resizable, top-left anchored.

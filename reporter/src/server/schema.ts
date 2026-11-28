@@ -5,7 +5,8 @@ import { blob, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 /**
  * Problem reports sent by the extension (src/shared/report.ts). The rrweb
  * events are large and only read by the replay, so they are one gzipped
- * JSON blob, written and read only by src/server/state.ts.
+ * JSON blob, written and read only by src/server/state.ts. The screenshot
+ * (a JPEG data URL) goes to the ALVAO ticket.
  */
 export const reports = sqliteTable("reports", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -14,6 +15,9 @@ export const reports = sqliteTable("reports", {
   pageUrl: text("page_url").notNull(),
   pageTitle: text("page_title").notNull(),
   userAgent: text("user_agent").notNull(),
+  screenshot: text("screenshot").notNull(),
+  /** The report's ticket in ALVAO; null until it is created, or when that failed. */
+  ticketId: integer("ticket_id"),
   eventsGzip: blob("events_gzip", { mode: "buffer" }).notNull(),
 });
 

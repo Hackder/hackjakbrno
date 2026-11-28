@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import { desc, eq, getTableColumns } from "drizzle-orm";
 import type { ReportInput } from "../shared/report.ts";
+import { createTicket } from "./alvao.tsx";
 import { db } from "./db.ts";
 import { reports } from "./schema.ts";
 
@@ -32,12 +33,10 @@ function notify(): void {
 /**
  * Ingests a report from the extension: the one place a report enters the
  * app. Every contract field is stored in its column of the same name.
- * Returns its id.
+ * Returns its id once stored; its ALVAO ticket is created after that.
  */
-export async function saveReport({
-  events,
-  ...fields
-}: ReportInput): Promise<number> {
+export async function saveReport(report: ReportInput): Promise<number> {
+  const { events, ...fields } = report;
   const [row] = await db
     .insert(reports)
     .values({
@@ -48,10 +47,22 @@ export async function saveReport({
     .returning({ id: reports.id });
   assert(row !== undefined, "an insert of one row returns that row");
   notify();
+  void fileTicket(row.id, report);
   return row.id;
 }
 
-type ReportRow = Omit<typeof reports.$inferSelect, "eventsGzip">;
+// The report stays without a ticket when ALVAO fails; the log says why.
+async function fileTicket(id: number, report: ReportInput): Promise<void> {
+  try {
+    const ticketId = await createTicket(id, report);
+    await db.update(reports).set({ ticketId }).where(eq(reports.id, id));
+    notify();
+  } catch (error) {
+    console.error(`Report ${String(id)}: no ALVAO ticket`, error);
+  }
+}
+
+type ReportRow = Omit<typeof reports.$inferSelect, "eventsGzip" | "screenshot">;
 
 /** A stored report without its events: the row, `createdAtMs` as an instant. */
 export interface Report extends Omit<ReportRow, "createdAtMs"> {
@@ -65,8 +76,13 @@ function toReport({ createdAtMs, ...rest }: ReportRow): Report {
   };
 }
 
-// Every column but the events, which only the replay reads.
-const { eventsGzip: _events, ...reportColumns } = getTableColumns(reports);
+// Every column but the events and the screenshot, which go to the replay
+// and the ticket.
+const {
+  eventsGzip: _events,
+  screenshot: _screenshot,
+  ...reportColumns
+} = getTableColumns(reports);
 
 /** Every report, newest first. */
 export async function listReports(): Promise<Report[]> {

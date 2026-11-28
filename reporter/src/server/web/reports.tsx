@@ -160,6 +160,13 @@ export function ReportPage({ report }: { report: Report | null }) {
                 {report.pageUrl}
               </a>
             </Fact>
+            <Fact label="Tiket ALVAO">
+              {report.ticketId === null ? (
+                <span class="text-muted-foreground">nevytvořen</span>
+              ) : (
+                <span class="tabular-nums">{`T${String(report.ticketId)}SD`}</span>
+              )}
+            </Fact>
             <Fact label="Prohlížeč">
               <span title={report.userAgent}>
                 {deviceLabel(report.userAgent)}

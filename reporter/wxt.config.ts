@@ -1,7 +1,7 @@
 import { preact } from "@preact/preset-vite";
 import { defineConfig } from "wxt";
 
-import { HOST_MATCHES, SERVER_MATCH } from "./src/extension/core/config.ts";
+import { HOST_MATCHES } from "./src/extension/core/config.ts";
 
 export default defineConfig({
   srcDir: "src/extension",
@@ -14,7 +14,10 @@ export default defineConfig({
     name: "Nahlásit problém",
     version: "0.1.0",
     description: "Nahlášení chyby v NIS i se záznamem posledních minut práce.",
-    host_permissions: [SERVER_MATCH],
+    // Every host: tabs.captureVisibleTab (the report's screenshot) needs
+    // <all_urls>, or activeTab, which a click in the page does not grant. It
+    // also covers calls to the server.
+    host_permissions: ["<all_urls>"],
     // The UI's font, registered on the NIS page (src/extension/core/fonts.ts).
     web_accessible_resources: [
       { resources: ["fonts/*.woff2"], matches: HOST_MATCHES },

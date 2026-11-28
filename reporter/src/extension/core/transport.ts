@@ -7,7 +7,12 @@ import {
   type SearchResult,
   SearchResultSchema,
 } from "../../shared/manuals.ts";
-import type { ReportInput } from "../../shared/report.ts";
+import {
+  ConsoleErrorSchema,
+  FailedRequestSchema,
+  type ReportInput,
+  ScreenshotSchema,
+} from "../../shared/report.ts";
 import {
   CollectResponseSchema,
   collectRequest,
@@ -23,27 +28,6 @@ export interface Recording {
   failedRequests: number;
   consoleErrors: number;
 }
-
-// rrweb event types: 5 is a custom event (our network log), 6 a plugin event
-// (the console plugin). Imported as numbers to keep rrweb out of this bundle.
-// Status 0 is a request without an answer; an opaque (no-cors) fetch also
-// logs 0 and counts as failed here and in the portal's replay viewer.
-const FailedRequestSchema = z.object({
-  type: z.literal(5),
-  data: z.object({
-    tag: z.literal("network"),
-    payload: z.object({
-      status: z.number().refine((status) => status === 0 || status >= 400),
-    }),
-  }),
-});
-const ConsoleErrorSchema = z.object({
-  type: z.literal(6),
-  data: z.object({
-    plugin: z.literal("rrweb/console@1"),
-    payload: z.object({ level: z.literal("error") }),
-  }),
-});
 
 // Asks the page-world recorder for its buffer; an empty recording when it
 // does not answer (the recorder is missing on this page).
@@ -96,6 +80,11 @@ async function ask<T>(
   } catch {
     return undefined;
   }
+}
+
+/** The visible tab as a JPEG data URL; empty when the capture failed. */
+export async function captureScreenshot(): Promise<ReportInput["screenshot"]> {
+  return (await ask({ kind: "screenshot" }, ScreenshotSchema)) ?? "";
 }
 
 export async function sendReport(input: ReportInput): Promise<SubmitResult> {

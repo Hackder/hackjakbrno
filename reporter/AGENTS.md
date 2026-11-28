@@ -1,9 +1,11 @@
 # Reporter: conventions
 
 Bug reporting for the MOÚ NIS. A Chrome extension records an rrweb session
-replay on the hospital system and sends it with the user's message to our
-server; IT staff (ONIS) read the reports in a server-rendered portal (login,
-live report list, report detail with the replay). Follow the root
+replay on the hospital system and sends it with the user's message and a
+screenshot to our server; the server files each report as a ticket in ALVAO
+Service Desk (the hospital's helpdesk), and IT staff (ONIS) read the reports
+in a server-rendered portal (login, live report list, report detail with
+the replay). Follow the root
 `AGENTS.md` first.
 
 ## Run
@@ -35,8 +37,9 @@ stripping does not do JSX.
 
 ```
 extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
-                                                          | notify
-portal tab <--SSE /updates (whole page, morphed)-- updates.ts
+                                                          | notify     ^ ticketId
+portal tab <--SSE /updates (whole page, morphed)-- updates.ts          |
+                                              state.ts --createTicket--> ALVAO
 ```
 
 - `src/shared/report.ts` (`ReportInputSchema`) is the contract; `api.ts`
@@ -47,6 +50,10 @@ portal tab <--SSE /updates (whole page, morphed)-- updates.ts
   name + the view in `web/reports.tsx`.
 - The events are one gzipped JSON blob, served as is to the player
   (`GET /reports/:id/events`, `Content-Encoding: gzip`).
+- After the insert, `saveReport` creates the ALVAO ticket in the background
+  (`alvao.tsx`) and stores its id (`ticketId`); when ALVAO fails the error
+  is logged and the report stays without one. Locally the `ALVAO_*`
+  defaults point at the fake ALVAO (`pnpm --filter @hack/alvao dev`).
 
 ## Server layout
 
@@ -57,6 +64,8 @@ src/server/main.ts       process start: .env, devices, serve, shutdown
 src/server/env.ts        the only process.env reader; generates .env
 src/server/api.ts        the extension's API (CORS for chrome-extension://)
 src/server/state.ts      reports: the only writer (saveReport), the reads
+src/server/alvao.tsx     ALVAO REST client: requester lookup, the ticket
+                         (description, screenshot, link to the replay)
 src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
                          search; src/shared/manuals.ts is their contract
 src/server/db.ts, schema.ts   libSQL + Drizzle; reports and devices tables
@@ -92,10 +101,11 @@ file's nearest one; `bundler` resolution for wxt/browser's types). Output in
 `dist/extension/`.
 
 ```
-core/config.ts      the one config: NIS origins, server URL (match patterns
-                    derive from both), UI tag, recorder buffer bounds
+core/config.ts      the one config: NIS origins (match patterns derive from
+                    them), server URL, UI tag, recorder buffer bounds
 core/store.ts       report state machine and its actions; the draft is
-                    assembled in open() (auto-attached data) and submit()
+                    assembled in startReport() (auto-attached data: page,
+                    screenshot, recording) and submit()
 core/transport.ts   collects the recorder's buffer, sends the report
 core/messages.ts    zod schemas of both channels: window.postMessage
                     (recorder <-> UI script), runtime messages by `kind`
@@ -113,11 +123,12 @@ entrypoints/recorder.content.ts    MAIN world, document_start: rrweb +
                     events (logRequest), rolling buffer of two segments
 entrypoints/reporter.content.tsx   isolated world: the UI in a shadow root
 entrypoints/background.ts          one `switch` over message kinds; calls
-                    the server through hc<Api>
+                    the server through hc<Api>, takes the screenshot
+                    (tabs.captureVisibleTab, hence <all_urls>)
 ```
 
 - Adding a report field: the contract (`src/shared/report.ts`), then either
-  the form (user-edited; also its initial value in `store.ts`) or `open()` in
+  the form (user-edited; also its initial value in `store.ts`) or `startReport()` in
   `store.ts` (collected automatically).
 - A new background request: a variant in `RuntimeMessageSchema`, a case in
   `background.ts`.

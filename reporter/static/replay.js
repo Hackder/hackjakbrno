@@ -231,6 +231,14 @@ rocket("report-replay", {
         detail.replaceChildren();
         return;
       }
+      // rrweb opens its iframe's document and never closes it: an iframe
+      // made before the page's load event holds that event, and the tab's
+      // loading spinner, until a later full snapshot. So it waits for load.
+      if (document.readyState !== "complete") {
+        await new Promise((resolve) => {
+          window.addEventListener("load", resolve, { once: true, signal });
+        });
+      }
       start(events);
     }
 

@@ -222,8 +222,8 @@ kbd {
 }
 
 /* Window: Chameleon's modal frame; Window.tsx sets its position and size,
-   and only the user changes them (no transitions). Maximized, it fills the
-   viewport. */
+   and only the user changes them (no transitions); it always ends above
+   the dock. Maximized, it fills the viewport above the dock. */
 .window {
   display: flex;
   flex-direction: column;
@@ -237,8 +237,9 @@ kbd {
 .window:focus {
   outline: none;
 }
+/* Above the dock (DOCK_H in Window.tsx). */
 .window--max {
-  inset: 8px;
+  inset: 8px 8px calc(101px + 8px);
 }
 .window--dragging iframe {
   pointer-events: none;

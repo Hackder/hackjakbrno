@@ -50,10 +50,10 @@ stripping does not do JSX.
 
 ```
 extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
-              (201 { id })        |  (+ identity.ts)       | notify
-                                  | background, not awaited
-                                  v
-                    triage/classify.ts --model--> saveTriage --> state.ts
+              (201 { id })   (+ identity.ts)     |  | notify
+                                                 |  | then triage, not awaited
+                                                 v
+                    triage/classify.ts --model--> state.ts --> SQLite, notify
 portal tab <--SSE /updates (whole page, morphed)-- updates.ts
 portal: POST /actions/set-final-priority --> setFinalPriority --> state.ts
 state.ts --createTicket (alvao.tsx)--> ALVAO --ticketId--> state.ts
@@ -66,14 +66,20 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 
 - Triage (`error-categorization.md`): every report gets a priority
   suggestion from the model in the severity model settings (below; an
-  OpenAI Chat Completions call, local Ollama by default), in the background after it is stored (status
+  OpenAI Chat Completions call, local Ollama by default). `saveReport`
+  starts it once the report is stored and does not await it (status
   `pending` → `done` | `unavailable`; a report is never lost or delayed by
-  the model, D9). The model sees only the text and the technical context
+  the model, D9). `classify.ts` takes the endpoint as an argument
+  (`savedEndpoint()` in `state.ts`) and never imports `state.ts`, so the
+  two do not form an import cycle. The model sees only the text and the technical context
   from the recording (`triage/context.ts`), never the identity (D11). Its
   first token's logprobs over the digits 1-4 give a distribution
   (`triage/classify.ts`), a cost matrix turns it into the suggestion
   (`triage/decision.ts`). ONIS sets the final priority in the report
   detail; the probabilities are shown there only (internal, D7) and logged.
+  Setting the final priority in our portal is a stopgap until the ALVAO
+  integration (BACKLOG, "Core flow"): then ONIS sets it in ALVAO and we
+  read it back for the eval.
   `pnpm test` runs the unit tests (`node --test`); `pnpm eval:triage
   <tickets.csv> [--split dev|test|all] [--base-url] [--model]
   [--api-key-env VAR]` scores the same code (the saved model unless
@@ -101,10 +107,10 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 - `src/shared/report.ts` (`ReportInputSchema`) is the contract; `api.ts`
   validates it and exports `type Api` for the extension's `hc<Api>()`.
 - `saveReport` in `state.ts` is the one place a report is ingested (add
-  processing steps there; triage starts in `api.ts`, after it, so a report
-  is answered before the model runs); the `Report` read model is derived
-  from the schema, the identity and triage columns grouped. Adding a report field = contract + `schema.ts` column of the same
-  name + the view in `web/reports.tsx`.
+  processing steps there; triage is one); the `Report` read model is
+  derived from the schema (only `triageProbabilities` is parsed from its
+  JSON column). Adding a report field = contract + `schema.ts` column of
+  the same name + the view in `web/reports.tsx`.
 - The events are one gzipped JSON blob, served as is to the player
   (`GET /reports/:id/events`, `Content-Encoding: gzip`).
 - After the insert, `saveReport` creates the ALVAO ticket in the background
@@ -121,16 +127,15 @@ src/shared/report.ts     the report contract (zod), shared with the extension
 src/shared/std.ts        Result and jsonParse
 src/server/main.ts       process start: .env, devices, serve, shutdown
 src/server/env.ts        the only process.env reader; generates .env
-src/server/api.ts        the extension's API (CORS for chrome-extension://);
-                         starts the triage of each stored report
+src/server/api.ts        the extension's API (CORS for chrome-extension://)
 src/server/identity.ts   who sent a report (a mock user; AD/NIS session later)
 src/server/triage/       priority suggestion: context.ts (from the rrweb
                          events), prompt.ts (ONIS's prompt), classify.ts
                          (Chat Completions + logprobs), decision.ts (cost
                          matrix), eval.ts (`pnpm eval:triage`), triage.test.ts
 src/server/state.ts      shared state's only writer and its reads: reports
-                         (and their triage), metrics, the severity model's
-                         settings, users
+                         (and their triage, started there), metrics, the
+                         severity model's settings, users
 src/server/alvao.tsx     ALVAO REST client: requester lookup, the ticket
                          (description, link to the replay)
 src/server/transcribe.ts dictation: audio to whisper-server, text back

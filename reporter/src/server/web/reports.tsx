@@ -1,6 +1,6 @@
 import type { JSX } from "hono/jsx/jsx-runtime";
 import { deviceLabel } from "../auth/devices.ts";
-import type { Account, Report, Triage } from "../state.ts";
+import type { Account, Report } from "../state.ts";
 import type { Classification } from "../triage/classify.ts";
 import { PRIORITIES, type Priority } from "../triage/decision.ts";
 import { cn, exhaustiveCheck } from "../utils.ts";
@@ -136,11 +136,11 @@ const PRIORITY_TONE = {
  * The model's suggestion, or where it stands. Dashed: only a suggestion
  * until ONIS sets the final priority.
  */
-function Suggestion({ triage }: { triage: Triage | null }) {
-  if (triage === null) {
-    return null;
-  }
-  switch (triage.status) {
+function Suggestion({ report }: { report: Report }) {
+  const priority = report.suggestedPriority;
+  switch (report.triageStatus) {
+    case null:
+      return null;
     case "pending":
       return (
         <span class={cn(BADGE, "text-muted-foreground border-dashed")}>
@@ -159,24 +159,24 @@ function Suggestion({ triage }: { triage: Triage | null }) {
         </span>
       );
     case "done":
-      return (
+      return priority === null ? null : (
         <span
-          class={cn(BADGE, "border-dashed", PRIORITY_TONE[triage.priority])}
+          class={cn(BADGE, "border-dashed", PRIORITY_TONE[priority])}
           title="Návrh modelu; konečnou prioritu stanoví ONIS."
         >
           <Icon icon="sparkle" aria-hidden="true" />
-          {`návrh: ${triage.priority}`}
+          {`návrh: ${priority}`}
         </span>
       );
     default:
-      return exhaustiveCheck(triage);
+      return exhaustiveCheck(report.triageStatus);
   }
 }
 
 /** The list's mark: ONIS's final priority (solid) once set, else the suggestion. */
 function PriorityMark({ report }: { report: Report }) {
   if (report.finalPriority === null) {
-    return <Suggestion triage={report.triage} />;
+    return <Suggestion report={report} />;
   }
   return (
     <span
@@ -200,7 +200,14 @@ function PriorityMark({ report }: { report: Report }) {
  * the model.
  */
 function PrioritySection({ report }: { report: Report }) {
-  const { triage } = report;
+  const {
+    triageStatus,
+    suggestedPriority,
+    triageProbabilities,
+    triageOutsideMass,
+    triageModel,
+    triageLatencyMs,
+  } = report;
   return (
     <section aria-labelledby="priority-title" class="mt-10">
       <h2 id="priority-title" class="text-lg font-semibold">
@@ -238,19 +245,32 @@ function PrioritySection({ report }: { report: Report }) {
               );
             })}
           </div>
+          <p class="text-muted-foreground mt-2 text-xs">
+            Dočasně, než bude napojeno ALVAO.
+          </p>
         </fieldset>
         <div>
           <h3 class="text-muted-foreground text-sm">Návrh modelu</h3>
           <div class="mt-2">
-            {triage === null ? (
+            {triageStatus === null ? (
               <span class="text-muted-foreground text-sm">
                 Hlášení je starší než návrhy priority.
               </span>
             ) : (
-              <Suggestion triage={triage} />
+              <Suggestion report={report} />
             )}
           </div>
-          {triage?.status === "done" && <ProbabilityPanel result={triage} />}
+          {triageStatus === "done" &&
+            suggestedPriority !== null &&
+            triageProbabilities !== null && (
+              <ProbabilityPanel
+                priority={suggestedPriority}
+                probabilities={triageProbabilities}
+                outsideMass={triageOutsideMass ?? 0}
+                model={triageModel ?? ""}
+                latencyMs={triageLatencyMs ?? 0}
+              />
+            )}
         </div>
       </div>
     </section>
@@ -258,7 +278,13 @@ function PrioritySection({ report }: { report: Report }) {
 }
 
 /** The model's distribution, its outside mass, model and latency (internal, D7). */
-export function ProbabilityPanel({ result }: { result: Classification }) {
+export function ProbabilityPanel({
+  probabilities,
+  outsideMass,
+  priority,
+  model,
+  latencyMs,
+}: Classification) {
   return (
     <div class="bg-muted mt-4 rounded-lg border p-4">
       <p class="text-muted-foreground text-xs font-medium tracking-wide uppercase">
@@ -266,12 +292,10 @@ export function ProbabilityPanel({ result }: { result: Classification }) {
       </p>
       <dl class="mt-3 grid grid-cols-[5rem_1fr_3.5rem] items-center gap-x-3 gap-y-2 text-sm">
         {PRIORITIES.map((level) => {
-          const share = result.probabilities[level];
+          const share = probabilities[level];
           return (
             <div key={level} class="contents">
-              <dt class={cn(level === result.priority && "font-semibold")}>
-                {level}
-              </dt>
+              <dt class={cn(level === priority && "font-semibold")}>{level}</dt>
               <dd>
                 <progress
                   value={share}
@@ -286,9 +310,9 @@ export function ProbabilityPanel({ result }: { result: Classification }) {
         })}
       </dl>
       <p class="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs tabular-nums">
-        <span>{`Mimo štítky: ${percent(result.outsideMass)}`}</span>
-        <span>{`Model: ${result.model}`}</span>
-        <span>{`Doba: ${result.latencyMs} ms`}</span>
+        <span>{`Mimo štítky: ${percent(outsideMass)}`}</span>
+        <span>{`Model: ${model}`}</span>
+        <span>{`Doba: ${latencyMs} ms`}</span>
       </p>
     </div>
   );
@@ -380,14 +404,16 @@ export function ReportPage({
                 {deviceLabel(report.userAgent)}
               </span>
             </Fact>
-            {report.identity !== null && (
+            {report.reporterName !== null && (
               <>
                 <Fact label="Nahlásil(a)">
-                  {`${report.identity.name} (${report.identity.login}), ${report.identity.role}`}
+                  {`${report.reporterName} (${report.reporterLogin ?? ""}), ${report.reporterRole ?? ""}`}
                 </Fact>
-                <Fact label="Pracoviště">{report.identity.department}</Fact>
-                <Fact label="Stanice">{report.identity.workstation}</Fact>
-                <Fact label="Verze NIS">{report.identity.nisVersion}</Fact>
+                <Fact label="Pracoviště">
+                  {report.reporterDepartment ?? ""}
+                </Fact>
+                <Fact label="Stanice">{report.reporterWorkstation ?? ""}</Fact>
+                <Fact label="Verze NIS">{report.nisVersion ?? ""}</Fact>
               </>
             )}
           </dl>

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { classifyWith, savedEndpoint } from "./classify.ts";
+import { savedEndpoint } from "../state.ts";
+import { classifyWith } from "./classify.ts";
 import { PRIORITIES, type Priority, type Probabilities } from "./decision.ts";
 
 // The eval runner (error-categorization.md, section 9):

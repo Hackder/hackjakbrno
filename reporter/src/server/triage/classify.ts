@@ -1,7 +1,6 @@
 import { z } from "zod/v4";
 import { type Result, err, ok } from "../../shared/std.ts";
 import { env } from "../env.ts";
-import { modelSettings } from "../state.ts";
 import type { TechnicalContext } from "./context.ts";
 import {
   PRIORITIES,
@@ -181,43 +180,16 @@ export async function classifyWith(
   });
 }
 
-/** The model the portal's settings name (read now, so a save applies at once). */
-export async function savedEndpoint(): Promise<ModelEndpoint> {
-  const { baseUrl, apiKey, model, severityPrompt } = await modelSettings();
-  return { baseUrl, apiKey, model, prompt: severityPrompt };
-}
-
-/**
- * The suggested priority for a report from the saved model, or null when
- * it fails (logged): then ONIS sets the priority by hand (D9). Never throws.
- */
-export async function classify(
-  text: string,
-  context: TechnicalContext,
-): Promise<Classification | null> {
-  try {
-    const endpoint = await savedEndpoint();
-    const result = await classifyWith(endpoint, text, context);
-    if (!result.ok) {
-      console.error(`Triage: ${endpoint.model}: ${result.error}`);
-    }
-    return result.ok ? result.value : null;
-  } catch (error) {
-    console.error("Triage: reading the model settings failed", error);
-    return null;
-  }
-}
-
 /**
  * The settings page's test: the saved model on one fixed report, so ONIS
  * sees whether it answers a digit with logprobs before real reports rely
  * on it.
  */
-export async function classifySample(): Promise<
-  Result<Classification, string>
-> {
+export async function classifySample(
+  endpoint: ModelEndpoint,
+): Promise<Result<Classification, string>> {
   return await classifyWith(
-    await savedEndpoint(),
+    endpoint,
     "Při ukládání preskripce chemoterapie se objeví chyba a nic se neuloží. Pacientka čeká na chemostacionáři.",
     {
       screen: "Chemoterapie",

@@ -59,6 +59,11 @@ Extension (in NIS)           Report server (hospital network)                   
 8. **Confirmation.** The user sees that the report was received, and the ticket number if ALVAO
    answered in time.
 
+**Final priority (stopgap).** Until the ALVAO integration exists, ONIS sets the final priority in
+our portal's report detail, next to the model's suggestion. This is temporary: once tickets go to
+ALVAO (BACKLOG, "Core flow"), ONIS sets the final priority there, as today, and the server reads
+it back from ALVAO for the evaluation (section 9). The portal then shrinks to the replay page.
+
 **Failure behaviour.** Reporting must never be blocked:
 
 - Model unavailable or too slow: the ticket goes to ALVAO **without a model priority**. ONIS sets
@@ -79,7 +84,7 @@ Extension (in NIS)           Report server (hospital network)                   
 | D7  | The probabilities stay **inside the server**; only the level goes into the ALVAO ticket        | Same reason as D1. The probabilities drive the decision and the evaluation (they are logged).                                                                                                                                        |
 | D8  | Evaluate on **real historical tickets** from the mentor, not invented cases                    | Cases we write ourselves only test our own guesses. Real tickets carry the priority ONIS actually gave.                                                                                                                              |
 | D9  | Never block reporting: when the model or ALVAO fails, degrade (section 2)                      | A lost report is worse than one without a priority.                                                                                                                                                                                  |
-| D10 | **Identity enrichment happens on the server**, from the authenticated session or directory     | It replaces manual typing. Taking it from the server side (not from extension fields) means it can be trusted.                                                                                                                       |
+| D10 | **Identity enrichment happens on the server**, from the authenticated session or directory     | It replaces manual typing. Taking it from the server side (not from extension fields) means it can be trusted. Screen context from the extension is a separate thing (proposed split in section 11).                                 |
 | D11 | The model **does not see the user's identity or chosen severity**                              | Identity has no bearing on severity and would put personal data into the prompt. The reporter's own severity "is not decisive" per ONIS's prompt, and hiding it keeps the model's judgement independent, so the two can be compared. |
 
 Rejected: a first version where the LLM produced one label through constrained JSON output. It
@@ -152,6 +157,9 @@ number follows if ALVAO has answered, through the response or a status endpoint 
   unavailable (D9). Its input excludes identity and `userSeverity` (D11).
 - The ALVAO ticket gets the model priority, the user's severity if any, the enriched identity,
   the text and the context. The field mapping depends on ALVAO's API.
+- The final priority: for now ONIS sets it in our portal (`setFinalPriority`), a stopgap until
+  the ALVAO integration. Then ONIS sets it in ALVAO and we read it back for the evaluation; the
+  portal's control goes away.
 
 ## 6. Why probabilities, and how to get them
 
@@ -284,6 +292,20 @@ only for the final numbers.
 - **The severity picker and when the model runs** (section 4).
 - **Where the identity comes from in the prototype.** In production it is AD or the NIS session.
   For the demo, the mock NIS login or a fixed test user? Which fields does ALVAO require?
+- **Identity vs. screen context (proposed split, team decision pending).** Two different things
+  that both look like "who and where":
+  - _Screen context_: what the NIS screen shows, e.g. the open patient, the module, the open
+    record (chemo plan #). The extension may read it and send it with the report, as BACKLOG
+    "Context capture" plans. It describes the problem, not the reporter.
+  - _Reporter identity_: who reported it, their role, ward or workplace, and workstation. The
+    server sets it from the authenticated session (D10), never from fields the extension sends,
+    so it can be trusted. Today `identity.ts` returns a fixed test user.
+  - Patient data from the screen context never goes into the model prompt, and neither does the
+    identity (D11). The module and the technical context do.
+- **Fleet scope as model input (not built).** "Je to jen u mě?" (IDEAS.md): how many other users
+  and wards hit failures on the same endpoint in the last few minutes, from `metric_events`.
+  Added to the model's context, it would likely improve accuracy, since scope is what separates
+  Kritická/Vysoká (a module down for a department) from Střední (one user).
 - Does the mentor accept the cost matrix, or prefer other values?
 - Which ~8B model handles Czech best? Choose it on the dev set.
 - Should an internal "ONIS should double-check" flag be added to the ALVAO ticket later?

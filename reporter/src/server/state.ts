@@ -17,7 +17,8 @@ import {
   reports,
   users,
 } from "./schema.ts";
-import type { Classification } from "./triage/classify.ts";
+import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
+import { extractContext } from "./triage/context.ts";
 import {
   type Priority,
   type Probabilities,
@@ -28,10 +29,9 @@ import { SYSTEM_PROMPT } from "./triage/prompt.ts";
 // The app's shared state (the reports, the severity model's settings, the
 // portal's users) and its only writer. Everything else reads it through the
 // functions below or asks for a change through the writers (`saveReport`,
-// `saveTriage`, `setFinalPriority`, ...); every change notifies the
-// listeners, which are the tabs'
-// /updates streams, so each open portal tab re-renders. The database is
-// the truth: pages read it on every render.
+// `setFinalPriority`, ...); every change notifies the listeners, which are
+// the tabs' /updates streams, so each open portal tab re-renders. The
+// database is the truth: pages read it on every render.
 
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
@@ -57,13 +57,14 @@ function notify(): void {
 /**
  * Ingests a report from the extension: the one place a report enters the
  * app. Every contract field is stored in its column of the same name, with
- * who sent it; its triage starts pending. Returns its id once stored; its
- * ALVAO ticket is created after that.
+ * who sent it. Then its triage starts, not awaited (see `triage`), and its
+ * ALVAO ticket is created. Returns its id.
  */
 export async function saveReport(
-  { events, ...fields }: ReportInput,
+  input: ReportInput,
   identity: Identity,
 ): Promise<number> {
+  const { events, ...fields } = input;
   const [row] = await db
     .insert(reports)
     .values({
@@ -81,6 +82,7 @@ export async function saveReport(
     .returning({ id: reports.id });
   assert(row !== undefined, "an insert of one row returns that row");
   notify();
+  void triage(row.id, input);
   void fileTicketLogged(row.id);
   return row.id;
 }
@@ -156,27 +158,52 @@ export function startTicketRetries(): void {
   setInterval(() => void retryTicketsLogged(), TICKET_RETRY_MS).unref();
 }
 
-/** The model's result for a report (null: the model was unavailable). */
-export async function saveTriage(
-  id: number,
-  result: Classification | null,
-): Promise<void> {
-  await db
-    .update(reports)
-    .set(
-      result === null
-        ? { triageStatus: "unavailable" }
-        : {
-            triageStatus: "done",
-            suggestedPriority: result.priority,
-            triageProbabilities: JSON.stringify(result.probabilities),
-            triageOutsideMass: result.outsideMass,
-            triageModel: result.model,
-            triageLatencyMs: result.latencyMs,
-          },
-    )
-    .where(eq(reports.id, id));
-  notify();
+/**
+ * The report's triage, started by `saveReport` once the report is stored
+ * and not awaited: the extension has its answer before the model runs, and
+ * a failure only leaves the priority to ONIS (D9). Never throws. The model
+ * sees the text and the technical context, never who sent the report
+ * (D11). Logs the probabilities (D7): they are the eval's raw material.
+ */
+async function triage(id: number, input: ReportInput): Promise<void> {
+  try {
+    const endpoint = await savedEndpoint();
+    const result = await classifyWith(
+      endpoint,
+      input.message,
+      extractContext(input),
+    );
+    if (result.ok) {
+      const { probabilities, outsideMass, priority, model, latencyMs } =
+        result.value;
+      const shares = Object.entries(probabilities)
+        .map(([level, p]) => `${level} ${p.toFixed(3)}`)
+        .join(", ");
+      console.log(
+        `Triage #${id}: ${shares}; outside ${outsideMass.toFixed(3)} -> ${priority} (${model}, ${latencyMs} ms)`,
+      );
+    } else {
+      console.error(`Triage #${id}: ${endpoint.model}: ${result.error}`);
+    }
+    await db
+      .update(reports)
+      .set(
+        result.ok
+          ? {
+              triageStatus: "done",
+              suggestedPriority: result.value.priority,
+              triageProbabilities: JSON.stringify(result.value.probabilities),
+              triageOutsideMass: result.value.outsideMass,
+              triageModel: result.value.model,
+              triageLatencyMs: result.value.latencyMs,
+            }
+          : { triageStatus: "unavailable" },
+      )
+      .where(eq(reports.id, id));
+    notify();
+  } catch (error) {
+    console.error(`Triage #${id} failed`, error);
+  }
 }
 
 /** ONIS's priority for a report; null takes it back. */
@@ -191,82 +218,32 @@ export async function setFinalPriority(
   notify();
 }
 
-/** The model's suggestion, as far as it got. */
-export type Triage =
-  | { status: "pending" | "unavailable" }
-  | {
-      status: "done";
-      priority: Priority;
-      probabilities: Probabilities;
-      outsideMass: number;
-      model: string;
-      latencyMs: number;
-    };
-
-/** A stored report without its events. */
-export interface Report {
-  id: number;
-  createdAt: Temporal.Instant;
-  message: string;
-  pageUrl: string;
-  pageTitle: string;
-  userAgent: string;
-  /** Null on reports from before identities were stored. */
-  identity: Identity | null;
-  /** Null on reports from before triage. */
-  triage: Triage | null;
-  finalPriority: Priority | null;
-  /** The report's ticket in ALVAO; null until it is created. */
-  ticketId: number | null;
-}
-
 type ReportRow = Omit<typeof reports.$inferSelect, "eventsGzip">;
 
-// Drizzle types the rows from src/server/schema.ts, which is what wrote them.
-function toReport(row: ReportRow): Report {
-  return {
-    id: row.id,
-    createdAt: Temporal.Instant.fromEpochMilliseconds(row.createdAtMs),
-    message: row.message,
-    pageUrl: row.pageUrl,
-    pageTitle: row.pageTitle,
-    userAgent: row.userAgent,
-    identity:
-      row.reporterName === null
-        ? null
-        : {
-            name: row.reporterName,
-            login: row.reporterLogin ?? "",
-            role: row.reporterRole ?? "",
-            department: row.reporterDepartment ?? "",
-            workstation: row.reporterWorkstation ?? "",
-            nisVersion: row.nisVersion ?? "",
-          },
-    triage: toTriage(row),
-    finalPriority: row.finalPriority,
-    ticketId: row.ticketId,
-  };
+/**
+ * A stored report without its events: the row, `createdAtMs` as an instant
+ * and the triage probabilities parsed from their JSON column.
+ */
+export interface Report extends Omit<
+  ReportRow,
+  "createdAtMs" | "triageProbabilities"
+> {
+  createdAt: Temporal.Instant;
+  triageProbabilities: Probabilities | null;
 }
 
-function toTriage(row: ReportRow): Triage | null {
-  if (row.triageStatus !== "done") {
-    return row.triageStatus === null ? null : { status: row.triageStatus };
-  }
-  const json = jsonParse(row.triageProbabilities ?? "");
-  const probabilities = ProbabilitiesSchema.safeParse(
-    json.ok ? json.value : null,
-  );
-  assert(
-    probabilities.success && row.suggestedPriority !== null,
-    "saveTriage writes the probabilities and the priority with status done",
-  );
+function toReport({
+  createdAtMs,
+  triageProbabilities,
+  ...rest
+}: ReportRow): Report {
+  const json = jsonParse(triageProbabilities ?? "null");
   return {
-    status: "done",
-    priority: row.suggestedPriority,
-    probabilities: probabilities.data,
-    outsideMass: row.triageOutsideMass ?? 0,
-    model: row.triageModel ?? "",
-    latencyMs: row.triageLatencyMs ?? 0,
+    ...rest,
+    createdAt: Temporal.Instant.fromEpochMilliseconds(createdAtMs),
+    triageProbabilities: json.ok
+      ? (ProbabilitiesSchema.nullable().safeParse(json.value).data ?? null)
+      : null,
   };
 }
 
@@ -417,6 +394,17 @@ export async function modelSettings(): Promise<ModelSettings> {
       severityPrompt === "" ? DEFAULT_SEVERITY_PROMPT : severityPrompt,
     updatedAt: Temporal.Instant.fromEpochMilliseconds(updatedAtMs),
   };
+}
+
+/**
+ * The saved model as triage/classify.ts calls it (read now, so a save
+ * applies at once). It lives here, not there, so that classify.ts never
+ * imports this module: this module runs the triage (`saveReport`), and
+ * classify.ts stays a plain function of its endpoint, with no import cycle.
+ */
+export async function savedEndpoint(): Promise<ModelEndpoint> {
+  const { baseUrl, apiKey, model, severityPrompt } = await modelSettings();
+  return { baseUrl, apiKey, model, prompt: severityPrompt };
 }
 
 /** Changes the given settings, keeps the rest, and notifies. */

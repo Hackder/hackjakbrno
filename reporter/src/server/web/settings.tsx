@@ -203,7 +203,7 @@ function ModelSettingsForm({
           {modelTest?.ok === true && (
             <output class="block">
               <p class="mt-3 text-sm">{`Navržená priorita: ${modelTest.value.priority}`}</p>
-              <ProbabilityPanel result={modelTest.value} />
+              <ProbabilityPanel {...modelTest.value} />
             </output>
           )}
           {modelTest?.ok === false && (

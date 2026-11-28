@@ -24,6 +24,7 @@ import {
   modelSettings,
   readReportEventsGzip,
   saveModelSettings,
+  savedEndpoint,
   setFinalPriority,
 } from "../state.ts";
 import { classifySample } from "../triage/classify.ts";
@@ -408,7 +409,7 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
   // Runs the saved model on a sample report; the result shows on this tab.
   app.post("/actions/model-settings/test", async (context) => {
     const session = await viewSessionOf(context.req);
-    const result = await classifySample();
+    const result = await classifySample(await savedEndpoint());
     mutateView(session, (view) => {
       if (view.page.kind === "settings") {
         view.page.modelTest = result;

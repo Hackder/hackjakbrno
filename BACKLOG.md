@@ -44,6 +44,11 @@ plan changes. Move items to "Done" (or delete them) once they land.
   CSP could block the frame. Researched replacement: `pdfjs-dist` viewer
   components in an extension page (`reader.html`, web-accessible) iframed
   into the window, real worker there, Preact toolbar over `postMessage`.
+- **IRIS without the developer endpoint.** The similar-report client
+  (`reporter/src/server/iris.ts`) sends SQL to Atelier's `/action/query`,
+  a developer endpoint that needs the `%Development` privilege. For a real
+  deployment replace it with a small `%CSP.REST` class and an IRIS user
+  limited to SELECT/INSERT on `Similarity.Report`.
 
 ## Ideas (unplanned)
 

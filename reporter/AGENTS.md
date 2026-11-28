@@ -42,9 +42,18 @@ the replay). Follow the root
   it; the container `reporter-iris` answers on http://127.0.0.1:52790
   (`_SYSTEM` / `SYS`, the image's defaults, unexpired at build; the
   setting's defaults). No volume: the index is derived from SQLite, and
-  `docker stop`/`start` keeps it. After `docker rm reporter-iris` the
-  index is empty but SQLite still says indexed: `UPDATE reports SET
-  similarity_indexed = 0` re-indexes everything on the next retry pass.
+  `docker stop`/`start` keeps it. Each report is stored in
+  `Similarity.Report` (`iris/setup.sql`) as its error signature (the latest
+  console error and failed request, normalised), its description and its
+  errors, the last two embedded apart; one query ranks the others: the same
+  signature first ("stejná chyba"), then the closer of words-to-words and
+  errors-to-errors, plus 0.05 for the same screen, from 0.6
+  (`src/server/similarity.ts`). After `setup.sql` changes, re-run
+  `start.sh`: it replaces the container when the image changed, and the new
+  index is empty while SQLite still says indexed, so run `UPDATE reports SET
+  similarity_indexed = 0` on the reporter's database (it prints this); the
+  next retry pass re-indexes everything. Until then indexing and the panel
+  fail with one quiet warning line each (an old table: "not found").
   IRIS takes ~0.5 GB idle and ~0.85 GB more per process that has embedded
   (the web gateway keeps at most two, `iris/Dockerfile`).
 

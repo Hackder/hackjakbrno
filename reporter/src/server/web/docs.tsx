@@ -3,6 +3,7 @@ import { raw } from "hono/html";
 import type { PropsWithChildren } from "hono/jsx";
 import type { SearchResult } from "../../shared/manuals.ts";
 import type { Account, DocumentInfo, DocumentMeta } from "../state.ts";
+import { Badge } from "./components/badge.tsx";
 import {
   Button,
   FilePicker,
@@ -156,6 +157,52 @@ function hitHref(manual: DocumentInfo, anchor: string): string {
     return page;
   }
   return manual.format === "pdf" ? `${page}?${anchor}` : `${page}#${anchor}`;
+}
+
+/**
+ * Where a manual's file stands in the search, quiet; nothing for a manual
+ * without one ("bez souboru" says it). The page is live, so it changes as
+ * the indexing goes on.
+ */
+function IndexingBadge({ manual }: { manual: DocumentInfo }) {
+  const { indexing } = manual;
+  if (indexing === null) {
+    return null;
+  }
+  switch (indexing.state) {
+    case "pending":
+      return (
+        <Badge
+          variant="outline"
+          icon="hourglass"
+          title="Návod se ukládá do vyhledávání"
+        >
+          Indexuje se
+        </Badge>
+      );
+    case "indexed":
+      return (
+        <Badge
+          variant="outline"
+          icon="check-circle"
+          title="Návod je ve vyhledávání"
+        >
+          Ve vyhledávání
+        </Badge>
+      );
+    case "failed":
+      return (
+        <Badge
+          variant="danger"
+          icon="warning-circle"
+          title={`Do vyhledávání se nedostal, zkusí se znovu: ${indexing.reason}`}
+        >
+          Chyba indexování
+        </Badge>
+      );
+    default:
+      return indexing satisfies never;
+  }
 }
 
 /** A manual's format as an icon; `class` sizes it. */
@@ -361,7 +408,12 @@ function BranchView({
             leading={<FileIcon manual={manual} class="text-base" />}
             title={manual.title}
             marked={result !== undefined}
-            meta={<span>{fileLabel(manual)}</span>}
+            meta={
+              <>
+                {view.admin && <IndexingBadge manual={manual} />}
+                <span>{fileLabel(manual)}</span>
+              </>
+            }
           >
             {hit !== undefined && (
               <a

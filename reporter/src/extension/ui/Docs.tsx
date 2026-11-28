@@ -393,10 +393,8 @@ function SearchResults({
                 class="snippet"
                 onClick={(event) => onOpen(event.currentTarget.id, manual, hit)}
               >
-                {hit.label === "" ? (
-                  <span />
-                ) : (
-                  <span class="page-chip" title={hit.label}>
+                {hit.label !== "" && (
+                  <span class="snippet__label" title={hit.label}>
                     {hit.label}
                   </span>
                 )}

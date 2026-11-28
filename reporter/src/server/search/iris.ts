@@ -43,16 +43,37 @@ const AnswerSchema = z.object({
 });
 
 /**
+ * The last call sent: IRIS's web server answers concurrent calls one after
+ * another, each about a second later than the one before (measured: three
+ * at once took 0, 1 and 2 s, in sequence 5-60 ms each), so calls wait for
+ * the previous one instead.
+ */
+let previous: Promise<unknown> = Promise.resolve();
+
+/**
  * Runs one SQL statement with `?` parameters and returns its rows parsed
- * by `row` (none for a statement that is not a query). Throws when IRIS
- * does not answer within the timeout, refuses the login or reports an SQL
- * error.
+ * by `row` (none for a statement that is not a query), after the calls
+ * before it. Throws when IRIS does not answer within the timeout, refuses
+ * the login or reports an SQL error.
  */
 export async function irisQuery<T>(
-  { url, user, password, timeoutMs }: IrisConnection,
+  connection: IrisConnection,
   row: z.ZodType<T>,
   query: string,
   parameters: (string | number)[] = [],
+): Promise<T[]> {
+  const call = previous
+    .catch(() => undefined)
+    .then(() => sendQuery(connection, row, query, parameters));
+  previous = call;
+  return call;
+}
+
+async function sendQuery<T>(
+  { url, user, password, timeoutMs }: IrisConnection,
+  row: z.ZodType<T>,
+  query: string,
+  parameters: (string | number)[],
 ): Promise<T[]> {
   const response = await fetch(
     `${url.replace(/\/$/, "")}/api/atelier/v1/${NAMESPACE}/action/query`,

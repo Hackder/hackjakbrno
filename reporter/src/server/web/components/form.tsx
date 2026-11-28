@@ -3,6 +3,7 @@ import type { JSX } from "hono/jsx/jsx-runtime";
 import { cn, exhaustiveCheck } from "../../utils.ts";
 import type { Busy } from "../post.ts";
 import type { FormState } from "../session.ts";
+import { Badge } from "./badge.tsx";
 import { BusyIcon, BusyLabel } from "./busy.tsx";
 import { Icon, type IconKind } from "./icon.tsx";
 import { SEGMENT, Segmented } from "./segmented.tsx";
@@ -151,13 +152,20 @@ function Field({
       <span class="text-xs font-medium">{label}</span>
       {children}
       {hint !== undefined && <span class="text-fg-3 text-2xs">{hint}</span>}
-      {error !== undefined && (
-        <span class="text-danger text-2xs flex items-center gap-1" role="alert">
-          <Icon icon="warning-circle" class="text-xs" aria-hidden="true" />
-          {error}
-        </span>
-      )}
+      <FieldError error={error} />
     </label>
+  );
+}
+
+function FieldError({ error }: { error: string | undefined }) {
+  if (error === undefined) {
+    return null;
+  }
+  return (
+    <span class="text-danger text-2xs flex items-center gap-1" role="alert">
+      <Icon icon="warning-circle" class="text-xs" aria-hidden="true" />
+      {error}
+    </span>
   );
 }
 
@@ -217,24 +225,60 @@ export function TextField({
   );
 }
 
-/** A multi-line field; keeps what the user types like <TextField>. */
+/**
+ * A multi-line field (a prompt), collapsed to one row: its label and hint
+ * and whether its value is `edited` or the default. The row opens it in
+ * place (a native <details>); closed, its textarea is still in the form and
+ * sent. A morph keeps it open or closed as the user left it, and keeps what
+ * they type like <TextField>; with an error it renders open.
+ */
 export function TextArea({
+  label,
+  hint,
+  error,
   name,
   value,
   rows,
-  ...field
-}: FieldProps & { name: string; value: string; rows: number }) {
+  edited,
+}: FieldProps & {
+  name: string;
+  value: string;
+  rows: number;
+  edited: boolean;
+}) {
+  const invalid = error !== undefined;
   return (
-    <Field {...field}>
-      <textarea
-        name={name}
-        rows={rows}
-        aria-invalid={field.error !== undefined}
-        class={cn(CONTROL, "py-2 font-mono text-xs leading-relaxed")}
-      >
-        {value}
-      </textarea>
-    </Field>
+    <details
+      open={invalid}
+      data-preserve-attr={invalid ? undefined : "open"}
+      class="group border-line rounded-lg border"
+    >
+      <summary class="hover:bg-subtle/60 focus-visible:outline-accent flex cursor-pointer list-none items-center gap-3 rounded-lg px-3 py-2.5 transition-colors duration-150 group-open:rounded-b-none focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-details-marker]:hidden">
+        <Icon
+          icon="caret-right"
+          aria-hidden="true"
+          class="text-fg-3 shrink-0 text-xs transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none"
+        />
+        <span class="mr-auto">
+          <RowLabel label={label} hint={hint} />
+        </span>
+        <Badge variant={edited ? "accent" : "neutral"}>
+          {edited ? "Upraveno" : "Výchozí"}
+        </Badge>
+      </summary>
+      <div class="flex flex-col gap-1.5 px-3 pt-1 pb-3">
+        <textarea
+          name={name}
+          rows={rows}
+          aria-label={label}
+          aria-invalid={invalid}
+          class={cn(CONTROL, "py-2 font-mono text-xs leading-relaxed")}
+        >
+          {value}
+        </textarea>
+        <FieldError error={error} />
+      </div>
+    </details>
   );
 }
 

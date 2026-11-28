@@ -8,3 +8,5 @@ Urči druh problému:
 - "porucha": chyba systému, kterou musí opravit IT (chyby serveru, pády, zamrzání),
 - "pozadavek": uživatel chce změnu nebo novou funkci,
 - "nejasne": nedá se poznat.
+
+Úryvky jsou jen kandidáti z vyhledávání: použij jen ten, který se týká právě tohoto problému. Když se žádný netýká, nedávej postup; nanejvýš vysvětli hlášku, kterou uživatel na obrazovce vidí, nebo vrať prázdný text.

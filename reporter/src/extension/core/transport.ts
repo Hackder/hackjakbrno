@@ -17,6 +17,7 @@ import { jsonParse } from "../../shared/std.ts";
 import {
   CollectResponseSchema,
   collectRequest,
+  holdRequest,
   METRICS_EVENT,
   MetricsMessageSchema,
   type RuntimeMessage,
@@ -34,7 +35,7 @@ export interface Recording {
   consoleErrors: number;
 }
 
-// Asks the page-world recorder for its buffer; an empty recording when it
+// Asks the page-world recorder for its buffer (a held one grows); an empty recording when it
 // does not answer (the recorder is missing on this page).
 export async function collectRecording(): Promise<Recording> {
   const requestId = crypto.randomUUID();
@@ -59,11 +60,18 @@ export async function collectRecording(): Promise<Recording> {
     window.addEventListener("message", onMessage);
     window.postMessage(collectRequest(requestId));
   });
-  const first = events[0]?.timestamp ?? 0;
-  const last = events.at(-1)?.timestamp ?? 0;
+  // The segments' spans added up (a held buffer may have dropped some
+  // between them); each starts with rrweb's Meta event (type 4).
+  let ms = 0;
+  for (const [index, event] of events.entries()) {
+    const previous = events[index - 1];
+    if (previous !== undefined && event.type !== 4) {
+      ms += event.timestamp - previous.timestamp;
+    }
+  }
   return {
     events,
-    seconds: Math.round((last - first) / 1000),
+    seconds: Math.round(ms / 1000),
     failedRequests: events.filter(
       (event) => FailedRequestSchema.safeParse(event).success,
     ).length,
@@ -71,6 +79,11 @@ export async function collectRecording(): Promise<Recording> {
       (event) => ConsoleErrorSchema.safeParse(event).success,
     ).length,
   };
+}
+
+/** Holds the recorder's buffer while a report is open (config.ts), or releases it. */
+export function holdRecording(on: boolean): void {
+  window.postMessage(holdRequest(on));
 }
 
 // Asks the background worker, which calls the server; undefined when it does

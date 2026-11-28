@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./icons.tsx";
 
 // Chameleon's window frame (its WindowFrame/Modal): a title bar to drag it
-// by, with tabs, maximize and close buttons, and edges and corners to resize
-// it from. Only the user moves or resizes it; its top-left corner is its
+// by, with tabs, minimize, maximize and close buttons, and edges and corners
+// to resize it from. Only the user moves or resizes it; its top-left corner is its
 // anchor. Hidden, it keeps its content, place and size.
 
 interface WindowProps {
@@ -13,8 +13,12 @@ interface WindowProps {
   shown: boolean;
   /** The title bar's content: the tabs. */
   bar: ComponentChildren;
-  /** Close button and Esc; without it the close button is disabled. */
+  /** Minimize button. */
+  onMinimize: () => void;
+  /** Close button; without it the button is disabled. */
   onClose: (() => void) | undefined;
+  /** Esc, from anywhere in the window. */
+  onEscape: () => void;
   /** Ctrl/⌘+Enter, from anywhere in the window. */
   onSubmit: (() => void) | undefined;
   children: ComponentChildren;
@@ -67,7 +71,9 @@ export function Window({
   label,
   shown,
   bar,
+  onMinimize,
   onClose,
+  onEscape,
   onSubmit,
   children,
 }: WindowProps) {
@@ -89,14 +95,14 @@ export function Window({
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // Esc closes, Ctrl/⌘+Enter submits. (Chameleon's own dialogs ignore Esc;
-  // ours keep it so they are quick to dismiss.)
+  // Esc for the window's owner, Ctrl/⌘+Enter submits. (Chameleon's own
+  // dialogs ignore Esc; ours keep it so they are quick to get out of the way.)
   useEffect(() => {
     const element = ref.current;
     function onKeyDown(event: KeyboardEvent) {
       const modifier = event.ctrlKey || event.metaKey;
       if (event.key === "Escape") {
-        onClose?.();
+        onEscape();
       } else if (event.key === "Enter" && modifier && onSubmit !== undefined) {
         event.preventDefault();
         onSubmit();
@@ -104,7 +110,7 @@ export function Window({
     }
     element?.addEventListener("keydown", onKeyDown);
     return () => element?.removeEventListener("keydown", onKeyDown);
-  }, [onClose, onSubmit]);
+  }, [onEscape, onSubmit]);
 
   // Moves the window (title bar) or one of its edges (grips) with the
   // pointer, within the viewport and never below the minimum size.
@@ -206,6 +212,15 @@ export function Window({
         <button
           type="button"
           class="titlebar__button"
+          aria-label="Minimalizovat"
+          title="Minimalizovat (Esc), rozepsané hlášení zůstane"
+          onClick={onMinimize}
+        >
+          <Icon name="minimize" size={16} />
+        </button>
+        <button
+          type="button"
+          class="titlebar__button"
           aria-label={maximized ? "Obnovit" : "Zvětšit"}
           title={maximized ? "Obnovit velikost" : "Zvětšit na celou obrazovku"}
           onClick={() => setMaximized(!maximized)}
@@ -216,7 +231,7 @@ export function Window({
           type="button"
           class="titlebar__button titlebar__close"
           aria-label="Zavřít"
-          title="Zavřít (Esc)"
+          title="Zavřít"
           disabled={onClose === undefined}
           onClick={onClose}
         >

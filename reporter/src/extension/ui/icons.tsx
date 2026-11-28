@@ -10,6 +10,7 @@ const ICONS = {
   docs: "M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2ZM4 20a2 2 0 0 0 2 1h13v-3",
   file: "M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7ZM14 3v4h4M9 13h6M9 17h4",
   chevron: "m9 6 6 6-6 6",
+  minimize: "M6 17h12",
   maximize: "M5 5h14v14H5Z",
   restore: "M8 8h11v11H8ZM5 16V5h11",
   search: "M11 4.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13ZM16 16l4.5 4.5",

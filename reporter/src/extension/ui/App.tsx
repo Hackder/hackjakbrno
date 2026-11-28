@@ -1,11 +1,11 @@
 import type { ComponentChildren, RefObject } from "preact";
-import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { NIS_MENU, SEGMENT_MS } from "../core/config.ts";
 import {
-  cancelDictation,
+  discard,
   type Draft,
-  hide,
+  minimize,
   type ReportState,
   setDraft,
   show,
@@ -61,6 +61,8 @@ function useMenuWidth(dock: RefObject<HTMLElement | null>) {
 const SUBMIT_KEY = `${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl"}↵`;
 // A report holds one to two recorder segments.
 const RECORDING_HINT = `IT dostane záznam posl. ${String((2 * SEGMENT_MS) / 1000)} s`;
+// Closing asks first when the report has text or has been open this long.
+const CONFIRM_AFTER_MS = 5000;
 
 export function App() {
   const state = useStoreState();
@@ -68,7 +70,9 @@ export function App() {
   const docsEntry = useRef<HTMLButtonElement>(null);
   const reportEntry = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const { shown, tab, report } = state;
+  const { shown, tab, report, dictation } = state;
+  // Closing a report with something in it asks first, in the report tab.
+  const [confirming, setConfirming] = useState(false);
   useMenuWidth(dock);
 
   // F1 opens the manuals, or focuses their search; only when the page did
@@ -97,23 +101,71 @@ export function App() {
     };
   }, []);
 
-  // Closing drops a running dictation first. Then it hides the window and
-  // gives focus back to the entry of its tab.
-  function close() {
-    if (cancelDictation()) {
-      return;
+  // Both give focus back to the entry of the window's tab.
+  function hideWindow(close: boolean) {
+    setConfirming(false);
+    if (close) {
+      discard();
+    } else {
+      minimize();
     }
-    hide();
     (tab === "docs" ? docsEntry : reportEntry).current?.focus();
+  }
+
+  // Close (×, Zrušit) drops the report and its recording; it asks first
+  // when there is text or more than a few seconds of showing the problem.
+  function close() {
+    const draft =
+      report.status === "editing" || report.status === "failed"
+        ? report.draft
+        : undefined;
+    const hasText = draft !== undefined && draft.message.trim() !== "";
+    const recorded =
+      draft !== undefined &&
+      performance.now() - draft.opened > CONFIRM_AFTER_MS;
+    const worthKeeping = hasText || recorded;
+    if (worthKeeping && !confirming) {
+      show("report");
+      setConfirming(true);
+    } else {
+      hideWindow(true);
+    }
+  }
+
+  // Esc only minimizes: a stray key must not lose a report, and a running
+  // dictation goes on while the user shows the problem. In the
+  // confirmation it goes back to the report.
+  function escape() {
+    if (confirming) {
+      setConfirming(false);
+    } else {
+      hideWindow(false);
+    }
   }
 
   function toggle(entry: Tab) {
     if (shown && tab === entry) {
-      hide();
+      hideWindow(false);
     } else {
       show(entry);
     }
   }
+
+  // A report in progress (also while minimized) and a live dictation show
+  // on the dock entry.
+  const drafting = report.status !== "idle" && report.status !== "sent";
+  const dictating =
+    dictation.status === "listening" || dictation.status === "transcribing";
+  let reportStatus: string | undefined;
+  if (dictating) {
+    reportStatus = "Diktuje se…";
+  } else if (drafting) {
+    reportStatus = "Rozepsané hlášení";
+  }
+  const reportLabel =
+    reportStatus === undefined
+      ? "Nahlásit problém"
+      : `Nahlásit problém: ${reportStatus}`;
 
   return (
     <>
@@ -144,15 +196,24 @@ export function App() {
             </button>
           </div>
         }
+        onMinimize={() => hideWindow(false)}
         onClose={report.status === "sending" ? undefined : close}
+        onEscape={escape}
         onSubmit={
-          tab === "report" && report.status === "editing"
+          tab === "report" && report.status === "editing" && !confirming
             ? () => void submit()
             : undefined
         }
       >
         <div class="tabpanel" role="tabpanel" hidden={tab !== "report"}>
-          <ReportContent report={report} onClose={close} />
+          {confirming ? (
+            <ConfirmDiscard
+              onBack={() => setConfirming(false)}
+              onDiscard={close}
+            />
+          ) : (
+            <ReportContent report={report} onClose={close} />
+          )}
         </div>
         <div class="tabpanel" role="tabpanel" hidden={tab !== "docs"}>
           <Docs
@@ -183,17 +244,27 @@ export function App() {
           type="button"
           class="dock-button"
           aria-expanded={shown && tab === "report"}
-          aria-label="Nahlásit problém"
-          title="Nahlásit problém"
+          aria-label={reportLabel}
+          title={reportLabel}
           onClick={() => toggle("report")}
         >
           <span class="dock-button__icon">
             <Icon name="report" size={30} />
-            <span class="dock-button__dot" title="Záznam obrazovky běží" />
+            {dictating ? (
+              <span class="dock-button__live">
+                <Icon name="mic" size={12} />
+              </span>
+            ) : (
+              <span
+                class={`dock-button__dot${drafting ? " dock-button__dot--draft" : ""}`}
+              />
+            )}
           </span>
           <span>
             <b>Nahlásit problém</b>
-            <small>{RECORDING_HINT}</small>
+            <small class={dictating ? "dock-button__status--live" : undefined}>
+              {reportStatus ?? RECORDING_HINT}
+            </small>
           </span>
         </button>
       </nav>
@@ -281,6 +352,15 @@ function ReportForm({ draft, sending, onClose }: ReportFormProps) {
   );
 }
 
+/** Seconds as "42 s" or "3 min 05 s". */
+function duration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return minutes === 0
+    ? `${String(rest)} s`
+    : `${String(minutes)} min ${String(rest).padStart(2, "0")} s`;
+}
+
 interface AttachmentsProps {
   draft: Draft;
 }
@@ -304,7 +384,7 @@ function Attachments({ draft }: AttachmentsProps) {
           Záznam obrazovky
           <span class="meta">
             {recording.events.length > 0
-              ? `posledních ${String(recording.seconds)} s`
+              ? `${duration(recording.seconds)}, nahrává se dál`
               : "není k dispozici"}
           </span>
         </li>
@@ -330,6 +410,34 @@ function Attachments({ draft }: AttachmentsProps) {
         </li>
       </ul>
     </section>
+  );
+}
+
+interface ConfirmDiscardProps {
+  onBack: () => void;
+  onDiscard: () => void;
+}
+
+function ConfirmDiscard({ onBack, onDiscard }: ConfirmDiscardProps) {
+  const ref = useFocusOnMount<HTMLButtonElement>();
+  return (
+    <div class="pane">
+      <Result tone="error">
+        <h3>Zahodit rozepsané hlášení?</h3>
+        <p>
+          Napsaný text i záznam obrazovky se ztratí. Okno můžete místo toho
+          minimalizovat (Esc) a hlášení dokončit později.
+        </p>
+      </Result>
+      <div class="actions">
+        <button type="button" class="btn btn--orange" onClick={onDiscard}>
+          Zahodit
+        </button>
+        <button ref={ref} type="button" class="btn" onClick={onBack}>
+          Zpět k hlášení <kbd>Esc</kbd>
+        </button>
+      </div>
+    </div>
   );
 }
 

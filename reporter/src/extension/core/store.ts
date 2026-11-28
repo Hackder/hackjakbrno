@@ -10,6 +10,7 @@ import {
 } from "./dictation.ts";
 import {
   collectRecording,
+  holdRecording,
   loadConfig,
   type Recording,
   sendReport,
@@ -22,7 +23,10 @@ export type DraftFields = Pick<ReportInput, keyof typeof EMPTY_FIELDS>;
 
 /** The report being written: everything but the events, which the recording holds. */
 export interface Draft extends Omit<ReportInput, "events"> {
+  /** The recorder's held buffer, as last collected. */
   recording: Recording;
+  /** performance.now() when the report was opened. */
+  opened: number;
 }
 
 export type ReportState =
@@ -99,16 +103,37 @@ export function show(tab: Tab) {
   setState({ shown: true, tab, screen: screenTitle() });
   if (tab === "report" && state.report.status === "idle") {
     void startReport();
+  } else {
+    void refreshRecording();
   }
 }
 
 /**
- * Hides the window, keeping the manuals as they were; not while a report is
- * being sent. The report is dropped: the next one needs a fresh recording.
+ * Hides the window and keeps everything: the report, its recording and a
+ * running dictation. A sent report's confirmation is done with.
  */
-export function hide() {
+export function minimize() {
+  setState({
+    shown: false,
+    report: state.report.status === "sent" ? { status: "idle" } : state.report,
+  });
+}
+
+/**
+ * Hides the window and drops the report: the dictation stops and the
+ * recorder goes back to its rolling buffer. Not while it is being sent.
+ */
+export function discard() {
   if (state.report.status !== "sending") {
-    cancelDictation();
+    // A dictation still starting sees it is off and stops itself.
+    const { dictation } = state;
+    if (
+      dictation.status === "listening" ||
+      dictation.status === "transcribing"
+    ) {
+      dictation.take.cancel();
+    }
+    holdRecording(false);
     setState({
       shown: false,
       report: { status: "idle" },
@@ -117,19 +142,21 @@ export function hide() {
   }
 }
 
-// The recording and the page are taken right away: the problem happened just
-// before the click, and typing must not push it out of the buffer. The
+// The recorder holds its buffer from the click on: the problem happened just
+// before it, and the user may go on showing it in the NIS while writing. The
 // server's config comes meanwhile, so the form shows the allowed dictation
-// at once. Hiding while the recording is collected cancels the report.
+// at once. Discarding while the recording is collected cancels the report.
 async function startReport() {
   const opening: ReportState = { status: "opening" };
   setState({ report: opening });
+  holdRecording(true);
   // Everything attached automatically, captured with the recording.
   const page = {
     pageUrl: location.href,
-    pageTitle: document.title,
+    pageTitle: screenTitle(),
     userAgent: navigator.userAgent,
   };
+  const opened = performance.now();
   const [recording, config] = await Promise.all([
     collectRecording(),
     loadConfig(),
@@ -143,8 +170,30 @@ async function startReport() {
           : EngineNameSchema.options.filter((name) => allowed[name]),
       report: {
         status: "editing",
-        draft: { ...EMPTY_FIELDS, ...page, recording },
+        draft: { ...EMPTY_FIELDS, ...page, recording, opened },
       },
+    });
+  }
+}
+
+// While the form is shown, what it says about the recording follows the
+// recorder's growing buffer.
+const RECORDING_REFRESH_MS = 2000;
+setInterval(() => void refreshRecording(), RECORDING_REFRESH_MS);
+
+async function refreshRecording() {
+  const { report } = state;
+  if (!state.shown || report.status !== "editing") {
+    return;
+  }
+  const recording = await collectRecording();
+  const current = state.report;
+  if (
+    current.status === "editing" &&
+    current.draft.opened === report.draft.opened
+  ) {
+    setState({
+      report: { ...current, draft: { ...current.draft, recording } },
     });
   }
 }
@@ -169,15 +218,19 @@ export async function submit() {
   if (dictating) {
     return;
   }
-  const { draft } = report;
-  const sending: ReportState = { status: "sending", draft };
+  // The recording up to now; once the report is in, the recorder lets go.
+  const sending: ReportState = { status: "sending", draft: report.draft };
   setState({ report: sending });
-  const { recording, ...fields } = draft;
+  const draft = { ...report.draft, recording: await collectRecording() };
+  const { recording, opened: _, ...fields } = draft;
   const result = await sendReport({
     ...fields,
     message: fields.message.trim(),
     events: recording.events,
   });
+  if (result.ok) {
+    holdRecording(false);
+  }
   if (state.report === sending) {
     setState({
       report: result.ok
@@ -324,22 +377,4 @@ export async function toggleDictation() {
     case "transcribing":
       return;
   }
-}
-
-/** Drops a running dictation; the text it gave stays. False when none runs. */
-export function cancelDictation(): boolean {
-  const { dictation } = state;
-  switch (dictation.status) {
-    case "off":
-    case "failed":
-      return false;
-    case "listening":
-    case "transcribing":
-      dictation.take.cancel();
-      break;
-    case "starting":
-      break;
-  }
-  setState({ dictation: { status: "off" } });
-  return true;
 }

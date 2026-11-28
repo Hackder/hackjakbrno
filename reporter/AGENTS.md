@@ -226,7 +226,11 @@ core/config.ts      the one config: NIS origins, server URL (match patterns
                     derive from both), UI tag, recorder buffer bounds
 core/store.ts       report state machine and its actions; the draft is
                     assembled in startReport() (auto-attached data: page,
-                    recording) and submit()
+                    recording) and submit(). minimize() (title bar,
+                    Esc, the dock entry) keeps the draft, the held
+                    recording and a dictation; discard() (×, Zrušit;
+                    App.tsx asks first when there is text or > 5 s) drops
+                    them; a sent report releases the recording
 core/transport.ts   collects the recorder's buffer, sends the report,
                     forwards the recorder's metrics to the background
 core/http-source.ts the HTTP metric source: wraps fetch/XHR, one event per
@@ -247,18 +251,21 @@ core/dictation.ts   the dictation engines behind the form's switch (Listener,
                     server transcribe each in order; dictation-google.ts is
                     Chrome's Web Speech API (Google's servers), restarted
                     when Chrome ends it. Both use the NIS page's microphone
-                    permission. Esc/Zrušit first drops a running dictation,
-                    then closes the window
+                    permission. It keeps running while the window is
+                    minimized (the dock entry shows it live); closing the
+                    report drops it
 ui/                 Preact only: reads the store, calls its actions.
                     Window.tsx is Chameleon's window frame (tabs, drag,
-                    resize, maximize, close, Esc; top-left anchored, only
-                    the user moves or resizes it, no transitions), App.tsx
+                    resize, minimize, maximize, close, Esc; top-left
+                    anchored, only the user moves or resizes it, no transitions), App.tsx
                     the two dock entries, the tabs, F1 and the report tab,
                     Docs.tsx the Návody tab (stays mounted while hidden, so
                     it keeps its state), Dictation.tsx the dictation under
                     the text box, useStoreState.ts, icons.tsx, styles.css
 entrypoints/recorder.content.ts    MAIN world, document_start: rrweb +
-                    console plugin, rolling buffer of two segments; HTTP
+                    console plugin, rolling buffer of two segments, held
+                    while a report is open (pre-roll + everything after,
+                    bounded by HELD_MAX_MS, see config.ts); HTTP
                     metric events go to the replay (`network` custom
                     events) and, with the page's context, to a metrics
                     buffer posted out every 10 s

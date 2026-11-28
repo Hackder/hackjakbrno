@@ -158,6 +158,45 @@ kbd {
 .dock-button[aria-expanded="true"] .dock-button__dot {
   box-shadow: 0 0 0 2px var(--sidebar-active);
 }
+/* A report in progress: the quiet marker; a live dictation: a red mic
+   badge that pulses gently (static with reduced motion). */
+.dock-button__dot--draft {
+  background: #fff;
+}
+.dock-button__live {
+  position: absolute;
+  top: -2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: #fff;
+  background: #e5484d;
+  box-shadow: 0 0 0 2px var(--sidebar);
+  animation: live-pulse 1.6s ease-in-out infinite alternate;
+}
+.dock-button[aria-expanded="true"] .dock-button__live {
+  box-shadow: 0 0 0 2px var(--sidebar-active);
+}
+.dock-button__live .icon {
+  stroke-width: 2.4;
+}
+@keyframes live-pulse {
+  to {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-button__live {
+    animation: none;
+  }
+}
+.dock-button small.dock-button__status--live {
+  font-weight: 500;
+  color: #fff;
+}
 .dock-button b {
   display: block;
   font-weight: 500;

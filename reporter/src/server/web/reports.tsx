@@ -658,6 +658,36 @@ export function ReportPage({
               />
             </Panel>
           )}
+          {report.hint?.status === "hint" && (
+            <Panel class="mt-6 p-4 sm:p-5">
+              <h2 class="text-sm font-medium">Uživateli bylo navrženo</h2>
+              <p class="mt-2 max-w-3xl text-sm text-pretty">
+                {report.hint.text}
+              </p>
+              {report.hint.steps.length > 0 && (
+                <ol class="text-fg-2 mt-2 max-w-3xl list-decimal pl-5 text-xs">
+                  {report.hint.steps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ol>
+              )}
+              {report.hint.manuals.length > 0 && (
+                <p class="text-fg-2 mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+                  {report.hint.manuals.map((manual) => (
+                    <a
+                      key={manual.url}
+                      href={manual.url}
+                      class="text-accent hover:underline"
+                    >
+                      {manual.label === ""
+                        ? manual.title
+                        : `${manual.title}, ${manual.label}`}
+                    </a>
+                  ))}
+                </p>
+              )}
+            </Panel>
+          )}
           <div class="mt-6 grid items-start gap-6 lg:grid-cols-2">
             <Panel class="p-4 sm:p-5">
               <h2 class="text-sm font-medium">Kontext</h2>

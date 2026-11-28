@@ -83,6 +83,8 @@ interface ChatRequest {
   max_tokens: number;
   logprobs?: boolean;
   top_logprobs?: number;
+  /** A JSON object as the answer (../hint.ts). */
+  response_format?: { type: "json_object" };
 }
 
 /**

@@ -22,7 +22,10 @@ import { transcribe } from "./transcribe.ts";
 // background and reaches the portal over its stream. Reporting never waits
 // for, or fails with, the model (D9).
 
-/** A report is under 1 MB of JSON (10-20 s of replay); ample headroom. */
+/**
+ * A report's replay is a few MB of JSON at most; its images (shared/report.ts)
+ * up to 5 x 5 MB, ~34 MB as base64. Room for both.
+ */
 const REPORT_BODY_LIMIT = 50 * 1024 * 1024;
 /** A dictation part (at most 20 s of webm/opus) is under 400 KB. */
 const AUDIO_LIMIT = 1024 * 1024;
@@ -72,6 +75,14 @@ export const api = new Hono()
     sValidator("json", ReportInputSchema, rejectInvalid("Neplatné hlášení")),
     async (context) => {
       const input = context.req.valid("json");
+      if (
+        input.attachments.length > 0 &&
+        !(await settings()).reports.attachments
+      ) {
+        throw new HTTPException(400, {
+          message: "Přílohy jsou vypnuté. Odešlete hlášení bez obrázků.",
+        });
+      }
       const id = await saveReport(input, identityOf(context.req));
       return context.json({ id }, 201);
     },
@@ -86,9 +97,10 @@ export const api = new Hono()
   )
   // What the extension follows of the settings; public, read-only.
   .get("/api/config", async (context) => {
-    const { google, whisper } = (await settings()).dictation;
+    const { dictation, reports } = await settings();
     return context.json({
-      dictation: { google, whisper },
+      dictation: { google: dictation.google, whisper: dictation.whisper },
+      attachments: reports.attachments,
     } satisfies ClientConfig);
   })
   // Dictation's Whisper engine: one part of a recording in, its text out.

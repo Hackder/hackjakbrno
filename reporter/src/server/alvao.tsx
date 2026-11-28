@@ -12,7 +12,7 @@ import type { Priority } from "./triage/decision.ts";
 // ticket there, created through its REST API v1.4 by an application
 // account (HTTP Basic). The ticket carries the user's text, the page, the
 // errors, and links to the replay in this portal. The connection and the
-// ticket's fields are settings (sections alvao and tickets), passed in by
+// ticket's fields are settings (system alvao), passed in by
 // state.ts at use time.
 
 /** Errors of each kind listed in the ticket; the replay shows them all. */
@@ -43,6 +43,14 @@ interface CreateTicketRequest {
   priority?: (typeof ALVAO_PRIORITY)[Priority];
 }
 
+/** SD.CreateActRequest (a ticket log item), the fields we fill. */
+interface CreateActRequest {
+  kind: "Note";
+  subject: string;
+  contentHtml: string;
+  attachments: { name: string; contentType: string; contentBytes: string }[];
+}
+
 /** SD.UpdateTicketRequest: only the properties to change. */
 interface UpdateTicketRequest {
   priority: (typeof ALVAO_PRIORITY)[Priority];
@@ -57,7 +65,7 @@ async function call<T>(
   path: string,
   schema: z.ZodType<T>,
   request?:
-    | { method: "POST"; body: CreateTicketRequest }
+    | { method: "POST"; body: CreateTicketRequest | CreateActRequest }
     | { method: "PATCH"; body: UpdateTicketRequest },
 ): Promise<T> {
   const body = request?.body;
@@ -88,7 +96,10 @@ async function call<T>(
 }
 
 /** The ticket's title: the first line of the user's text, else the screen. */
-function ticketName({ message, pageTitle }: ReportInput): string {
+function ticketName({
+  message,
+  pageTitle,
+}: Pick<ReportInput, "message" | "pageTitle">): string {
   const firstLine = message.split("\n", 1)[0]?.trim() ?? "";
   const screen = pageTitle === "" ? "NIS" : pageTitle;
   const name = firstLine === "" ? `Problém v NIS: ${screen}` : firstLine;
@@ -97,7 +108,7 @@ function ticketName({ message, pageTitle }: ReportInput): string {
 
 interface DescriptionProps {
   id: number;
-  report: ReportInput;
+  report: Omit<ReportInput, "attachments">;
   portalUrl: string;
 }
 
@@ -175,29 +186,31 @@ function Description({ id, report, portalUrl }: DescriptionProps) {
  * priority when there is one (else ALVAO's default); returns its id.
  */
 export async function createTicket(
-  { alvao, tickets }: Settings,
+  { alvao }: Settings,
   id: number,
-  report: ReportInput & { suggestedPriority: Priority | null },
+  report: Omit<ReportInput, "attachments"> & {
+    suggestedPriority: Priority | null;
+  },
 ): Promise<number> {
   // OData string literal: a quote is doubled.
-  const query = encodeURIComponent(tickets.requester.replaceAll("'", "''"));
+  const query = encodeURIComponent(alvao.requester.replaceAll("'", "''"));
   const [requester] = await call(
     alvao,
     `/users/suggestRequesters(query='${query}')`,
     z.array(PersonSchema),
   );
   if (requester === undefined) {
-    throw new Error(`ALVAO finds no requester "${tickets.requester}"`);
+    throw new Error(`ALVAO finds no requester "${alvao.requester}"`);
   }
   const ticket = await call(alvao, "/tickets", TicketSchema, {
     method: "POST",
     body: {
       requester: { id: requester.id },
-      serviceId: tickets.serviceId,
+      serviceId: alvao.serviceId,
       name: ticketName(report),
       descriptionHtml: String(
         await (
-          <Description id={id} report={report} portalUrl={tickets.portalUrl} />
+          <Description id={id} report={report} portalUrl={alvao.portalUrl} />
         ),
       ),
       ...(report.suggestedPriority !== null && {
@@ -237,4 +250,31 @@ export async function pushPriority(
     body: { priority: wanted },
   });
   return true;
+}
+
+/**
+ * Adds the user's images to ticket `ticketId` as one log item. POST
+ * /tickets/{id}/log with `attachments` ({ name, contentType, contentBytes
+ * in base64 }): ALVAO's CreateRecordInTicketLog in its Power Platform
+ * connector's API definition (the fake ALVAO takes the same), not yet tried
+ * against the hospital's ALVAO.
+ */
+export async function pushAttachments(
+  { alvao }: Settings,
+  ticketId: number,
+  attachments: { name: string; type: string; data: Buffer }[],
+): Promise<void> {
+  await call(alvao, `/tickets/${String(ticketId)}/log`, z.unknown(), {
+    method: "POST",
+    body: {
+      kind: "Note",
+      subject: "Přílohy z hlášení",
+      contentHtml: "<p>Obrázky, které uživatel přiložil k hlášení.</p>",
+      attachments: attachments.map(({ name, type, data }) => ({
+        name,
+        contentType: type,
+        contentBytes: data.toString("base64"),
+      })),
+    },
+  });
 }

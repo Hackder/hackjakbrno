@@ -19,9 +19,11 @@ import {
   findAccount,
   findReport,
   similarReports,
+  listAttachments,
   listReports,
   listUsers,
   metricsByMinute,
+  readAttachment,
   readReportEventsGzip,
   saveSettings,
   savedEndpoint,
@@ -29,10 +31,10 @@ import {
   settings,
 } from "../state.ts";
 import {
-  SECTION_IDS,
-  type SectionId,
+  SYSTEM_IDS,
+  type SystemId,
   fieldsOf,
-  sectionFormSchema,
+  systemFormSchema,
 } from "../settings.ts";
 import { classifySample } from "../triage/classify.ts";
 import { PRIORITIES } from "../triage/decision.ts";
@@ -147,6 +149,7 @@ async function View({
           account={shown}
           report={await findReport(view.page.id)}
           similar={await similarReports(view.page.id)}
+          attachments={await listAttachments(view.page.id)}
           alvaoWebUrl={(await settings()).alvao.webUrl}
         />
       );
@@ -261,9 +264,9 @@ const ReportsQuerySchema = z
     onlyErrors: errors !== undefined,
   }));
 
-/** Which section a settings form saves, from its URL; else a 400. */
-function sectionOf(context: Context<AppEnv>): SectionId {
-  const query = z.enum(SECTION_IDS).safeParse(context.req.query("section"));
+/** Which system a settings form saves, from its URL; else a 400. */
+function systemOf(context: Context<AppEnv>): SystemId {
+  const query = z.enum(SYSTEM_IDS).safeParse(context.req.query("system"));
   if (!query.success) {
     throw new HTTPException(400, { message: "Neznámá část nastavení." });
   }
@@ -389,6 +392,20 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
       "X-Uncompressed-Length": String(events.readUInt32LE(events.length - 4)),
     });
   });
+  /** An image the report came with, for its thumbnail and full view. */
+  app.get("/reports/:id/attachments/:attachmentId", async (context) => {
+    const attachment = await readAttachment(
+      reportId(context.req.param("id")),
+      reportId(context.req.param("attachmentId")),
+    );
+    if (attachment === null) {
+      return context.text("Příloha neexistuje.", 404);
+    }
+    return context.body(new Uint8Array(attachment.data), 200, {
+      "Content-Type": attachment.type,
+      "Cache-Control": "private, max-age=31536000, immutable",
+    });
+  });
   app.get(
     "/metrics",
     async (context) =>
@@ -447,35 +464,35 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
   // and a retry of it (same request id) is not run again.
   app.use("/actions/*", busyActions());
 
-  // A settings section's form (`?section=`); an empty secret keeps the
+  // A settings system's form (`?system=`); an empty secret keeps the
   // stored one.
   app.post("/actions/settings", async (context) => {
     const session = await viewSessionOf(context.req);
-    const section = sectionOf(context);
-    const form = sectionFormSchema(section).safeParse(
+    const system = systemOf(context);
+    const form = systemFormSchema(system).safeParse(
       await readSignals(context.req),
     );
     if (form.success) {
-      await saveSettings(section, form.data);
+      await saveSettings(system, form.data);
     }
     setForm(
       session,
-      section,
+      system,
       form.success ? savedForm() : invalidForm(form.error),
     );
     return context.body(null, 204);
   });
 
   app.post("/actions/settings/remove-secret", async (context) => {
-    const section = sectionOf(context);
+    const system = systemOf(context);
     const field = context.req.query("field");
-    const isSecret = fieldsOf(section).some(
+    const isSecret = fieldsOf(system).some(
       ([name, definition]) => name === field && definition.kind === "secret",
     );
     if (field === undefined || !isSecret) {
       throw new HTTPException(400, { message: "Neznámé pole." });
     }
-    await saveSettings(section, { [field]: "" });
+    await saveSettings(system, { [field]: "" });
     return context.body(null, 204);
   });
 

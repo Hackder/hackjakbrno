@@ -1,4 +1,10 @@
-import { useEffect, useState } from "react";
+import {
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import {
   formatDayMonth,
@@ -34,19 +40,42 @@ export function Shell() {
   const shell = useShell();
   const { windows, activeId, picker } = shell.state;
   const active = windows.find((w) => w.id === activeId) ?? null;
+  const shellRef = useRef<HTMLDivElement>(null);
+  const [sidebarWidth, setSidebarWidth] = useState(storedSidebarWidth);
+  const collapsed = sidebarWidth === SIDEBAR_COLLAPSED;
   return (
-    <div className="shell">
+    <div
+      ref={shellRef}
+      className={collapsed ? "shell is-collapsed" : "shell"}
+      style={{ gridTemplateColumns: `${String(sidebarWidth)}px 1fr` }}
+    >
       <Header window={active} />
       <div className="brand">Chameleon</div>
       <MenuBar />
       <nav className="window-list" aria-label="Otevřená okna">
-        <div className="window-list__menu">
-          <Icon name="dots" size={14} /> MENU
+        <div
+          className="window-list__menu"
+          title={collapsed ? "MENU" : undefined}
+        >
+          <Icon name="dots" size={14} /> <span>MENU</span>
         </div>
         {windows.map((w) => (
-          <WindowListItem key={w.id} window={w} active={w.id === activeId} />
+          <WindowListItem
+            key={w.id}
+            window={w}
+            active={w.id === activeId}
+            collapsed={collapsed}
+          />
         ))}
       </nav>
+      <SidebarResizer
+        shellRef={shellRef}
+        width={sidebarWidth}
+        onResize={(width) => {
+          setSidebarWidth(width);
+          localStorage.setItem(SIDEBAR_KEY, String(width));
+        }}
+      />
       <main className="windows">
         {windows.map((w) => (
           <WindowContext
@@ -69,6 +98,82 @@ export function Shell() {
       )}
       <ErrorDialog />
     </div>
+  );
+}
+
+// The MENU column is resizable from its right edge; dragged narrower than
+// half-way between the collapsed and the minimum width, it collapses to icons.
+const SIDEBAR_KEY = "chameleon.sidebarWidth";
+const SIDEBAR_DEFAULT = 230;
+const SIDEBAR_COLLAPSED = 56;
+const SIDEBAR_MIN = 150;
+const SIDEBAR_MAX = 420;
+
+function sidebarWidthFor(raw: number): number {
+  return raw < (SIDEBAR_COLLAPSED + SIDEBAR_MIN) / 2
+    ? SIDEBAR_COLLAPSED
+    : Math.round(Math.min(Math.max(raw, SIDEBAR_MIN), SIDEBAR_MAX));
+}
+
+function storedSidebarWidth(): number {
+  const stored = Number(localStorage.getItem(SIDEBAR_KEY) ?? SIDEBAR_DEFAULT);
+  return Number.isFinite(stored) ? sidebarWidthFor(stored) : SIDEBAR_DEFAULT;
+}
+
+/**
+ * The drag handle on the MENU column's right edge. While dragging it writes
+ * the width straight onto the shell (like window drags) and commits it on
+ * release; double-click toggles collapsed / default width.
+ */
+function SidebarResizer({
+  shellRef,
+  width,
+  onResize,
+}: {
+  shellRef: RefObject<HTMLDivElement | null>;
+  width: number;
+  onResize: (width: number) => void;
+}) {
+  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    const shell = shellRef.current;
+    if (event.button !== 0 || shell === null) {
+      return;
+    }
+    event.preventDefault();
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    const startX = event.clientX;
+    let next = width;
+    function onMove(move: PointerEvent) {
+      next = sidebarWidthFor(width + move.clientX - startX);
+      shell?.style.setProperty(
+        "grid-template-columns",
+        `${String(next)}px 1fr`,
+      );
+      shell?.classList.toggle("is-collapsed", next === SIDEBAR_COLLAPSED);
+    }
+    function onUp() {
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("pointerup", onUp);
+      handle.removeEventListener("pointercancel", onUp);
+      onResize(next);
+    }
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", onUp);
+    handle.addEventListener("pointercancel", onUp);
+  }
+  return (
+    <div
+      className="sidebar-resizer"
+      aria-hidden="true"
+      title="Táhněte pro změnu šířky menu"
+      onPointerDown={onPointerDown}
+      onDoubleClick={() =>
+        onResize(
+          width === SIDEBAR_COLLAPSED ? SIDEBAR_DEFAULT : SIDEBAR_COLLAPSED,
+        )
+      }
+    />
   );
 }
 
@@ -258,18 +363,24 @@ function windowTitle(
 function WindowListItem({
   window,
   active,
+  collapsed,
 }: {
   window: ShellWindow;
   active: boolean;
+  collapsed: boolean;
 }) {
   const shell = useShell();
   const title = windowTitle(window, usePatient(window.patientId));
   const isCard = screenCatalogue[window.screenId].scope === "patient";
+  // Collapsed, the labels are hidden: the tooltip and the name carry them.
+  const label = collapsed ? [title.name, ...title.lines].join("\n") : undefined;
   return (
     <button
       type="button"
       className="window-list__item"
       aria-current={active}
+      aria-label={label}
+      title={label}
       onClick={() => shell.activate(window.id)}
     >
       <Icon name={isCard ? "idCard" : "monitor"} size={38} />

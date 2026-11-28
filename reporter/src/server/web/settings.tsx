@@ -3,13 +3,13 @@ import { type Device, deviceLabel } from "../auth/devices.ts";
 import { MIN_PASSWORD_LENGTH } from "../auth/password.ts";
 import {
   type FieldDefinition,
-  SECTIONS,
-  SECTION_IDS,
-  type SectionId,
+  SYSTEMS,
+  SYSTEM_IDS,
   type SettingValue,
   type Settings,
+  type SystemId,
   UNIT_MS,
-  fieldsOf,
+  groupsOf,
 } from "../settings.ts";
 import { type Account, BUILT_IN_ADMIN, type User } from "../state.ts";
 import type { Classification } from "../triage/classify.ts";
@@ -30,6 +30,7 @@ import {
   PageHeader,
   Panel,
   PanelFooter,
+  PanelGroup,
   Section,
 } from "./components/panel.tsx";
 import { Confirm, Dialog } from "./components/popover.tsx";
@@ -38,8 +39,8 @@ import { busy } from "./post.ts";
 import { ProbabilityPanel } from "./reports.tsx";
 import type { FormState } from "./session.ts";
 
-// The settings page (/settings): for admins every setting, one form per
-// section, generated from src/server/settings.ts, and the users; with the password gate on, the signed-in browsers: one's
+// The settings page (/settings): for admins every setting, one card and
+// form per system, generated from src/server/settings.ts, and the users; with the password gate on, the signed-in browsers: one's
 // own first, and for an admin everyone else's by user. Like every page it
 // is one function of state, rendered on load and again on every change over
 // the tab's /updates stream, so a device signing in elsewhere shows up here
@@ -77,7 +78,7 @@ export function SettingsView({
   const sections = [
     ...(settings === null
       ? []
-      : SECTION_IDS.map((id) => ({ id, label: SECTIONS[id].title }))),
+      : SYSTEM_IDS.map((id) => ({ id, label: SYSTEMS[id].title }))),
     gate?.users != null && { id: "users", label: "Uživatelé" },
     gate === null
       ? { id: "access", label: "Přístup" }
@@ -112,8 +113,8 @@ export function SettingsView({
         )}
         <div class="flex min-w-0 flex-col gap-10">
           {settings !== null &&
-            SECTION_IDS.map((id) => (
-              <SettingsSection
+            SYSTEM_IDS.map((id) => (
+              <SystemSettings
                 key={id}
                 id={id}
                 sessionId={sessionId}
@@ -149,74 +150,82 @@ export function SettingsView({
 }
 
 /**
- * One section of settings: its fields by kind, two to a row (long text
- * and toggles across, a toggle's own fields under it), and its own Uložit. A secret is never rendered, only its last
+ * One system's settings: its groups, each under a subheading, their fields
+ * two to a row (long text and toggles across, a toggle's own fields under
+ * it), and one Uložit for all. A secret is never rendered, only its last
  * four characters; its field starts empty, and empties again after a save.
- * The model's section also has "Otestovat" and the test's result.
+ * The model's card also has "Otestovat" and the test's result.
  */
-function SettingsSection({
+function SystemSettings({
   id,
   sessionId,
   values,
   state,
   modelTest,
 }: {
-  id: SectionId;
+  id: SystemId;
   sessionId: string;
   values: Record<string, SettingValue>;
   state: FormState | undefined;
   modelTest: Result<Classification, string> | undefined;
 }) {
-  const { title, description } = SECTIONS[id];
+  const { title, description } = SYSTEMS[id];
   const saving = busy("save-settings", id);
   const testing = busy("test-model");
   const errors = state?.kind === "invalid" ? state.errors : {};
   return (
     <Section id={id} title={title} description={description}>
       <Panel>
-        <form data-on:submit={saving.submit(`/actions/settings?section=${id}`)}>
+        <form data-on:submit={saving.submit(`/actions/settings?system=${id}`)}>
           <input type="hidden" name="sessionid" value={sessionId} />
-          <div class="grid items-start gap-4 p-4 sm:grid-cols-2 sm:p-5">
-            {fieldsOf(id).map(([name, field]) => (
-              <div
-                key={name}
-                class={cn(
-                  (field.kind === "prose" || field.kind === "toggle") &&
-                    "sm:col-span-2",
-                  // Tied to its toggle's row above it.
-                  "toggle" in field &&
-                    "border-line -mt-1 border-l-2 pl-4 sm:col-span-2 sm:max-w-lg",
-                )}
-              >
-                <SettingField
-                  section={id}
-                  name={name}
-                  field={field}
-                  value={values[name] ?? field.default}
-                  error={errors[name]}
-                  savedAt={savedKey(state)}
-                />
-              </div>
+          <div>
+            {groupsOf(id).map(([key, group]) => (
+              <PanelGroup key={key} title={group.title}>
+                <div class="grid items-start gap-4 sm:grid-cols-2">
+                  {Object.entries(group.fields).map(([name, field]) => (
+                    <div
+                      key={name}
+                      class={cn(
+                        (field.kind === "prose" || field.kind === "toggle") &&
+                          "sm:col-span-2",
+                        // Tied to its toggle's row above it.
+                        "toggle" in field &&
+                          "border-line -mt-1 border-l-2 pl-4 sm:col-span-2 sm:max-w-lg",
+                      )}
+                    >
+                      <SettingField
+                        system={id}
+                        name={name}
+                        field={field}
+                        value={values[name] ?? field.default}
+                        error={errors[name]}
+                        savedAt={savedKey(state)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </PanelGroup>
             ))}
             {modelTest !== undefined && (
-              <output class="block border-t pt-4 sm:col-span-2">
-                <p class="mb-3 text-xs font-medium">Výsledek testu</p>
-                {modelTest.ok ? (
-                  <ProbabilityPanel {...modelTest.value} />
-                ) : (
-                  <p
-                    class="text-danger flex items-center gap-1 text-xs"
-                    role="alert"
-                  >
-                    <Icon
-                      icon="warning-circle"
-                      class="text-sm"
-                      aria-hidden="true"
-                    />
-                    {modelTest.error}
-                  </p>
-                )}
-              </output>
+              <PanelGroup title="Výsledek testu">
+                <output class="block">
+                  {modelTest.ok ? (
+                    <ProbabilityPanel {...modelTest.value} />
+                  ) : (
+                    <p
+                      class="text-danger flex items-center gap-1 text-xs"
+                      role="alert"
+                    >
+                      <Icon
+                        icon="warning-circle"
+                        class="text-sm"
+                        aria-hidden="true"
+                      />
+                      {modelTest.error}
+                    </p>
+                  )}
+                </output>
+              </PanelGroup>
             )}
           </div>
           <PanelFooter>
@@ -247,14 +256,14 @@ function SettingsSection({
 
 /** One setting's control, by its kind; a duration in its unit. */
 function SettingField({
-  section,
+  system,
   name,
   field,
   value,
   error,
   savedAt,
 }: {
-  section: SectionId;
+  system: SystemId;
   name: string;
   field: FieldDefinition;
   value: SettingValue;
@@ -323,12 +332,12 @@ function SettingField({
       );
     case "secret": {
       const stored = String(value);
-      const removing = busy("remove-secret", section, name);
+      const removing = busy("remove-secret", system, name);
       return (
         <div class="flex items-start gap-2">
           <div class="min-w-0 flex-1">
             <TextField
-              id={`${section}-${name}-${String(savedAt)}`}
+              id={`${system}-${name}-${String(savedAt)}`}
               label={label}
               name={name}
               type="password"
@@ -346,7 +355,7 @@ function SettingField({
           {stored !== "" && (
             <div class="pt-6.5">
               <Confirm
-                id={`confirm-remove-${section}-${name}`}
+                id={`confirm-remove-${system}-${name}`}
                 label="Odebrat"
                 variant="ghost-danger"
                 title={`Odebrat uložené pole „${label}“?`}
@@ -354,7 +363,7 @@ function SettingField({
                 confirmLabel="Odebrat"
                 busy={removing}
                 action={removing.post("/actions/settings/remove-secret", [
-                  ["section", section],
+                  ["system", system],
                   ["field", name],
                 ])}
               />

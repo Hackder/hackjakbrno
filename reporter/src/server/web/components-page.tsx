@@ -17,11 +17,13 @@ import {
   PageHeader,
   Panel,
   PanelFooter,
+  PanelGroup,
   Section,
 } from "./components/panel.tsx";
 import { Confirm, Dialog } from "./components/popover.tsx";
 import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { Shares } from "./components/shares.tsx";
+import { Thumbnails } from "./components/thumbnails.tsx";
 import { LivePage, RoleBadge } from "./layout.tsx";
 import { busy } from "./post.ts";
 
@@ -245,6 +247,41 @@ export function ComponentsPage({ account }: { account: Account | null }) {
         </Section>
 
         <Section
+          title="Skupiny v panelu"
+          description="Části jednoho systému: tenká čára a malý nadpis, jedno Uložit."
+        >
+          <Panel>
+            <div>
+              <PanelGroup title="Připojení">
+                <div class="grid items-start gap-4 sm:grid-cols-2">
+                  <TextField
+                    label="Adresa REST API"
+                    name="demo-group-url"
+                    value="http://127.0.0.1:5191/AlvaoRestApi/v1"
+                  />
+                  <TextField
+                    label="Uživatel"
+                    name="demo-group-user"
+                    value="reporter"
+                  />
+                </div>
+              </PanelGroup>
+              <PanelGroup title="Odesílání">
+                <TextField
+                  label="Opakování po výpadku (min)"
+                  name="demo-group-retry"
+                  type="number"
+                  value="5"
+                />
+              </PanelGroup>
+            </div>
+            <PanelFooter>
+              <Button label="Uložit" variant="primary" class="ml-auto" />
+            </PanelFooter>
+          </Panel>
+        </Section>
+
+        <Section
           title="Seznam"
           description="Řádky v panelu, nadpisy skupin, patička."
           actions={<Button label="Akce sekce" variant="secondary" size="sm" />}
@@ -268,16 +305,22 @@ export function ComponentsPage({ account }: { account: Account | null }) {
             <ListRow
               href="/components"
               title="Řádek, který je odkazem"
+              aside="16:46"
               meta={
                 <>
                   <span>Chemoterapie</span>
                   <span>nis-a.mou.cz</span>
                 </>
               }
-              trailing={
-                <Badge variant="neutral" icon="play">
-                  0:42
-                </Badge>
+              tags={
+                <>
+                  <Badge variant="neutral" icon="play">
+                    0:42
+                  </Badge>
+                  <Badge variant="ok" icon="check-circle">
+                    ALVAO T48213SD
+                  </Badge>
+                </>
               }
             />
             <ListRow
@@ -289,6 +332,23 @@ export function ComponentsPage({ account }: { account: Account | null }) {
               trailing={<Button label="Odhlásit" variant="ghost" size="sm" />}
             />
           </List>
+        </Section>
+
+        <Section
+          title="Náhledy obrázků"
+          description="Mřížka náhledů; klik otevře obrázek celý."
+        >
+          <Panel class="p-5">
+            <Thumbnails
+              images={[
+                { src: "/static/favicon.svg", name: "tiskova-chyba.png" },
+                {
+                  src: "/favicon.ico",
+                  name: "dialog-s-velmi-dlouhym-nazvem-souboru.png",
+                },
+              ]}
+            />
+          </Panel>
         </Section>
 
         <Section title="Prázdný stav">

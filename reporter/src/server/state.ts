@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm";
 import type { MetricBatch } from "../shared/metrics.ts";
 import {
+  type AttachmentType,
   ConsoleErrorSchema,
   FailedRequestSchema,
   type ReportInput,
@@ -24,22 +25,24 @@ import {
   RrwebEventSchema,
 } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
-import { createTicket, pushPriority } from "./alvao.tsx";
+import { createTicket, pushAttachments, pushPriority } from "./alvao.tsx";
 import { revokeUserDevices } from "./auth/devices.ts";
 import { hashPassword } from "./auth/password.ts";
 import { db } from "./db.ts";
 import type { Identity } from "./identity.ts";
 import {
   metricEvents,
+  reportAttachments,
   reports,
   settings as settingsTable,
   users,
 } from "./schema.ts";
 import {
-  SECTIONS,
-  type SectionId,
+  SYSTEMS,
   type SettingValue,
   type Settings,
+  type SystemId,
+  fieldsOf,
   settingsFrom,
 } from "./settings.ts";
 import { type Hit, index, reportText, search } from "./similarity.ts";
@@ -87,36 +90,52 @@ export async function saveReport(
   input: ReportInput,
   identity: Identity,
 ): Promise<number> {
-  const { events, ...fields } = input;
+  const { events, attachments, ...fields } = input;
   const first = events.at(0)?.timestamp ?? 0;
   const last = events.at(-1)?.timestamp ?? 0;
-  const [row] = await db
-    .insert(reports)
-    .values({
-      ...fields,
-      createdAtMs: Temporal.Now.instant().epochMilliseconds,
-      eventsGzip: await gzipAsync(JSON.stringify(events)),
-      durationMs: Math.max(0, last - first),
-      consoleErrors: events.filter(
-        (event) => ConsoleErrorSchema.safeParse(event).success,
-      ).length,
-      failedRequests: events.filter(
-        (event) => FailedRequestSchema.safeParse(event).success,
-      ).length,
-      reporterName: identity.name,
-      reporterLogin: identity.login,
-      reporterRole: identity.role,
-      reporterDepartment: identity.department,
-      reporterWorkstation: identity.workstation,
-      nisVersion: identity.nisVersion,
-      triageStatus: "pending",
-    })
-    .returning({ id: reports.id });
-  assert(row !== undefined, "an insert of one row returns that row");
+  const eventsGzip = await gzipAsync(JSON.stringify(events));
+  // The report and its images in one transaction: none is stored without the other.
+  const id = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(reports)
+      .values({
+        ...fields,
+        createdAtMs: Temporal.Now.instant().epochMilliseconds,
+        eventsGzip,
+        durationMs: Math.max(0, last - first),
+        consoleErrors: events.filter(
+          (event) => ConsoleErrorSchema.safeParse(event).success,
+        ).length,
+        failedRequests: events.filter(
+          (event) => FailedRequestSchema.safeParse(event).success,
+        ).length,
+        reporterName: identity.name,
+        reporterLogin: identity.login,
+        reporterRole: identity.role,
+        reporterDepartment: identity.department,
+        reporterWorkstation: identity.workstation,
+        nisVersion: identity.nisVersion,
+        triageStatus: "pending",
+        attachmentsPushed: attachments.length === 0,
+      })
+      .returning({ id: reports.id });
+    assert(row !== undefined, "an insert of one row returns that row");
+    if (attachments.length > 0) {
+      await tx.insert(reportAttachments).values(
+        attachments.map(({ name, type, dataBase64 }) => ({
+          reportId: row.id,
+          name,
+          type,
+          data: Buffer.from(dataBase64, "base64"),
+        })),
+      );
+    }
+    return row.id;
+  });
   notify();
-  void triageAndFile(row.id, input);
-  void indexReportLogged(row.id);
-  return row.id;
+  void triageAndFile(id, input);
+  void indexReportLogged(id);
+  return id;
 }
 
 // The stored events (gzipped JSON) as the contract's events.
@@ -127,12 +146,12 @@ async function readEvents(eventsGzip: Buffer): Promise<RrwebEvent[]> {
 }
 
 // Starts the triage and files the ticket once the suggestion is stored or
-// the grace time (settings: triage) has passed, whichever comes first.
+// the grace time (settings: model) has passed, whichever comes first.
 // Never throws.
 async function triageAndFile(id: number, input: ReportInput): Promise<void> {
   try {
-    const { triage: tunables } = await settings();
-    await Promise.race([triage(id, input), sleep(tunables.graceMs)]);
+    const { graceMs } = (await settings()).model;
+    await Promise.race([triage(id, input), sleep(graceMs)]);
   } catch (error) {
     console.error(`Report ${String(id)}: reading the settings failed`, error);
   }
@@ -171,6 +190,7 @@ async function fileTicket(id: number): Promise<void> {
       .where(eq(reports.id, id));
     notify();
     await pushSuggestionLogged(id);
+    await pushAttachmentsLogged(id);
   } finally {
     filing.delete(id);
   }
@@ -181,6 +201,54 @@ async function fileTicketLogged(id: number): Promise<void> {
     await fileTicket(id);
   } catch (error) {
     console.error(`Report ${String(id)}: no ALVAO ticket`, error);
+  }
+}
+
+// Reports whose attachments are being sent; two at once would add them twice.
+const pushingAttachments = new Set<number>();
+
+// Adds the report's attachments to its ALVAO ticket (one log item) once it
+// has a ticket and they are not there yet; a no-op otherwise. Called after
+// the ticket is stored and by the retry pass. Throws when ALVAO fails; the
+// report then waits for a retry pass. Never holds up the ticket.
+async function pushReportAttachments(id: number): Promise<void> {
+  if (pushingAttachments.has(id)) {
+    return;
+  }
+  pushingAttachments.add(id);
+  try {
+    const [row] = await db
+      .select({ ticketId: reports.ticketId })
+      .from(reports)
+      .where(and(eq(reports.id, id), eq(reports.attachmentsPushed, false)));
+    const ticketId = row?.ticketId ?? null;
+    if (ticketId === null) {
+      return;
+    }
+    const attachments = await db
+      .select()
+      .from(reportAttachments)
+      .where(eq(reportAttachments.reportId, id))
+      .orderBy(asc(reportAttachments.id));
+    await pushAttachments(await settings(), ticketId, attachments);
+    await db
+      .update(reports)
+      .set({ attachmentsPushed: true })
+      .where(eq(reports.id, id));
+    notify();
+  } finally {
+    pushingAttachments.delete(id);
+  }
+}
+
+async function pushAttachmentsLogged(id: number): Promise<void> {
+  try {
+    await pushReportAttachments(id);
+  } catch (error) {
+    console.error(
+      `Report ${String(id)}: attachments not on its ALVAO ticket`,
+      error,
+    );
   }
 }
 
@@ -237,8 +305,8 @@ async function pushSuggestionLogged(id: number): Promise<void> {
   }
 }
 
-// Files the reports without a ticket, then pushes the suggestions not on
-// their tickets yet; oldest first, one at a time. The pass ends at the
+// Files the reports without a ticket, then pushes the suggestions and the
+// attachments not on their tickets yet; oldest first, one at a time. The pass ends at the
 // first failure: ALVAO is probably still down.
 // TEMPORARY: everything at start and every retry interval; see
 // BACKLOG.md ("Retries of external calls") for the proper version.
@@ -276,6 +344,24 @@ async function retryTickets(): Promise<void> {
     } catch (error) {
       console.error(
         `Report ${String(id)}: priority not on its ALVAO ticket, retrying later`,
+        error,
+      );
+      return;
+    }
+  }
+  const withoutAttachments = await db
+    .select({ id: reports.id })
+    .from(reports)
+    .where(
+      and(isNotNull(reports.ticketId), eq(reports.attachmentsPushed, false)),
+    )
+    .orderBy(asc(reports.id));
+  for (const { id } of withoutAttachments) {
+    try {
+      await pushReportAttachments(id);
+    } catch (error) {
+      console.error(
+        `Report ${String(id)}: attachments not on its ALVAO ticket, retrying later`,
         error,
       );
       return;
@@ -366,7 +452,8 @@ async function retryForever(): Promise<void> {
     console.error("Indexing retry failed", error);
   }
   // A failed settings read must not end the retries: fall back to the default.
-  let interval: number = SECTIONS.alvao.fields.retryIntervalMs.default;
+  let interval: number =
+    SYSTEMS.alvao.groups.sending.fields.retryIntervalMs.default;
   try {
     interval = (await settings()).alvao.retryIntervalMs;
   } catch (error) {
@@ -581,6 +668,45 @@ export async function readReportEventsGzip(id: number): Promise<Buffer | null> {
   return row?.eventsGzip ?? null;
 }
 
+/** A report's attachment without its data, for the report detail. */
+export interface AttachmentInfo {
+  id: number;
+  name: string;
+  type: AttachmentType;
+}
+
+/** The report's attachments, in the order they were attached. */
+export async function listAttachments(
+  reportId: number,
+): Promise<AttachmentInfo[]> {
+  return db
+    .select({
+      id: reportAttachments.id,
+      name: reportAttachments.name,
+      type: reportAttachments.type,
+    })
+    .from(reportAttachments)
+    .where(eq(reportAttachments.reportId, reportId))
+    .orderBy(asc(reportAttachments.id));
+}
+
+/** One attachment of a report with its data; null when there is none. */
+export async function readAttachment(
+  reportId: number,
+  id: number,
+): Promise<{ type: AttachmentType; data: Buffer } | null> {
+  const [row] = await db
+    .select({ type: reportAttachments.type, data: reportAttachments.data })
+    .from(reportAttachments)
+    .where(
+      and(
+        eq(reportAttachments.reportId, reportId),
+        eq(reportAttachments.id, id),
+      ),
+    );
+  return row ?? null;
+}
+
 /**
  * Ingests a batch of metric events: one row each, with the batch's context.
  * Does not notify: batches arrive from every browser all the time, and the
@@ -675,21 +801,20 @@ export function settings(): Promise<Settings> {
 }
 
 /**
- * Saves the given fields of a section (validated by `sectionFormSchema`),
+ * Saves the given fields of a system (validated by `systemFormSchema`),
  * keeps the rest, and notifies. A value equal to its default is not
- * stored, so a changed default applies. A save of ALVAO's settings retries
- * the reports waiting for it at once.
+ * stored, so a changed default applies. A save of ALVAO's or IRIS's
+ * settings retries the reports waiting for it at once.
  */
 export async function saveSettings(
-  section: SectionId,
+  system: SystemId,
   values: Record<string, SettingValue>,
 ): Promise<void> {
-  const fields: Record<string, { default: SettingValue }> =
-    SECTIONS[section].fields;
+  const fields = new Map(fieldsOf(system));
   await db.transaction(async (tx) => {
     for (const [name, value] of Object.entries(values)) {
-      const key = `${section}.${name}`;
-      if (value === fields[name]?.default) {
+      const key = `${system}.${name}`;
+      if (value === fields.get(name)?.default) {
         await tx.delete(settingsTable).where(eq(settingsTable.key, key));
       } else {
         const row = { key, value: JSON.stringify(value) };
@@ -702,7 +827,7 @@ export async function saveSettings(
   });
   cachedSettings = null;
   notify();
-  if (section === "alvao" || section === "tickets" || section === "iris") {
+  if (system === "alvao" || system === "iris") {
     void retryForever();
   }
 }
@@ -714,8 +839,7 @@ export async function saveSettings(
  * classify.ts stays a plain function of its endpoint, with no import cycle.
  */
 export async function savedEndpoint(): Promise<ModelEndpoint> {
-  const { model, triage: tunables } = await settings();
-  return { ...model, timeoutMs: tunables.timeoutMs };
+  return (await settings()).model;
 }
 
 export type Role = "viewer" | "admin";

@@ -1,6 +1,11 @@
 import type { PropsWithChildren } from "hono/jsx";
 import { deviceLabel } from "../auth/devices.ts";
-import type { Account, Report, SimilarReport } from "../state.ts";
+import type {
+  Account,
+  AttachmentInfo,
+  Report,
+  SimilarReport,
+} from "../state.ts";
 import type { Classification } from "../triage/classify.ts";
 import { PRIORITIES } from "../triage/decision.ts";
 import { exhaustiveCheck } from "../utils.ts";
@@ -18,6 +23,7 @@ import {
 } from "./components/panel.tsx";
 import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { percent, Shares } from "./components/shares.tsx";
+import { Thumbnails } from "./components/thumbnails.tsx";
 import { LivePage } from "./layout.tsx";
 import { busy } from "./post.ts";
 import { Replay } from "./replay.tsx";
@@ -246,17 +252,13 @@ function ReportRow({ report }: { report: Report }) {
       id={`report-${report.id}`}
       href={`/reports/${report.id}`}
       title={
-        <span class="flex items-baseline gap-3">
-          <span
-            class={`min-w-0 flex-1 max-sm:line-clamp-2 sm:truncate ${empty ? "text-fg-3 italic" : ""}`}
-          >
-            {empty ? "Bez popisu, jen záznam" : report.message}
-          </span>
-          <span class="text-fg-3 shrink-0 text-xs tabular-nums sm:hidden">
-            {clockTime(report.createdAt)}
-          </span>
+        <span
+          class={`block max-sm:line-clamp-2 sm:truncate ${empty ? "text-fg-3 italic" : ""}`}
+        >
+          {empty ? "Bez popisu, jen záznam" : report.message}
         </span>
       }
+      aside={clockTime(report.createdAt)}
       meta={
         <>
           <span class="text-fg-2 flex min-w-0 items-center gap-1">
@@ -265,25 +267,13 @@ function ReportRow({ report }: { report: Report }) {
           </span>
           <span class="max-md:hidden">{hostOf(report.pageUrl)}</span>
           <span class="max-md:hidden">{deviceLabel(report.userAgent)}</span>
-          <span class="flex w-full flex-wrap items-center gap-1 sm:hidden">
-            <PriorityBadge report={report} />
-            <ReportBadges report={report} />
-            <span class="ml-auto">
-              <TicketBadge ticketId={report.ticketId} />
-            </span>
-          </span>
         </>
       }
-      trailing={
+      tags={
         <>
-          <span class="hidden items-center gap-1 sm:flex">
-            <PriorityBadge report={report} />
-            <ReportBadges report={report} />
-          </span>
-          <span class="hidden w-36 shrink-0 flex-col items-end gap-1 sm:flex">
-            <span class="text-fg-3 text-xs tabular-nums">
-              {clockTime(report.createdAt)}
-            </span>
+          <PriorityBadge report={report} />
+          <ReportBadges report={report} />
+          <span class="ml-1">
             <TicketBadge ticketId={report.ticketId} />
           </span>
         </>
@@ -599,6 +589,7 @@ export function ReportPage({
   account,
   report,
   similar,
+  attachments,
   alvaoWebUrl,
 }: {
   sessionId: string;
@@ -606,6 +597,8 @@ export function ReportPage({
   report: Report | null;
   /** Null: the similar-report search is off or IRIS did not answer. */
   similar: SimilarReport[] | null;
+  /** The images the user attached to it. */
+  attachments: AttachmentInfo[];
   /** ALVAO's web app (a setting), for the ticket's link; "": no link. */
   alvaoWebUrl: string;
 }) {
@@ -655,6 +648,19 @@ export function ReportPage({
             </p>
           </div>
           <Replay eventsUrl={`/reports/${report.id}/events`} />
+          {attachments.length > 0 && (
+            <Panel class="mt-6 p-4 sm:p-5">
+              <h2 class="mb-3 text-sm font-medium">
+                {`Přiložené obrázky (${String(attachments.length)})`}
+              </h2>
+              <Thumbnails
+                images={attachments.map((attachment) => ({
+                  src: `/reports/${String(report.id)}/attachments/${String(attachment.id)}`,
+                  name: attachment.name,
+                }))}
+              />
+            </Panel>
+          )}
           <div class="mt-6 grid items-start gap-6 lg:grid-cols-2">
             <Panel class="p-4 sm:p-5">
               <h2 class="text-sm font-medium">Kontext</h2>

@@ -18,6 +18,10 @@ export function isNisPage(): boolean {
   return NIS_ORIGINS.includes(location.origin);
 }
 
+// Chameleon's left menu (resizable, icons only when narrow): the dock
+// covers its footer and follows its width.
+export const NIS_MENU = ".window-list";
+
 // Tag of the shadow host that holds our UI; the recorder blocks it.
 export const UI_TAG = "hack-reporter-ui";
 
@@ -29,6 +33,14 @@ export const UI_TAG = "hack-reporter-ui";
 // a segment short on bursts.
 export const SEGMENT_MS = 10_000;
 export const SEGMENT_INCREMENTAL_CHARS = 150_000;
+
+// While a report is open the recorder holds its buffer: the segments it had
+// when the report opened (the pre-roll) stay, and everything after is kept
+// too, in segments of HELD_SEGMENT_MS (fewer full snapshots). Of that, only
+// the last HELD_MAX_MS stays: older segments are dropped (the portal's
+// player skips the gap), so a window left open for an hour stays a few MB.
+export const HELD_SEGMENT_MS = 60_000;
+export const HELD_MAX_MS = 10 * 60_000;
 
 // Metrics leave the page every METRICS_FLUSH_MS, or sooner once this many
 // wait; the page never holds more.

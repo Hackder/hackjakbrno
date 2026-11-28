@@ -1,7 +1,8 @@
 /* Chameleon's own look (tokens from its UI), in our shadow root. Sizes in px
    so the host's root font size does not scale them. The dock covers the
-   empty footer of Chameleon's 230px left menu; the window opens above it,
-   over the menu and calendar, never over the grid or the F-key panel. */
+   empty footer of Chameleon's left menu, as wide as the menu (App.tsx);
+   the window opens above it, over the menu and calendar, never over the
+   grid or the F-key panel. */
 :host {
   --header: #1c5084;
   --sidebar: #2a5a8a;
@@ -61,8 +62,9 @@ kbd {
 }
 
 /* Entry points: native items of Chameleon's left menu. Their height
-   (101px) is DOCK_H in Window.tsx. */
+   (101px, the same collapsed) is DOCK_H in Window.tsx. */
 .dock {
+  container-type: inline-size;
   left: 0;
   bottom: 0;
   width: 230px;
@@ -83,6 +85,17 @@ kbd {
   text-align: left;
   color: #ffffffcc;
   background: none;
+}
+.dock-button > span:last-child {
+  min-width: 0;
+}
+/* A narrow menu cuts the labels short. */
+.dock-help > span,
+.dock-button b,
+.dock-button small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .dock-help kbd {
   margin-left: auto;
@@ -145,6 +158,45 @@ kbd {
 .dock-button[aria-expanded="true"] .dock-button__dot {
   box-shadow: 0 0 0 2px var(--sidebar-active);
 }
+/* A report in progress: the quiet marker; a live dictation: a red mic
+   badge that pulses gently (static with reduced motion). */
+.dock-button__dot--draft {
+  background: #fff;
+}
+.dock-button__live {
+  position: absolute;
+  top: -2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: #fff;
+  background: #e5484d;
+  box-shadow: 0 0 0 2px var(--sidebar);
+  animation: live-pulse 1.6s ease-in-out infinite alternate;
+}
+.dock-button[aria-expanded="true"] .dock-button__live {
+  box-shadow: 0 0 0 2px var(--sidebar-active);
+}
+.dock-button__live .icon {
+  stroke-width: 2.4;
+}
+@keyframes live-pulse {
+  to {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dock-button__live {
+    animation: none;
+  }
+}
+.dock-button small.dock-button__status--live {
+  font-weight: 500;
+  color: #fff;
+}
 .dock-button b {
   display: block;
   font-weight: 500;
@@ -153,6 +205,20 @@ kbd {
   display: block;
   font-size: 11px;
   color: #ffffffb3;
+}
+/* Only as wide as an icon (Chameleon's collapsed menu): icons only, like
+   its own items. */
+@container (width < 100px) {
+  .dock-help,
+  .dock-button {
+    justify-content: center;
+    padding: 0;
+  }
+  .dock-help > span,
+  .dock-help kbd,
+  .dock-button > span:last-child {
+    display: none;
+  }
 }
 
 /* Window: Chameleon's modal frame; Window.tsx sets its position and size,
@@ -166,6 +232,10 @@ kbd {
   box-shadow:
     0 2px 4px #0b223a33,
     0 12px 32px #0b223a59;
+}
+/* Focused only to keep Esc while a control inside is disabled. */
+.window:focus {
+  outline: none;
 }
 .window--max {
   inset: 8px;
@@ -851,4 +921,83 @@ mark {
   margin: 0;
   font-size: 13px;
   color: #7a1f22;
+}
+
+/* Attached images: the picker in the footer, thumbnails with a remove
+   button, and the overlay while files are dragged over the form. */
+.images {
+  display: grid;
+  gap: 8px;
+}
+.images__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.images__item {
+  position: relative;
+}
+.images__item img {
+  display: block;
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  object-fit: cover;
+  background: #fff;
+}
+.images__remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: #c50f19;
+}
+.images__remove:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.images__remove:focus-visible {
+  outline: 2px solid var(--header);
+  outline-offset: 1px;
+}
+.images__button {
+  margin-right: auto;
+  margin-left: -8px;
+  color: var(--muted);
+}
+.images__error {
+  margin: 0;
+  font-size: 13px;
+  color: #7a1f22;
+}
+.pane {
+  position: relative;
+}
+.drop {
+  position: absolute;
+  inset: 8px;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  border: 2px dashed var(--header);
+  border-radius: 4px;
+  font-weight: 500;
+  color: var(--header);
+  background: #f0f0f4e6;
+}
+.drop > * {
+  pointer-events: none;
 }

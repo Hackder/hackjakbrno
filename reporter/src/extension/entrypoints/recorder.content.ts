@@ -3,6 +3,8 @@ import { EventType, type eventWithTime, record } from "rrweb";
 import { defineContentScript } from "wxt/utils/define-content-script";
 
 import {
+  HELD_MAX_MS,
+  HELD_SEGMENT_MS,
   HOST_MATCHES,
   isNisPage,
   METRICS_FLUSH_EVENTS,
@@ -15,10 +17,10 @@ import {
 import { METRIC_TEXT_MAX, type MetricEvent } from "../../shared/metrics.ts";
 import { startHttpSource } from "../core/http-source.ts";
 import {
-  CollectRequestSchema,
   collectResponse,
   METRICS_EVENT,
   metricsMessage,
+  RecorderRequestSchema,
 } from "../core/messages.ts";
 
 // Runs in the page's own world so rrweb, the console plugin and the metric
@@ -32,15 +34,17 @@ export default defineContentScript({
       return;
     }
     // Rolling buffer of two segments, each starting with a full snapshot (so
-    // the older one always replays). rrweb starts a new one SEGMENT_MS after
-    // the last full snapshot (`checkoutEveryNms`, checked on each incremental
-    // event); we start one sooner once the current one has
-    // SEGMENT_INCREMENTAL_CHARS of JSON after its snapshot.
+    // the older one always replays). A new one starts once the current one
+    // is SEGMENT_MS old or has SEGMENT_INCREMENTAL_CHARS of JSON after its
+    // snapshot (checked on each incremental event). While a report is open
+    // the buffer is held (config.ts): the first `pinned` segments are its
+    // pre-roll, newer ones last HELD_SEGMENT_MS and are kept for HELD_MAX_MS.
     interface Segment {
       events: eventWithTime[];
       incrementalChars: number;
     }
     let segments: Segment[] = [{ events: [], incrementalChars: 0 }];
+    let pinned: number | undefined;
     // rrweb refuses custom events and snapshots until its first full
     // snapshot (at `load`); set by the first one.
     let recording = false;
@@ -49,10 +53,20 @@ export default defineContentScript({
       emit(event, isCheckout) {
         // rrweb flags both the Meta and the FullSnapshot of a checkout.
         if (isCheckout === true && event.type === EventType.Meta) {
-          segments = [
-            ...segments.slice(-1),
-            { events: [], incrementalChars: 0 },
-          ];
+          const fresh: Segment = { events: [], incrementalChars: 0 };
+          if (pinned === undefined) {
+            segments = [...segments.slice(-1), fresh];
+          } else {
+            // Held: drop the oldest segment after the pre-roll while the
+            // next one already starts HELD_MAX_MS ago.
+            segments.push(fresh);
+            const cutoff = event.timestamp - HELD_MAX_MS;
+            while (
+              (segments[pinned + 1]?.events[0]?.timestamp ?? Infinity) <= cutoff
+            ) {
+              segments.splice(pinned, 1);
+            }
+          }
         }
         if (event.type === EventType.FullSnapshot) {
           recording = true;
@@ -67,10 +81,11 @@ export default defineContentScript({
           return;
         }
         current.incrementalChars += JSON.stringify(event).length;
-        if (
-          current.incrementalChars > SEGMENT_INCREMENTAL_CHARS &&
-          !checkoutPending
-        ) {
+        const age = event.timestamp - (current.events[0]?.timestamp ?? 0);
+        const full =
+          current.incrementalChars > SEGMENT_INCREMENTAL_CHARS ||
+          age > (pinned === undefined ? SEGMENT_MS : HELD_SEGMENT_MS);
+        if (full && !checkoutPending) {
           // Not from inside rrweb's emit: snapshot once it has returned.
           // Cleared first, so a throwing snapshot cannot block later ones.
           checkoutPending = true;
@@ -80,7 +95,6 @@ export default defineContentScript({
           });
         }
       },
-      checkoutEveryNms: SEGMENT_MS,
       blockSelector: UI_TAG,
       plugins: [getRecordConsolePlugin()],
     });
@@ -116,18 +130,33 @@ export default defineContentScript({
       }
     });
 
-    // Hand the buffer to the content script when the user submits a report.
+    // The content script holds the buffer while a report is open and
+    // collects it for the form and on submit. Released, it is a rolling
+    // buffer again from its newest segment.
     window.addEventListener("message", (event) => {
-      const parsed = CollectRequestSchema.safeParse(event.data);
+      const parsed = RecorderRequestSchema.safeParse(event.data);
       if (event.source !== window || !parsed.success) {
         return;
       }
-      window.postMessage(
-        collectResponse(
-          parsed.data.requestId,
-          segments.flatMap((segment) => segment.events),
-        ),
-      );
+      const request = parsed.data;
+      switch (request.kind) {
+        case "collect":
+          window.postMessage(
+            collectResponse(
+              request.requestId,
+              segments.flatMap((segment) => segment.events),
+            ),
+          );
+          return;
+        case "hold":
+          if (request.on) {
+            pinned ??= segments.length;
+          } else if (pinned !== undefined) {
+            pinned = undefined;
+            segments = segments.slice(-1);
+          }
+          return;
+      }
     });
   },
 });

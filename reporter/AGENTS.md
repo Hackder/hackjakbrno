@@ -96,7 +96,7 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   the model, D9). `classify.ts` takes the endpoint as an argument
   (`savedEndpoint()` in `state.ts`, with the timeout) and never imports
   `state.ts`, so the two do not form an import cycle. Its tunables (grace
-  wait, model timeout) are settings (section `triage`). The model sees only the text and the technical context
+  wait, model timeout) are settings (system `model`, group Posuzování). The model sees only the text and the technical context
   from the recording (`triage/context.ts`), never the identity (D11). Its
   first token's logprobs over the digits 1-4 give a distribution
   (`triage/classify.ts`), asked `VARIANTS` times with the few-shot examples
@@ -134,19 +134,21 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 
 - Settings: every operational setting (the severity model and its
   prompt, the triage timings, the ALVAO connection, the tickets' fields,
-  the dictation engines and Whisper's URL) is declared once in `src/server/settings.ts` (`SECTIONS`:
-  section → field: kind, Czech label and hint, default; kinds toggle,
-  text, url, secret, prose, number, duration). Nastavení renders one form per section
-  from it (admin-only, `/actions/settings?section=`), validates with the
+  the dictation engines and Whisper's URL) is declared once in `src/server/settings.ts` (`SYSTEMS`:
+  system → group → field: kind, Czech label and hint, default; kinds toggle,
+  text, url, secret, prose, number, duration). Nastavení renders one card
+  and form per system (model, ALVAO, dictation), its groups under small
+  subheadings (`<PanelGroup>`), from it (admin-only,
+  `/actions/settings?system=`), validates with the
   schema derived from it, and stores only values that differ from the
-  default (table `settings`, key `section.field`, JSON value). Read them
-  with `settings()` in `state.ts`, typed (`(await settings()).alvao.url`),
+  default (table `settings`, key `system.field`, so a field's name is unique within its system; JSON value). Read them
+  with `settings()` in `state.ts`, typed by system, groups flattened (`(await settings()).alvao.retryIntervalMs`),
   at use time: cached until the next save, so a save applies without a
   restart. Modules that `state.ts` imports (`alvao.tsx`, `classify.ts`)
   get their settings as arguments. A secret is never rendered, only its
   last four characters; empty keeps it, Odebrat clears it. A new setting
-  is one entry in `SECTIONS`, nothing else. "Otestovat" in the model's
-  section (`/actions/settings/test-model`) runs the saved model on a fixed
+  is one entry in `SYSTEMS`, nothing else. "Otestovat" in the model's
+  card (`/actions/settings/test-model`) runs the saved model on a fixed
   sample report and shows the result or the failure reason on that tab
   only (view state, not stored). The default prompt is ONIS's digit
   prompt (`triage/prompt.ts`); an edited one must still make the model
@@ -161,6 +163,18 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   the same name + the view in `web/reports.tsx`.
 - The events are one gzipped JSON blob, served as is to the player
   (`GET /reports/:id/events`, `Content-Encoding: gzip`).
+- Attachments: optional images (limits and types in `shared/report.ts`),
+  base64 in the report's JSON, stored by `saveReport` in the same
+  transaction as the report (`report_attachments`, a blob each), served at
+  `GET /reports/:id/attachments/:attachmentId` (behind the gate) and shown
+  on the detail (`<Thumbnails>`). After the ticket exists they go to ALVAO
+  as one log item (`pushAttachments`, `POST /tickets/{id}/log` with
+  `attachments`; flag `attachmentsPushed`, retried like the priority; set at
+  ingest when there are none). Setting Hlášení → Přílohy (default on, in
+  `/api/config`): off, the extension offers none and the API rejects them.
+  In the extension: paste, drop (overlay) or the footer's icon button, only
+  inside the report form; part of the draft (`addAttachments` in
+  `store.ts`, `ui/Images.tsx`).
 - The server never waits on an external system: the model and ALVAO are
   background, retried updates of the stored report. After the insert,
   `saveReport` starts the triage and, once it is stored or after
@@ -173,7 +187,7 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   neither the default nor ours: someone changed it in ALVAO, which wins
   (`priorityPush` "leftToOnis", logged, not retried). When ALVAO fails the
   error is logged and the report waits for a retry pass: at server start
-  and every retry interval (setting, 5 min; a save of the ALVAO or ticket
+  and every retry interval (setting, 5 min; a save of the ALVAO
   settings runs a pass at once), tickets then pushes, oldest first, ending
   at the first failure (temporary; BACKLOG.md has the proper version).
   The ALVAO defaults point at the fake ALVAO (`pnpm --filter @hack/alvao
@@ -236,7 +250,7 @@ good page. The password gate denies by default (`PUBLIC_ROUTES` in
 portal login. Pages are built only from the shared components in `web/components/`
 (`<Icon>`; buttons and fields in `form.tsx`, tags in `badge.tsx`, shares as bars (a model's
 probabilities) in `shares.tsx`, page
-headers, sections, panels, lists and empty states in `panel.tsx`,
+headers, sections, panels and their groups, lists and empty states in `panel.tsx`,
 confirmations, menus and dialogs in `popover.tsx`); a repeated piece of
 markup becomes one. In development `/components` shows them all. No
 string `style`. UI text is Czech. A form
@@ -256,7 +270,11 @@ core/config.ts      the one config: NIS origins, server URL (match patterns
                     derive from both), UI tag, recorder buffer bounds
 core/store.ts       report state machine and its actions; the draft is
                     assembled in startReport() (auto-attached data: page,
-                    recording) and submit()
+                    recording) and submit(). minimize() (title bar,
+                    Esc, the dock entry) keeps the draft, the held
+                    recording and a dictation; discard() (×, Zrušit;
+                    App.tsx asks first when there is text or > 5 s) drops
+                    them; a sent report releases the recording
 core/transport.ts   collects the recorder's buffer, sends the report,
                     forwards the recorder's metrics to the background
 core/http-source.ts the HTTP metric source: wraps fetch/XHR, one event per
@@ -277,18 +295,21 @@ core/dictation.ts   the dictation engines behind the form's switch (Listener,
                     server transcribe each in order; dictation-google.ts is
                     Chrome's Web Speech API (Google's servers), restarted
                     when Chrome ends it. Both use the NIS page's microphone
-                    permission. Esc/Zrušit first drops a running dictation,
-                    then closes the window
+                    permission. It keeps running while the window is
+                    minimized (the dock entry shows it live); closing the
+                    report drops it
 ui/                 Preact only: reads the store, calls its actions.
                     Window.tsx is Chameleon's window frame (tabs, drag,
-                    resize, maximize, close, Esc; top-left anchored, only
-                    the user moves or resizes it, no transitions), App.tsx
+                    resize, minimize, maximize, close, Esc; top-left
+                    anchored, only the user moves or resizes it, no transitions), App.tsx
                     the two dock entries, the tabs, F1 and the report tab,
                     Docs.tsx the Návody tab (stays mounted while hidden, so
                     it keeps its state), Dictation.tsx the dictation under
                     the text box, useStoreState.ts, icons.tsx, styles.css
 entrypoints/recorder.content.ts    MAIN world, document_start: rrweb +
-                    console plugin, rolling buffer of two segments; HTTP
+                    console plugin, rolling buffer of two segments, held
+                    while a report is open (pre-roll + everything after,
+                    bounded by HELD_MAX_MS, see config.ts); HTTP
                     metric events go to the replay (`network` custom
                     events) and, with the page's context, to a metrics
                     buffer posted out every 10 s
@@ -304,10 +325,16 @@ entrypoints/background.ts          one `switch` over message kinds; calls
   `background.ts`.
 - The UI copies Chameleon (`mockups/01-paticka-menu.html`): a button in the
   footer of its left menu, the form in its window frame above it.
-- NIS pages are `NIS_ORIGINS` (add the real NIS there). WXT dev registers
-  content scripts through `chrome.scripting`, which refuses ports in match
-  patterns, so the patterns cover every port and both content scripts return
-  early unless `isNisPage()`; the portal never gets the button or recorder.
+- NIS pages are `NIS_ORIGINS` (add the real NIS there). Match patterns
+  cover every port of a host (`chrome.scripting` refuses ports), so both
+  content scripts return early unless `isNisPage()`; the portal never gets
+  the button or recorder.
+- Dev declares the content scripts in the manifest too (hooks in
+  `wxt.config.ts`). WXT dev would register them from the background only
+  once its websocket to the dev server (:3000) answers: never retried, and a
+  hot reload drops `persistAcrossSessions`, so after a Chrome restart or
+  update, or a dev server started after Chrome, the NIS page got no
+  scripts and no error. A changed content script now reloads the extension.
 - A shadow root cannot declare `@font-face`, so `fonts.ts` adds the faces
   (OFL, `public/fonts/`) to `document.fonts` under our own family name.
 - Bundles are ASCII-only (`charset: "ascii"` in `wxt.config.ts`): Chrome
@@ -316,5 +343,6 @@ entrypoints/background.ts          one `switch` over message kinds; calls
 Run: `pnpm dev` (or `pnpm dev:extension`) builds `dist/extension/chrome-mv3-dev`
 and rebuilds on change. Load it once in Chrome: `chrome://extensions` →
 Developer mode → Load unpacked → that folder; WXT then reloads the extension
-on change (reload the NIS tab for content scripts). Production build:
-`pnpm exec wxt build` → `dist/extension/chrome-mv3`.
+on change (then reload the NIS tab). After restarting `dev`, reload the
+extension once (Alt+R or its card), so it connects to the new dev server.
+Production build: `pnpm exec wxt build` → `dist/extension/chrome-mv3`.

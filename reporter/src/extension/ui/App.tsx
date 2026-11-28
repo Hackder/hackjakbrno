@@ -1,11 +1,12 @@
-import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import type { ComponentChildren, RefObject } from "preact";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
-import { SEGMENT_MS } from "../core/config.ts";
+import { NIS_MENU, SEGMENT_MS } from "../core/config.ts";
 import {
-  cancelDictation,
+  addAttachments,
+  discard,
   type Draft,
-  hide,
+  minimize,
   type ReportState,
   setDraft,
   show,
@@ -14,6 +15,7 @@ import {
 } from "../core/store.ts";
 import { Dictation } from "./Dictation.tsx";
 import { Docs } from "./Docs.tsx";
+import { ImageButton, ImageList } from "./Images.tsx";
 import { Icon } from "./icons.tsx";
 import { useStoreState } from "./useStoreState.ts";
 import { Window } from "./Window.tsx";
@@ -28,16 +30,52 @@ function useFocusOnMount<T extends HTMLElement>() {
   return ref;
 }
 
+/**
+ * Keeps the dock as wide as Chameleon's left menu while it is resized, and
+ * follows the menu to a new element when Chameleon re-renders it. Sets the
+ * style directly, so a drag does not re-render the window.
+ */
+function useMenuWidth(dock: RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    let menu: Element | null = null;
+    const sizes = new ResizeObserver(([entry]) => {
+      const width = entry?.target.getBoundingClientRect().width ?? 0;
+      dock.current?.style.setProperty("width", `${String(width)}px`);
+    });
+    function follow() {
+      const found = document.querySelector(NIS_MENU);
+      if (found !== null && found !== menu) {
+        menu = found;
+        sizes.disconnect();
+        sizes.observe(found);
+      }
+    }
+    const tree = new MutationObserver(follow);
+    tree.observe(document.body, { childList: true, subtree: true });
+    follow();
+    return () => {
+      tree.disconnect();
+      sizes.disconnect();
+    };
+  }, [dock]);
+}
+
 const SUBMIT_KEY = `${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl"}↵`;
 // A report holds one to two recorder segments.
 const RECORDING_HINT = `IT dostane záznam posl. ${String((2 * SEGMENT_MS) / 1000)} s`;
+// Closing asks first when the report has text or has been open this long.
+const CONFIRM_AFTER_MS = 5000;
 
 export function App() {
   const state = useStoreState();
+  const dock = useRef<HTMLElement>(null);
   const docsEntry = useRef<HTMLButtonElement>(null);
   const reportEntry = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const { shown, tab, report } = state;
+  const { shown, tab, report, dictation } = state;
+  // Closing a report with something in it asks first, in the report tab.
+  const [confirming, setConfirming] = useState(false);
+  useMenuWidth(dock);
 
   // F1 opens the manuals, or focuses their search; only when the page did
   // not handle the key itself (Chameleon binds F1 on some screens). Our
@@ -65,23 +103,73 @@ export function App() {
     };
   }, []);
 
-  // Closing drops a running dictation first. Then it hides the window and
-  // gives focus back to the entry of its tab.
-  function close() {
-    if (cancelDictation()) {
-      return;
+  // Both give focus back to the entry of the window's tab.
+  function hideWindow(close: boolean) {
+    setConfirming(false);
+    if (close) {
+      discard();
+    } else {
+      minimize();
     }
-    hide();
     (tab === "docs" ? docsEntry : reportEntry).current?.focus();
+  }
+
+  // Close (×, Zrušit) drops the report and its recording; it asks first
+  // when there is text, an image or more than a few seconds of showing the
+  // problem.
+  function close() {
+    const draft =
+      report.status === "editing" || report.status === "failed"
+        ? report.draft
+        : undefined;
+    const hasText = draft !== undefined && draft.message.trim() !== "";
+    const hasImages = (draft?.attachments.length ?? 0) > 0;
+    const recorded =
+      draft !== undefined &&
+      performance.now() - draft.opened > CONFIRM_AFTER_MS;
+    const worthKeeping = hasText || hasImages || recorded;
+    if (worthKeeping && !confirming) {
+      show("report");
+      setConfirming(true);
+    } else {
+      hideWindow(true);
+    }
+  }
+
+  // Esc only minimizes: a stray key must not lose a report, and a running
+  // dictation goes on while the user shows the problem. In the
+  // confirmation it goes back to the report.
+  function escape() {
+    if (confirming) {
+      setConfirming(false);
+    } else {
+      hideWindow(false);
+    }
   }
 
   function toggle(entry: Tab) {
     if (shown && tab === entry) {
-      hide();
+      hideWindow(false);
     } else {
       show(entry);
     }
   }
+
+  // A report in progress (also while minimized) and a live dictation show
+  // on the dock entry.
+  const drafting = report.status !== "idle" && report.status !== "sent";
+  const dictating =
+    dictation.status === "listening" || dictation.status === "transcribing";
+  let reportStatus: string | undefined;
+  if (dictating) {
+    reportStatus = "Diktuje se…";
+  } else if (drafting) {
+    reportStatus = "Rozepsané hlášení";
+  }
+  const reportLabel =
+    reportStatus === undefined
+      ? "Nahlásit problém"
+      : `Nahlásit problém: ${reportStatus}`;
 
   return (
     <>
@@ -112,15 +200,28 @@ export function App() {
             </button>
           </div>
         }
+        onMinimize={() => hideWindow(false)}
         onClose={report.status === "sending" ? undefined : close}
+        onEscape={escape}
         onSubmit={
-          tab === "report" && report.status === "editing"
+          tab === "report" && report.status === "editing" && !confirming
             ? () => void submit()
             : undefined
         }
       >
         <div class="tabpanel" role="tabpanel" hidden={tab !== "report"}>
-          <ReportContent report={report} onClose={close} />
+          {confirming ? (
+            <ConfirmDiscard
+              onBack={() => setConfirming(false)}
+              onDiscard={close}
+            />
+          ) : (
+            <ReportContent
+              report={report}
+              images={state.attachments}
+              onClose={close}
+            />
+          )}
         </div>
         <div class="tabpanel" role="tabpanel" hidden={tab !== "docs"}>
           <Docs
@@ -130,17 +231,20 @@ export function App() {
           />
         </div>
       </Window>
-      <nav class="dock" aria-label="Podpora">
+      {/* Narrow (Chameleon's collapsed menu), the labels hide and the
+          aria-labels and tooltips name the entries. */}
+      <nav ref={dock} class="dock" aria-label="Podpora">
         <button
           ref={docsEntry}
           type="button"
           class="dock-help"
           aria-expanded={shown && tab === "docs"}
+          aria-label="Návody k obrazovce"
           title="Návody k této obrazovce (F1)"
           onClick={() => toggle("docs")}
         >
           <Icon name="docs" size={18} />
-          Návody k obrazovce
+          <span>Návody k obrazovce</span>
           <kbd>F1</kbd>
         </button>
         <button
@@ -148,15 +252,27 @@ export function App() {
           type="button"
           class="dock-button"
           aria-expanded={shown && tab === "report"}
+          aria-label={reportLabel}
+          title={reportLabel}
           onClick={() => toggle("report")}
         >
           <span class="dock-button__icon">
             <Icon name="report" size={30} />
-            <span class="dock-button__dot" title="Záznam obrazovky běží" />
+            {dictating ? (
+              <span class="dock-button__live">
+                <Icon name="mic" size={12} />
+              </span>
+            ) : (
+              <span
+                class={`dock-button__dot${drafting ? " dock-button__dot--draft" : ""}`}
+              />
+            )}
           </span>
           <span>
             <b>Nahlásit problém</b>
-            <small>{RECORDING_HINT}</small>
+            <small class={dictating ? "dock-button__status--live" : undefined}>
+              {reportStatus ?? RECORDING_HINT}
+            </small>
           </span>
         </button>
       </nav>
@@ -166,10 +282,12 @@ export function App() {
 
 interface ReportContentProps {
   report: ReportState;
+  /** Whether the settings let the report take images. */
+  images: boolean;
   onClose: () => void;
 }
 
-function ReportContent({ report, onClose }: ReportContentProps) {
+function ReportContent({ report, images, onClose }: ReportContentProps) {
   switch (report.status) {
     case "idle":
     case "opening":
@@ -180,6 +298,7 @@ function ReportContent({ report, onClose }: ReportContentProps) {
         <ReportForm
           draft={report.draft}
           sending={report.status === "sending"}
+          images={images}
           onClose={onClose}
         />
       );
@@ -193,13 +312,63 @@ function ReportContent({ report, onClose }: ReportContentProps) {
 interface ReportFormProps {
   draft: Draft;
   sending: boolean;
+  images: boolean;
   onClose: () => void;
 }
 
-function ReportForm({ draft, sending, onClose }: ReportFormProps) {
+/** Whether a drag carries files (not text or a link from the page). */
+function hasFiles(event: DragEvent): boolean {
+  return event.dataTransfer?.types.includes("Files") === true;
+}
+
+function ReportForm({ draft, sending, images, onClose }: ReportFormProps) {
   const textarea = useFocusOnMount<HTMLTextAreaElement>();
+  const [imageError, setImageError] = useState("");
+  // Files dragged over the form: a drop overlay covers it.
+  const [dropping, setDropping] = useState(false);
+
+  function attach(files: File[]) {
+    void addAttachments(files).then(setImageError);
+  }
+
+  // Pasting an image (Win+Shift+S puts a snip on the clipboard) or dropping
+  // files attaches them, when the settings allow images; only inside the
+  // form, so the NIS page keeps its own paste and drop. Pasted text goes
+  // into the text box as usual.
+  const taking = images && !sending;
   return (
-    <div class="pane">
+    <div
+      class="pane"
+      onPaste={(event) => {
+        const files = [...(event.clipboardData?.files ?? [])];
+        if (files.length > 0 && taking) {
+          event.preventDefault();
+          event.stopPropagation();
+          attach(files);
+        }
+      }}
+      onDragEnter={(event) => {
+        if (hasFiles(event) && taking) {
+          setDropping(true);
+        }
+      }}
+    >
+      {dropping && (
+        <div
+          class="drop"
+          onDragOver={(event) => event.preventDefault()}
+          onDragLeave={() => setDropping(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setDropping(false);
+            attach([...(event.dataTransfer?.files ?? [])]);
+          }}
+        >
+          <Icon name="image" size={28} />
+          Přiložit obrázek
+        </div>
+      )}
       <div class="body">
         <label class="field">
           <span class="field__label">
@@ -215,9 +384,13 @@ function ReportForm({ draft, sending, onClose }: ReportFormProps) {
           />
         </label>
         <Dictation field={textarea} />
+        <ImageList draft={draft} sending={sending} error={imageError} />
         <Attachments draft={draft} />
       </div>
       <div class="actions">
+        {images && (
+          <ImageButton draft={draft} sending={sending} onAttach={attach} />
+        )}
         <button type="button" class="btn" disabled={sending} onClick={onClose}>
           Zrušit
         </button>
@@ -244,6 +417,15 @@ function ReportForm({ draft, sending, onClose }: ReportFormProps) {
   );
 }
 
+/** Seconds as "42 s" or "3 min 05 s". */
+function duration(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  return minutes === 0
+    ? `${String(rest)} s`
+    : `${String(minutes)} min ${String(rest).padStart(2, "0")} s`;
+}
+
 interface AttachmentsProps {
   draft: Draft;
 }
@@ -267,7 +449,7 @@ function Attachments({ draft }: AttachmentsProps) {
           Záznam obrazovky
           <span class="meta">
             {recording.events.length > 0
-              ? `posledních ${String(recording.seconds)} s`
+              ? `${duration(recording.seconds)}, nahrává se dál`
               : "není k dispozici"}
           </span>
         </li>
@@ -293,6 +475,34 @@ function Attachments({ draft }: AttachmentsProps) {
         </li>
       </ul>
     </section>
+  );
+}
+
+interface ConfirmDiscardProps {
+  onBack: () => void;
+  onDiscard: () => void;
+}
+
+function ConfirmDiscard({ onBack, onDiscard }: ConfirmDiscardProps) {
+  const ref = useFocusOnMount<HTMLButtonElement>();
+  return (
+    <div class="pane">
+      <Result tone="error">
+        <h3>Zahodit rozepsané hlášení?</h3>
+        <p>
+          Napsaný text, obrázky i záznam obrazovky se ztratí. Okno můžete místo
+          toho minimalizovat (Esc) a hlášení dokončit později.
+        </p>
+      </Result>
+      <div class="actions">
+        <button type="button" class="btn btn--orange" onClick={onDiscard}>
+          Zahodit
+        </button>
+        <button ref={ref} type="button" class="btn" onClick={onBack}>
+          Zpět k hlášení <kbd>Esc</kbd>
+        </button>
+      </div>
+    </div>
   );
 }
 

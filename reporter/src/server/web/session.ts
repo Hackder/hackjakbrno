@@ -29,7 +29,7 @@ export type Page =
   /** Every shared component, in development only. */
   | { kind: "components" }
   /**
-   * By form: a settings section's id ("model", "alvao", ...), "new-user",
+   * By form: a settings system's id ("model", "alvao", ...), "new-user",
    * `user-${id}`; missing ones are untouched.
    */
   | {

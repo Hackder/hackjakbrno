@@ -7,12 +7,22 @@ import { ReportInputSchema, RrwebEventSchema } from "../../shared/report.ts";
 // window.postMessage, which the page can also see; tag every message.
 const SOURCE = "hack-reporter";
 
-export const CollectRequestSchema = z.object({
-  source: z.literal(SOURCE),
-  kind: z.literal("collect"),
-  requestId: z.string(),
-});
-export type CollectRequest = z.infer<typeof CollectRequestSchema>;
+// Content script -> recorder: "collect" asks for the buffer (answered with
+// "events"); "hold" on keeps everything from now on (a report is open), off
+// goes back to the rolling buffer.
+export const RecorderRequestSchema = z.discriminatedUnion("kind", [
+  z.object({
+    source: z.literal(SOURCE),
+    kind: z.literal("collect"),
+    requestId: z.string(),
+  }),
+  z.object({
+    source: z.literal(SOURCE),
+    kind: z.literal("hold"),
+    on: z.boolean(),
+  }),
+]);
+export type RecorderRequest = z.infer<typeof RecorderRequestSchema>;
 
 export const CollectResponseSchema = z.object({
   source: z.literal(SOURCE),
@@ -22,8 +32,12 @@ export const CollectResponseSchema = z.object({
 });
 export type CollectResponse = z.infer<typeof CollectResponseSchema>;
 
-export function collectRequest(requestId: string): CollectRequest {
+export function collectRequest(requestId: string): RecorderRequest {
   return { source: SOURCE, kind: "collect", requestId };
+}
+
+export function holdRequest(on: boolean): RecorderRequest {
+  return { source: SOURCE, kind: "hold", on };
 }
 
 export function collectResponse(

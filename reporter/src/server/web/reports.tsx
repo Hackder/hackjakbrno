@@ -1,38 +1,120 @@
-import type { JSX } from "hono/jsx/jsx-runtime";
+import type { PropsWithChildren } from "hono/jsx";
 import { deviceLabel } from "../auth/devices.ts";
 import type { Account, Report } from "../state.ts";
+import { Badge } from "./components/badge.tsx";
+import { Button } from "./components/form.tsx";
 import { Icon } from "./components/icon.tsx";
+import {
+  EmptyState,
+  List,
+  ListHeading,
+  ListRow,
+  PageHeader,
+  Panel,
+} from "./components/panel.tsx";
+import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { LivePage } from "./layout.tsx";
 import { Replay } from "./replay.tsx";
+import type { ReportsFilter } from "./session.ts";
 
-// The portal's two pages: every report (/), and one report with its replay
-// (/reports/:id). Like every page they are one function of state, rendered
-// on load and again on every change over the tab's /updates stream, so a
-// report sent from the extension shows up in every open tab at once.
+// The portal's two report pages: the list (/), a page of the reports in a
+// time range, and one report with its replay (/reports/:id). Like every
+// page they are one function of state, rendered on load and again on every
+// change over the tab's /updates stream, so a report sent from the
+// extension shows up in every open tab at once. The list's filter and page
+// are in the URL (links, so Back and a bookmark keep them).
 
 const ZONE = "Europe/Prague";
 
-/** "dnes 14:32", "včera 9:05", or "25. 11. 14:32" (with the year if not this one). */
-function shortTime(instant: Temporal.Instant, now: Temporal.Instant): string {
-  const at = instant.toZonedDateTimeISO(ZONE);
-  const today = now.toZonedDateTimeISO(ZONE).toPlainDate();
-  const time = at.toLocaleString("cs-CZ", {
-    hour: "numeric",
-    minute: "2-digit",
-  });
-  const day = at.toPlainDate();
+export const PAGE_SIZE = 50;
+
+/** The list's time ranges, in the order of their buttons. */
+export const REPORT_RANGES = ["today", "7", "30", "all"] as const;
+export type ReportRange = (typeof REPORT_RANGES)[number];
+
+/** Each range's button and how many days back it starts; null: all. */
+const RANGES = {
+  today: { label: "Dnes", days: 1 },
+  "7": { label: "7 dní", days: 7 },
+  "30": { label: "30 dní", days: 30 },
+  all: { label: "Vše", days: null },
+} satisfies Record<ReportRange, { label: string; days: number | null }>;
+
+/** The first instant of the range: midnight, `days` - 1 days ago. Null: all. */
+export function rangeStart(
+  range: ReportRange,
+  now: Temporal.Instant,
+): Temporal.Instant | null {
+  const { days } = RANGES[range];
+  if (days === null) {
+    return null;
+  }
+  return now
+    .toZonedDateTimeISO(ZONE)
+    .toPlainDate()
+    .subtract({ days: days - 1 })
+    .toZonedDateTime(ZONE)
+    .toInstant();
+}
+
+/** The list's URL with this filter; the defaults are left out. */
+function listUrl({ range, onlyErrors, page }: ReportsFilter): string {
+  const query = new URLSearchParams();
+  if (range !== "7") {
+    query.set("range", range);
+  }
+  if (onlyErrors) {
+    query.set("errors", "1");
+  }
+  if (page > 1) {
+    query.set("page", String(page));
+  }
+  const search = query.toString();
+  return search === "" ? "/" : `/?${search}`;
+}
+
+function dayOf(instant: Temporal.Instant): Temporal.PlainDate {
+  return instant.toZonedDateTimeISO(ZONE).toPlainDate();
+}
+
+/** "Dnes", "Včera", "Středa 26. listopadu" (with the year if not this one). */
+function dayLabel(day: Temporal.PlainDate, today: Temporal.PlainDate): string {
   if (day.equals(today)) {
-    return `dnes ${time}`;
+    return "Dnes";
   }
   if (day.equals(today.subtract({ days: 1 }))) {
-    return `včera ${time}`;
+    return "Včera";
   }
-  const date = at.toLocaleString("cs-CZ", {
+  const label = day.toLocaleString("cs-CZ", {
+    weekday: "long",
     day: "numeric",
-    month: "numeric",
+    month: "long",
     year: day.year === today.year ? undefined : "numeric",
   });
-  return `${date} ${time}`;
+  return `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+}
+
+/** "22. listopadu – 28. listopadu", or "dnes, 28. listopadu". */
+function rangeLabel(
+  start: Temporal.Instant | null,
+  today: Temporal.PlainDate,
+): string {
+  function date(day: Temporal.PlainDate): string {
+    return day.toLocaleString("cs-CZ", { day: "numeric", month: "long" });
+  }
+  if (start === null) {
+    return "Všechna hlášení";
+  }
+  const first = dayOf(start);
+  return first.equals(today)
+    ? `dnes, ${date(today)}`
+    : `${date(first)} – ${date(today)}`;
+}
+
+function clockTime(instant: Temporal.Instant): string {
+  return instant
+    .toZonedDateTimeISO(ZONE)
+    .toLocaleString("cs-CZ", { hour: "numeric", minute: "2-digit" });
 }
 
 /** "27. 11. 2026 14:32:05". */
@@ -47,82 +129,191 @@ function fullTime(instant: Temporal.Instant): string {
   });
 }
 
+/** "1:30", the recording's length. */
+function duration(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+/** The NIS instance a report came from: its page's host. */
+function hostOf(url: string): string {
+  return URL.parse(url)?.host ?? url;
+}
+
+function screenOf(report: Report): string {
+  return report.pageTitle === "" ? "Bez názvu" : report.pageTitle;
+}
+
+/** What a report's recording holds: errors, failed requests, its length. */
+function ReportBadges({ report }: { report: Report }) {
+  return (
+    <span class="flex shrink-0 flex-wrap items-center gap-1">
+      {report.consoleErrors > 0 && (
+        <Badge variant="danger" icon="bug" title="Chyby konzole">
+          {report.consoleErrors}
+        </Badge>
+      )}
+      {report.failedRequests > 0 && (
+        <Badge variant="warn" icon="wifi-x" title="Neúspěšné požadavky">
+          {report.failedRequests}
+        </Badge>
+      )}
+      <Badge variant="neutral" icon="play" title="Délka záznamu">
+        {duration(report.durationMs)}
+      </Badge>
+    </span>
+  );
+}
+
+function ReportRow({ report }: { report: Report }) {
+  const empty = report.message.trim() === "";
+  return (
+    <ListRow
+      id={`report-${report.id}`}
+      href={`/reports/${report.id}`}
+      title={
+        <span class="flex items-baseline gap-3">
+          <span
+            class={`min-w-0 flex-1 max-sm:line-clamp-2 sm:truncate ${empty ? "text-fg-3 italic" : ""}`}
+          >
+            {empty ? "Bez popisu, jen záznam" : report.message}
+          </span>
+          <span class="text-fg-3 shrink-0 text-xs tabular-nums sm:hidden">
+            {clockTime(report.createdAt)}
+          </span>
+        </span>
+      }
+      meta={
+        <>
+          <span class="text-fg-2 flex min-w-0 items-center gap-1">
+            <Icon icon="browser" aria-hidden="true" />
+            <span class="truncate">{screenOf(report)}</span>
+          </span>
+          <span class="max-md:hidden">{hostOf(report.pageUrl)}</span>
+          <span class="max-md:hidden">{deviceLabel(report.userAgent)}</span>
+          <span class="w-full sm:hidden">
+            <ReportBadges report={report} />
+          </span>
+        </>
+      }
+      trailing={
+        <>
+          <span class="hidden sm:flex">
+            <ReportBadges report={report} />
+          </span>
+          {/* The time; the ALVAO ticket's state goes under it once the
+              server creates tickets. */}
+          <span class="text-fg-3 hidden w-14 shrink-0 text-right text-xs tabular-nums sm:block">
+            {clockTime(report.createdAt)}
+          </span>
+        </>
+      }
+    />
+  );
+}
+
 export function ReportsPage({
   account,
+  filter,
   reports,
+  total,
 }: {
   account: Account | null;
+  filter: ReportsFilter;
   reports: Report[];
+  total: number;
 }) {
   const now = Temporal.Now.instant();
+  const today = dayOf(now);
+  const first = (filter.page - 1) * PAGE_SIZE;
+  const days = Map.groupBy(reports, (report) =>
+    dayOf(report.createdAt).toString(),
+  );
   return (
-    <LivePage
-      account={account}
-      class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10"
-    >
-      <div class="flex items-baseline justify-between gap-4">
-        <h1 class="text-2xl font-semibold tracking-tight">
-          Nahlášené problémy
-        </h1>
-        <p class="text-muted-foreground text-sm tabular-nums">
-          {`${reports.length} hlášení`}
-        </p>
-      </div>
-      {reports.length === 0 ? (
-        <div class="bg-card mt-6 rounded-lg border px-6 py-16 text-center">
-          <Icon icon="tray" class="text-muted-foreground text-3xl" />
-          <p class="mt-3 font-medium">Zatím žádná hlášení</p>
-          <p class="text-muted-foreground mx-auto mt-1 max-w-md text-sm">
-            Když někdo v NIS nahlásí problém tlačítkem rozšíření, objeví se tady
-            i se záznamem toho, co dělal.
-          </p>
-        </div>
-      ) : (
-        <ul class="bg-card mt-6 divide-y overflow-hidden rounded-lg border">
-          {reports.map((report) => (
-            <li key={report.id} id={`report-${report.id}`}>
-              <a
-                href={`/reports/${report.id}`}
-                class="hover:bg-accent focus-visible:bg-accent grid gap-x-6 gap-y-1 px-4 py-3.5 outline-none sm:grid-cols-[8.5rem_1fr] sm:px-5"
-              >
-                <span class="text-muted-foreground text-sm tabular-nums sm:pt-px">
-                  {shortTime(report.createdAt, now)}
-                </span>
-                <span class="min-w-0">
-                  {report.message.trim() === "" ? (
-                    <span class="text-muted-foreground italic">bez popisu</span>
-                  ) : (
-                    <span class="line-clamp-2 font-medium">
-                      {report.message}
-                    </span>
-                  )}
-                  <span class="text-muted-foreground mt-0.5 flex min-w-0 gap-3 text-sm">
-                    <span class="text-foreground/80 shrink-0">
-                      {report.pageTitle === "" ? "Bez názvu" : report.pageTitle}
-                    </span>
-                    <span class="truncate">{report.pageUrl}</span>
-                  </span>
-                </span>
-              </a>
-            </li>
+    <LivePage account={account} nav="reports">
+      <PageHeader
+        title="Hlášení"
+        description="Co lékaři a sestry nahlásili z Chameleonu, se záznamem toho, co dělali před nahlášením."
+      />
+      <div class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Segmented label="Časový rozsah">
+          {REPORT_RANGES.map((range) => (
+            <a
+              key={range}
+              href={listUrl({ ...filter, range, page: 1 })}
+              aria-current={range === filter.range ? "page" : undefined}
+              class={SEGMENT}
+            >
+              {RANGES[range].label}
+            </a>
           ))}
-        </ul>
+        </Segmented>
+        <a
+          href={listUrl({ ...filter, onlyErrors: !filter.onlyErrors, page: 1 })}
+          role="switch"
+          aria-checked={filter.onlyErrors ? "true" : "false"}
+          class="group text-fg-2 hover:text-fg flex items-center gap-2 rounded-md text-xs transition-colors duration-150"
+        >
+          <span class="bg-line-strong group-aria-checked:bg-accent relative inline-block h-4.5 w-8 shrink-0 rounded-full transition-colors duration-150 after:absolute after:top-0.5 after:left-0.5 after:size-3.5 after:rounded-full after:bg-white after:shadow-[0_1px_2px_rgb(26_34_43/0.25)] after:transition-transform after:duration-150 group-aria-checked:after:translate-x-3.5" />
+          Jen s chybami
+        </a>
+        <span class="text-fg-3 text-xs tabular-nums sm:ml-auto">
+          {rangeLabel(rangeStart(filter.range, now), today)}
+        </span>
+      </div>
+      {total === 0 ? (
+        <EmptyState icon="tray" title="V tomto rozsahu nic nepřišlo">
+          {filter.range === "all" && !filter.onlyErrors
+            ? "Když někdo v Chameleonu nahlásí problém tlačítkem rozšíření, objeví se tady i se záznamem toho, co dělal."
+            : "Zkuste delší časový rozsah nebo vypněte „Jen s chybami“."}
+        </EmptyState>
+      ) : (
+        <List
+          footer={
+            <>
+              <span class="text-fg-2 text-xs tabular-nums">
+                {`${first + 1}–${first + reports.length} z ${total.toLocaleString("cs-CZ")}`}
+              </span>
+              <Button
+                label="Předchozí"
+                icon="caret-left"
+                variant="secondary"
+                size="sm"
+                class="ml-auto"
+                href={listUrl({ ...filter, page: filter.page - 1 })}
+                disabled={filter.page === 1}
+              />
+              <Button
+                label="Další"
+                trailingIcon="caret-right"
+                variant="secondary"
+                size="sm"
+                href={listUrl({ ...filter, page: filter.page + 1 })}
+                disabled={first + PAGE_SIZE >= total}
+              />
+            </>
+          }
+        >
+          {[...days].flatMap(([day, dayReports]) => [
+            <ListHeading key={day}>
+              {dayLabel(Temporal.PlainDate.from(day), today)}
+            </ListHeading>,
+            ...dayReports.map((report) => (
+              <ReportRow key={report.id} report={report} />
+            )),
+          ])}
+        </List>
       )}
     </LivePage>
   );
 }
 
-interface FactProps {
-  label: string;
-  children: string | JSX.Element;
-}
-
-function Fact({ label, children }: FactProps) {
+function Fact({ label, children }: PropsWithChildren<{ label: string }>) {
   return (
-    <div class="min-w-0">
-      <dt class="text-muted-foreground text-sm">{label}</dt>
-      <dd class="mt-0.5 break-words">{children}</dd>
-    </div>
+    <>
+      <dt class="text-fg-3">{label}</dt>
+      <dd class="min-w-0 break-words">{children}</dd>
+    </>
   );
 }
 
@@ -134,65 +325,67 @@ export function ReportPage({
   report: Report | null;
 }) {
   return (
-    <LivePage
-      account={account}
-      class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10"
-    >
+    <LivePage account={account} nav="reports">
       <a
         href="/"
-        class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm transition-colors"
+        class="text-fg-2 hover:text-fg -ml-1 inline-flex items-center gap-1 rounded px-1 text-xs transition-colors duration-150"
       >
-        <Icon icon="arrow-left" aria-hidden="true" />
-        Všechna hlášení
+        <Icon icon="caret-left" aria-hidden="true" />
+        Hlášení
       </a>
       {report === null ? (
-        <p class="mt-6">Hlášení neexistuje.</p>
+        <EmptyState icon="tray" title="Hlášení neexistuje">
+          Mohlo být smazáno, nebo je odkaz neúplný.
+        </EmptyState>
       ) : (
         <>
-          <p class="text-muted-foreground mt-6 text-sm tabular-nums">
-            Hlášení č. {report.id}
-          </p>
-          <h1 class="mt-1 max-w-3xl text-2xl font-semibold tracking-tight whitespace-pre-line">
-            {report.message.trim() === "" ? (
-              <span class="text-muted-foreground font-normal italic">
-                Bez popisu
+          {/* The ALVAO ticket ("Otevřít v ALVAO") goes beside the title
+              once the server creates tickets. */}
+          <div class="mt-3 mb-6">
+            <h1 class="max-w-3xl text-xl leading-snug font-medium text-pretty whitespace-pre-line">
+              {report.message.trim() === "" ? (
+                <span class="text-fg-3 italic">Bez popisu, jen záznam</span>
+              ) : (
+                report.message
+              )}
+            </h1>
+            <p class="text-fg-2 mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+              <span class="flex items-center gap-1">
+                <Icon icon="browser" class="text-fg-3" aria-hidden="true" />
+                {screenOf(report)}
               </span>
-            ) : (
-              report.message
-            )}
-          </h1>
-          <dl class="mt-6 grid gap-x-8 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Fact label="Nahlášeno">
-              <span class="tabular-nums">{fullTime(report.createdAt)}</span>
-            </Fact>
-            <Fact label="Obrazovka">
-              {report.pageTitle === "" ? "Bez názvu" : report.pageTitle}
-            </Fact>
-            <Fact label="Adresa">
-              <a
-                href={report.pageUrl}
-                target="_blank"
-                rel="noreferrer"
-                class="text-primary hover:underline"
-              >
-                {report.pageUrl}
-              </a>
-            </Fact>
-            <Fact label="Prohlížeč">
-              <span title={report.userAgent}>
-                {deviceLabel(report.userAgent)}
+              <span class="flex items-center gap-1 tabular-nums">
+                <Icon icon="clock" class="text-fg-3" aria-hidden="true" />
+                {fullTime(report.createdAt)}
               </span>
-            </Fact>
-          </dl>
-          <section aria-labelledby="replay-title" class="mt-10">
-            <h2 id="replay-title" class="text-lg font-semibold">
-              Záznam před nahlášením
-            </h2>
-            <p class="text-muted-foreground mt-1 text-sm">
-              Co uživatel na obrazovce dělal, než problém nahlásil.
+              <ReportBadges report={report} />
             </p>
-            <Replay eventsUrl={`/reports/${report.id}/events`} />
-          </section>
+          </div>
+          <Replay eventsUrl={`/reports/${report.id}/events`} />
+          <Panel class="mt-6 p-4 sm:p-5">
+            <h2 class="text-sm font-medium">Kontext</h2>
+            <dl class="mt-3 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
+              <Fact label="Hlášení č.">
+                <span class="tabular-nums">{report.id}</span>
+              </Fact>
+              <Fact label="Obrazovka">{screenOf(report)}</Fact>
+              <Fact label="Adresa">
+                <a
+                  href={report.pageUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  class="text-accent hover:underline"
+                >
+                  {report.pageUrl}
+                </a>
+              </Fact>
+              <Fact label="Prohlížeč">
+                <span title={report.userAgent}>
+                  {deviceLabel(report.userAgent)}
+                </span>
+              </Fact>
+            </dl>
+          </Panel>
         </>
       )}
     </LivePage>

@@ -3,6 +3,7 @@ import type { HonoRequest } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
 import { readSignalsRequired } from "../datastar.tsx";
+import type { ReportRange } from "./reports.tsx";
 
 // Per-session UI state. A view session is one browser tab: the page load
 // mints an id, and every action and the /updates stream carry it as a
@@ -10,11 +11,21 @@ import { readSignalsRequired } from "../datastar.tsx";
 // only; the shared state lives in src/server/state.ts. Knowing a view session id
 // grants nothing.
 
+/** The report list's filter and page, from its URL (./reports.tsx). */
+export interface ReportsFilter {
+  range: ReportRange;
+  onlyErrors: boolean;
+  /** From 1. */
+  page: number;
+}
+
 /** Which page the tab shows; set by the route that loaded it. */
 export type Page =
-  | { kind: "reports" }
+  | ({ kind: "reports" } & ReportsFilter)
   | { kind: "report"; id: number }
   | { kind: "metrics" }
+  /** Every shared component, in development only. */
+  | { kind: "components" }
   /** By form: "model", "new-user", `user-${id}`; missing ones are untouched. */
   | { kind: "settings"; forms: Partial<Record<string, FormState>> };
 

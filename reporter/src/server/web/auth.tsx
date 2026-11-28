@@ -40,7 +40,9 @@ import {
   updateUser,
 } from "../state.ts";
 import { Button, TextField } from "./components/form.tsx";
-import { SignedOutLayout } from "./layout.tsx";
+import { Icon } from "./components/icon.tsx";
+import { Panel } from "./components/panel.tsx";
+import { BrandMark, SignedOutLayout } from "./layout.tsx";
 import { invalidForm, savedForm, setForm, viewSessionOf } from "./session.ts";
 
 // The opt-in password gate (src/server/auth/password.ts). When it is on, one
@@ -86,6 +88,12 @@ export const PUBLIC_ROUTES = new Set([
   "GET /favicon.ico",
   "GET /static/favicon.svg",
   "GET /static/styles.css",
+  "GET /static/fira-sans-5.3.0/fira-sans-latin-400-normal.woff2",
+  "GET /static/fira-sans-5.3.0/fira-sans-latin-500-normal.woff2",
+  "GET /static/fira-sans-5.3.0/fira-sans-latin-ext-400-normal.woff2",
+  "GET /static/fira-sans-5.3.0/fira-sans-latin-ext-500-normal.woff2",
+  "GET /static/icons-2.1.2/style.css",
+  "GET /static/icons-2.1.2/Phosphor-Bold.woff2",
 ]);
 
 export function isPublic(method: string, path: string): boolean {
@@ -592,45 +600,65 @@ function LoginPage({
 }) {
   return (
     <SignedOutLayout>
-      <main class="flex min-h-dvh flex-col items-center px-4 pt-16 sm:pt-32">
-        <form
-          method="post"
-          action="/login"
-          class="bg-card text-card-foreground w-full max-w-sm space-y-5 rounded-xl border p-6 shadow-sm sm:p-8"
-        >
-          <div>
-            <p class="text-primary font-semibold">Hlášení problémů</p>
-            <h1 class="mt-8 text-2xl font-semibold tracking-tight">
-              Přihlášení
-            </h1>
-            <p class="text-muted-foreground mt-1.5">Portál pro oddělení NIS.</p>
+      <main class="flex min-h-dvh flex-col items-center px-4 pt-16 pb-10 sm:pt-28">
+        <div class="w-full max-w-sm">
+          <div class="mb-6 flex items-center gap-3">
+            <BrandMark />
+            <div>
+              <p class="text-base leading-tight font-medium">
+                Hlášení problémů
+              </p>
+              <p class="text-fg-3 text-xs">
+                Oddělení NIS, Masarykův onkologický ústav
+              </p>
+            </div>
           </div>
-          <input type="hidden" name="next" value={next} />
-          <TextField
-            label="Uživatelské jméno"
-            name="username"
-            value={username}
-            autocomplete="username"
-            autofocus={username === ""}
-            required
-          />
-          <TextField
-            label="Heslo"
-            name="password"
-            type="password"
-            value=""
-            autocomplete="current-password"
-            autofocus={username !== ""}
-            required
-            error={error ?? undefined}
-          />
-          <Button
-            submit
-            label="Přihlásit"
-            variant="primary"
-            class="h-10 w-full"
-          />
-        </form>
+          <Panel>
+            <form method="post" action="/login" class="flex flex-col gap-4 p-6">
+              <h1 class="text-xl font-medium">Přihlášení</h1>
+              {error !== null && (
+                <p
+                  class="bg-danger-soft text-danger flex items-center gap-2 rounded-md px-3 py-2 text-xs"
+                  role="alert"
+                >
+                  <Icon
+                    icon="warning-circle"
+                    class="text-sm"
+                    aria-hidden="true"
+                  />
+                  {error}
+                </p>
+              )}
+              <input type="hidden" name="next" value={next} />
+              <TextField
+                label="Uživatelské jméno"
+                name="username"
+                value={username}
+                autocomplete="username"
+                autofocus={username === ""}
+                required
+              />
+              <TextField
+                label="Heslo"
+                name="password"
+                type="password"
+                value=""
+                autocomplete="current-password"
+                autofocus={username !== ""}
+                required
+              />
+              <Button
+                submit
+                label="Přihlásit"
+                variant="primary"
+                class="mt-1 h-9 w-full"
+              />
+            </form>
+          </Panel>
+          <p class="text-fg-3 mt-4 text-center text-xs">
+            Účet vám založí administrátor oddělení NIS.
+          </p>
+        </div>
       </main>
     </SignedOutLayout>
   );

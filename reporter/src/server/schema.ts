@@ -13,15 +13,23 @@ import {
  * events are large and only read by the replay, so they are one gzipped
  * JSON blob, written and read only by src/server/state.ts.
  */
-export const reports = sqliteTable("reports", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  createdAtMs: integer("created_at_ms").notNull(),
-  message: text("message").notNull(),
-  pageUrl: text("page_url").notNull(),
-  pageTitle: text("page_title").notNull(),
-  userAgent: text("user_agent").notNull(),
-  eventsGzip: blob("events_gzip", { mode: "buffer" }).notNull(),
-});
+export const reports = sqliteTable(
+  "reports",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    createdAtMs: integer("created_at_ms").notNull(),
+    message: text("message").notNull(),
+    pageUrl: text("page_url").notNull(),
+    pageTitle: text("page_title").notNull(),
+    userAgent: text("user_agent").notNull(),
+    eventsGzip: blob("events_gzip", { mode: "buffer" }).notNull(),
+    // Read off the events once, at ingest (`saveReport`), for the list.
+    durationMs: integer("duration_ms").notNull().default(0),
+    consoleErrors: integer("console_errors").notNull().default(0),
+    failedRequests: integer("failed_requests").notNull().default(0),
+  },
+  (table) => [index("reports_created_at_ms").on(table.createdAtMs)],
+);
 
 /**
  * Passive metrics (src/shared/metrics.ts): one row per event, its batch's

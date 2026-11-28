@@ -1,51 +1,104 @@
 import type { PropsWithChildren } from "hono/jsx";
 import { cn } from "../../utils.ts";
 import type { Busy } from "../post.ts";
-import { BusyLabel } from "./busy.tsx";
+import { BusyIcon, BusyLabel } from "./busy.tsx";
+import { Icon, type IconKind } from "./icon.tsx";
 
 // The portal's form controls: one component per kind, so every form looks
 // the same. Fields are a <label> around their control, with an optional hint
 // and the server's validation error under it.
 
 const BUTTON = {
-  primary: "bg-primary text-primary-foreground hover:bg-primary/90",
-  outline:
-    "border-input bg-background hover:bg-accent hover:text-accent-foreground border",
+  primary: "bg-accent text-white hover:bg-accent-hover",
+  secondary:
+    "bg-surface text-fg border-line-strong hover:bg-subtle border shadow-[0_1px_0_rgb(26_34_43/0.04)]",
+  danger: "bg-danger text-white hover:brightness-95",
+  ghost: "text-fg-2 hover:bg-subtle hover:text-fg",
+  "ghost-danger": "text-danger hover:bg-danger-soft",
+};
+
+const BUTTON_SIZE = {
+  md: "h-8 px-3 text-sm",
+  sm: "h-7 px-2.5 text-xs",
 };
 
 /**
- * A button running an action under its busy state (src/server/web/post.ts):
+ * A button: an action under its busy state (src/server/web/post.ts), a
+ * link (`href`), or the opener of a popover (`popover`, see ./popover.tsx).
  * `click` is its `data-on:click`; a submit button runs its form's instead.
  * Without `busy` it is a plain button (the login page's, which has no
- * scripts). `class` sizes it.
+ * scripts). A busy button's icon, or its label when it has none, turns into
+ * the spinner. `class` sizes it.
  */
 export function Button({
   label,
   variant,
+  size = "md",
+  icon,
+  trailingIcon,
   busy,
   click,
   submit = false,
+  href,
+  disabled = false,
+  popover,
   class: className,
 }: {
   label: string;
   variant: keyof typeof BUTTON;
+  size?: keyof typeof BUTTON_SIZE;
+  icon?: IconKind;
+  /** After the label ("Další ›"); not a busy state's. */
+  trailingIcon?: IconKind;
   busy?: Busy;
   click?: string;
   submit?: boolean;
+  href?: string;
+  disabled?: boolean;
+  /** The id of the popover it opens, or closes ("hide") from inside it. */
+  popover?: { id: string; action?: "hide" };
   class?: string;
 }) {
+  const classes = cn(
+    // Pressed, it gives a little (120 ms, not under reduced motion).
+    "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-[color,background-color,border-color,scale] duration-150 ease-out select-none active:scale-[0.97] active:duration-100 disabled:pointer-events-none disabled:opacity-45 motion-reduce:active:scale-100",
+    BUTTON_SIZE[size],
+    BUTTON[variant],
+    className,
+  );
+  const content = (
+    <>
+      {icon === undefined ? (
+        <BusyLabel label={label} />
+      ) : (
+        <>
+          <BusyIcon icon={icon} class="text-[1.15em]" />
+          {label}
+        </>
+      )}
+      {trailingIcon !== undefined && (
+        <Icon icon={trailingIcon} class="text-[1.15em]" aria-hidden="true" />
+      )}
+    </>
+  );
+  if (href !== undefined && !disabled) {
+    return (
+      <a href={href} class={classes}>
+        {content}
+      </a>
+    );
+  }
   return (
     <button
       type={submit ? "submit" : "button"}
-      class={cn(
-        "inline-flex h-8 shrink-0 items-center justify-center rounded-md px-3 text-sm font-medium transition-colors",
-        BUTTON[variant],
-        className,
-      )}
+      class={classes}
+      disabled={disabled}
       data-on:click={click}
       data-attr:aria-busy={busy?.aria}
+      popovertarget={popover?.id}
+      popovertargetaction={popover?.action}
     >
-      <BusyLabel label={label} />
+      {content}
     </button>
   );
 }
@@ -64,14 +117,13 @@ function Field({
   children,
 }: PropsWithChildren<FieldProps>) {
   return (
-    <label class="block">
-      <span class="text-sm font-medium">{label}</span>
+    <label class="flex min-w-0 flex-col gap-1.5">
+      <span class="text-xs font-medium">{label}</span>
       {children}
-      {hint !== undefined && (
-        <span class="text-muted-foreground mt-1.5 block text-sm">{hint}</span>
-      )}
+      {hint !== undefined && <span class="text-fg-3 text-2xs">{hint}</span>}
       {error !== undefined && (
-        <span class="text-destructive mt-1.5 block text-sm" role="alert">
+        <span class="text-danger text-2xs flex items-center gap-1" role="alert">
+          <Icon icon="warning-circle" class="text-xs" aria-hidden="true" />
           {error}
         </span>
       )}
@@ -80,7 +132,7 @@ function Field({
 }
 
 const CONTROL =
-  "border-input bg-background focus-visible:ring-ring aria-invalid:border-destructive mt-1.5 block w-full rounded-md border px-3 outline-none focus-visible:ring-2";
+  "bg-surface border-line-strong text-fg placeholder:text-fg-3 hover:border-fg-3 focus:border-accent focus:ring-accent/15 aria-invalid:border-danger aria-invalid:focus:ring-danger/15 w-full rounded-md border px-3 text-sm transition-colors outline-none focus:ring-3";
 
 /**
  * A one-line field. A morph changes its value only when the rendered
@@ -95,6 +147,7 @@ export function TextField({
   required = false,
   autocomplete,
   autofocus = false,
+  placeholder,
   ...field
 }: FieldProps & {
   name: string;
@@ -104,6 +157,7 @@ export function TextField({
   required?: boolean;
   autocomplete?: string;
   autofocus?: boolean;
+  placeholder?: string;
 }) {
   return (
     <Field {...field}>
@@ -115,8 +169,9 @@ export function TextField({
         required={required}
         autocomplete={autocomplete}
         autofocus={autofocus}
+        placeholder={placeholder}
         aria-invalid={field.error !== undefined}
-        class={cn(CONTROL, "h-10")}
+        class={cn(CONTROL, "h-9")}
       />
     </Field>
   );
@@ -135,7 +190,7 @@ export function TextArea({
         name={name}
         rows={rows}
         aria-invalid={field.error !== undefined}
-        class={cn(CONTROL, "py-2 font-mono text-sm")}
+        class={cn(CONTROL, "py-2 font-mono text-xs leading-relaxed")}
       >
         {value}
       </textarea>
@@ -143,7 +198,11 @@ export function TextArea({
   );
 }
 
-/** A choice of `options` ([value, label]); keeps the user's pick like <TextField>. */
+/**
+ * A choice of `options` ([value, label]); keeps the user's pick like
+ * <TextField>. The native arrow is replaced by a caret inside the field,
+ * which the text never runs under.
+ */
 export function Select({
   name,
   value,
@@ -156,17 +215,24 @@ export function Select({
 }) {
   return (
     <Field {...field}>
-      <select
-        name={name}
-        aria-invalid={field.error !== undefined}
-        class={cn(CONTROL, "h-10")}
-      >
-        {options.map(([option, label]) => (
-          <option key={option} value={option} selected={option === value}>
-            {label}
-          </option>
-        ))}
-      </select>
+      <span class="relative block">
+        <select
+          name={name}
+          aria-invalid={field.error !== undefined}
+          class={cn(CONTROL, "h-9 cursor-pointer appearance-none pr-9")}
+        >
+          {options.map(([option, label]) => (
+            <option key={option} value={option} selected={option === value}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <Icon
+          icon="caret-down"
+          aria-hidden="true"
+          class="text-fg-3 pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs"
+        />
+      </span>
     </Field>
   );
 }

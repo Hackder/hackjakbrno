@@ -117,9 +117,9 @@ function findMoments(events, start) {
 
 /** Marker and list colour per kind; the tokens of src/input.css. */
 const DOT = {
-  error: "bg-destructive",
-  request: "bg-warning",
-  click: "bg-muted-foreground",
+  error: "bg-danger",
+  request: "bg-warn",
+  click: "bg-fg-3",
 };
 
 /** Whether a key press belongs to a text field rather than the viewer. */
@@ -183,7 +183,7 @@ rocket("report-replay", {
 
     function showError(/** @type {string} */ text) {
       label.textContent = text;
-      label.classList.add("text-destructive");
+      label.classList.add("text-danger");
       progress.remove();
       detail.textContent = "Zkuste stránku načíst znovu.";
     }
@@ -477,7 +477,7 @@ rocket("report-replay", {
           // Clicks are context, not findings: a faint tick on the track.
           const tick = document.createElement("span");
           tick.className =
-            "bg-muted-foreground/40 pointer-events-none absolute top-[1.125rem] h-2 w-px";
+            "bg-fg-3/40 pointer-events-none absolute top-[1.125rem] h-2 w-px";
           tick.style.left = left;
           return tick;
         }
@@ -486,14 +486,14 @@ rocket("report-replay", {
         marker.type = "button";
         marker.dataset["index"] = String(index);
         marker.className =
-          "group/marker focus-visible:ring-ring absolute top-0 grid h-4 w-3 -translate-x-1/2 cursor-pointer place-items-center rounded-sm outline-none focus-visible:ring-2";
+          "group/marker focus-visible:ring-accent absolute top-0 grid h-4 w-3 -translate-x-1/2 cursor-pointer place-items-center rounded-sm outline-none focus-visible:ring-2";
         marker.style.left = left;
         marker.setAttribute(
           "aria-label",
           `${formatTime(moment.at)} ${moment.title}: ${moment.detail}`,
         );
         const dot = document.createElement("span");
-        dot.className = `${DOT[moment.kind]} ring-card size-2 rounded-full ring-2 transition-transform group-hover/marker:scale-150`;
+        dot.className = `${DOT[moment.kind]} ring-surface size-2 rounded-full ring-2 transition-transform group-hover/marker:scale-150`;
         marker.append(dot);
         marker.addEventListener("pointerenter", () =>
           showTip(moment.at, `${moment.title}: ${moment.detail}`),
@@ -503,7 +503,7 @@ rocket("report-replay", {
       // The end of the recording is the moment the user reported it.
       const end = document.createElement("span");
       end.className =
-        "bg-primary absolute top-0.5 right-0 h-5 w-0.5 rounded-full";
+        "bg-accent absolute top-0.5 right-0 h-5 w-0.5 rounded-full";
       end.addEventListener("pointerenter", () => showTip(total, "Nahlášeno"));
       markers.replaceChildren(...marks, end);
 
@@ -514,7 +514,7 @@ rocket("report-replay", {
           row.type = "button";
           row.dataset["index"] = String(index);
           row.className =
-            "hover:bg-accent aria-[current=true]:bg-accent focus-visible:ring-ring relative grid w-full grid-cols-[auto_1fr] gap-x-2.5 px-4 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset aria-[current=true]:before:bg-primary aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1 aria-[current=true]:before:left-0 aria-[current=true]:before:w-0.5 aria-[current=true]:before:rounded-full";
+            "hover:bg-subtle aria-[current=true]:bg-subtle focus-visible:ring-accent relative grid w-full grid-cols-[auto_1fr] gap-x-2.5 px-4 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset aria-[current=true]:before:bg-accent aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1 aria-[current=true]:before:left-0 aria-[current=true]:before:w-0.5 aria-[current=true]:before:rounded-full";
           const dot = document.createElement("span");
           dot.className = `${DOT[moment.kind]} mt-1.5 size-2 rounded-full`;
           const text = document.createElement("span");
@@ -522,12 +522,11 @@ rocket("report-replay", {
           const head = document.createElement("span");
           head.className = "flex items-baseline gap-2 text-sm font-medium";
           const time = document.createElement("span");
-          time.className = "text-muted-foreground font-normal tabular-nums";
+          time.className = "text-fg-3 font-normal tabular-nums";
           time.textContent = formatTime(moment.at);
           head.append(time, moment.title);
           const body = document.createElement("span");
-          body.className =
-            "text-muted-foreground line-clamp-2 text-xs break-all";
+          body.className = "text-fg-3 line-clamp-2 text-xs break-all";
           body.textContent = moment.detail;
           body.title = moment.detail;
           text.append(head, body);

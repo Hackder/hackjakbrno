@@ -31,7 +31,14 @@ import { busyActions } from "./busy.ts";
 import { ReloadTab } from "./connection.tsx";
 import { Layout } from "./layout.tsx";
 import { METRICS_MINUTES, MetricsPage } from "./metrics.tsx";
-import { ReportPage, ReportsPage } from "./reports.tsx";
+import { ComponentsPage } from "./components-page.tsx";
+import {
+  PAGE_SIZE,
+  REPORT_RANGES,
+  ReportPage,
+  ReportsPage,
+  rangeStart,
+} from "./reports.tsx";
 import { SettingsView, SignedOutView } from "./settings.tsx";
 import {
   type Page,
@@ -111,8 +118,16 @@ async function View({
   // Who is signed in, for the header; none while the gate is off.
   const shown = deviceId === null ? null : account;
   switch (view.page.kind) {
-    case "reports":
-      return <ReportsPage account={shown} reports={await listReports()} />;
+    case "reports": {
+      const { kind: _kind, ...filter } = view.page;
+      const list = await listReports({
+        since: rangeStart(filter.range, now),
+        onlyErrors: filter.onlyErrors,
+        offset: (filter.page - 1) * PAGE_SIZE,
+        limit: PAGE_SIZE,
+      });
+      return <ReportsPage account={shown} filter={filter} {...list} />;
+    }
     case "report":
       return (
         <ReportPage account={shown} report={await findReport(view.page.id)} />
@@ -127,6 +142,12 @@ async function View({
     case "settings": {
       const admin = account.role === "admin";
       const users = await listUsers();
+      // Everyone sees their own devices; an admin also everyone else's,
+      // by user (the built-in admin's are a user's too).
+      const devices = listDevices(now).filter((device) =>
+        canManageDevice(account, device),
+      );
+      const owners: Account[] = [BUILT_IN_ADMIN, ...users];
       return (
         <SettingsView
           sessionId={sessionId}
@@ -139,19 +160,28 @@ async function View({
               : {
                   currentDeviceId: deviceId,
                   users: admin ? users : null,
-                  devices: listDevices(now)
-                    .filter((device) => canManageDevice(account, device))
-                    .map((device) => ({
-                      device,
-                      owner:
-                        users.find((user) => user.userId === device.userId)
-                          ?.displayName ?? BUILT_IN_ADMIN.displayName,
-                    })),
+                  mine: devices.filter(
+                    (device) => device.userId === account.userId,
+                  ),
+                  others: admin
+                    ? owners.flatMap((owner) => {
+                        const owned = devices.filter(
+                          (device) =>
+                            device.userId === owner.userId &&
+                            owner.userId !== account.userId,
+                        );
+                        return owned.length === 0
+                          ? []
+                          : [{ owner, devices: owned }];
+                      })
+                    : null,
                 }
           }
         />
       );
     }
+    case "components":
+      return <ComponentsPage account={shown} />;
     default:
       return exhaustiveCheck(view.page);
   }
@@ -195,6 +225,18 @@ async function pageResponse(
     </Layout>,
   );
 }
+
+/** The report list's URL; anything off falls back to the default. */
+const ReportsQuerySchema = z
+  .object({
+    range: z.enum(REPORT_RANGES).catch("7"),
+    errors: z.literal("1").optional().catch(undefined),
+    page: z.coerce.number().int().min(1).max(100_000).catch(1),
+  })
+  .transform(({ errors, ...rest }) => ({
+    ...rest,
+    onlyErrors: errors !== undefined,
+  }));
 
 const ModelSettingsFormSchema = z.object({
   baseUrl: z
@@ -294,15 +336,14 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     }
   });
 
-  app.get(
-    "/",
-    async (context) =>
-      await pageResponse(
-        context,
-        { kind: "reports" },
-        deviceIdOf(context, gate),
-      ),
-  );
+  app.get("/", async (context) => {
+    const filter = ReportsQuerySchema.parse(context.req.query());
+    return await pageResponse(
+      context,
+      { kind: "reports", ...filter },
+      deviceIdOf(context, gate),
+    );
+  });
   app.get("/reports/:id", async (context) => {
     const id = reportId(context.req.param("id"));
     return await pageResponse(
@@ -340,6 +381,18 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
         deviceIdOf(context, gate),
       ),
   );
+  // Every shared component, as a reference while building pages.
+  if (env.NODE_ENV === "development") {
+    app.get(
+      "/components",
+      async (context) =>
+        await pageResponse(
+          context,
+          { kind: "components" },
+          deviceIdOf(context, gate),
+        ),
+    );
+  }
   app.get(
     "/settings",
     async (context) =>

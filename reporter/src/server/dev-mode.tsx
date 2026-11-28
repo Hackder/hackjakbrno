@@ -22,8 +22,8 @@ interface FieldProps {
 function Field({ label, value }: FieldProps) {
   return (
     <div class="flex items-baseline gap-2 overflow-hidden">
-      <span class="text-muted-foreground w-12 shrink-0">{label}</span>
-      <span class="text-popover-foreground truncate">{value}</span>
+      <span class="text-fg-3 w-12 shrink-0">{label}</span>
+      <span class="text-fg truncate">{value}</span>
     </div>
   );
 }
@@ -45,7 +45,7 @@ export function DevButton({ icon, label, action, indicator }: DevButtonProps) {
   return (
     <button
       type="button"
-      class="border-input bg-card text-card-foreground hover:bg-accent hover:text-accent-foreground text-2xs relative flex cursor-pointer items-center gap-1.5 border px-1.5 py-1"
+      class="border-line-strong bg-surface text-fg hover:bg-subtle hover:text-fg text-2xs relative flex cursor-pointer items-center gap-1.5 border px-1.5 py-1"
       data-on:click={action}
       data-indicator={indicator}
     >
@@ -54,7 +54,7 @@ export function DevButton({ icon, label, action, indicator }: DevButtonProps) {
       {/* Hidden until Datastar runs; `hidden` (preflight makes it
           !important) is dropped while the indicator is on. */}
       <span
-        class="bg-card absolute inset-0 flex items-center justify-center"
+        class="bg-surface absolute inset-0 flex items-center justify-center"
         hidden
         data-attr:hidden={`!$${indicator}`}
       >
@@ -71,14 +71,14 @@ export function DevMode({ children }: PropsWithChildren) {
       id="dev-ui"
       data-dev-ui-key={DEV_UI_PERSIST_KEY}
       data-hotreload={`/hot-reload?generation=${generation}`}
-      class="text-popover-foreground pointer-events-none fixed inset-0 z-2147483647 font-mono text-xs"
+      class="text-fg pointer-events-none fixed inset-0 z-2147483647 font-mono text-xs"
     >
       {/* Collapsed state: a single icon that reports connection health. Drag it
           to any edge; a click opens the panel. */}
       <button
         type="button"
         id="dev-ui-tab"
-        class="border-input bg-popover text-muted-foreground hover:text-foreground pointer-events-auto absolute flex size-7 cursor-grab touch-none items-center justify-center border"
+        class="border-line-strong bg-surface text-fg-3 hover:text-fg pointer-events-auto absolute flex size-7 cursor-grab touch-none items-center justify-center border"
         aria-label="Toggle dev tools"
         /* Position is an inline style dev-mode.js writes on load, and the
            server markup has none. A page patch morphs the whole body and
@@ -89,7 +89,7 @@ export function DevMode({ children }: PropsWithChildren) {
         <Icon icon="lightning" class="text-sm" data-show="!$hotreloading" />
         <Icon
           icon="plugs"
-          class="text-warning text-sm"
+          class="text-warn text-sm"
           hidden
           data-attr:hidden="!$hotreloading"
         />
@@ -97,7 +97,7 @@ export function DevMode({ children }: PropsWithChildren) {
 
       <section
         id="dev-ui-panel"
-        class="border-input bg-popover pointer-events-auto absolute hidden flex-col border"
+        class="border-line-strong bg-surface pointer-events-auto absolute hidden flex-col border"
         /* Geometry and open/closed state both live in this inline style
            (dev-mode.js; its display beats the `hidden` class), so a morph
            must not reset it to the collapsed server default. */
@@ -105,22 +105,22 @@ export function DevMode({ children }: PropsWithChildren) {
       >
         <header
           id="dev-ui-drag"
-          class="text-muted-foreground text-2xs flex cursor-grab touch-none items-center gap-2 border-b px-1.5 py-1 tracking-widest uppercase select-none"
+          class="text-fg-3 text-2xs flex cursor-grab touch-none items-center gap-2 border-b px-1.5 py-1 tracking-widest uppercase select-none"
         >
           <Icon icon="dots-six-vertical" class="text-xs" />
           <span>Signals</span>
           <span class="ml-auto flex items-center gap-1 normal-case">
-            <span class="text-muted-foreground" data-show="!$hotreloading">
+            <span class="text-fg-3" data-show="!$hotreloading">
               live
             </span>
-            <span class="text-warning" hidden data-attr:hidden="!$hotreloading">
+            <span class="text-warn" hidden data-attr:hidden="!$hotreloading">
               reconnecting
             </span>
           </span>
           <button
             type="button"
             id="dev-ui-close"
-            class="text-muted-foreground hover:text-foreground cursor-pointer px-1"
+            class="text-fg-3 hover:text-fg cursor-pointer px-1"
             aria-label="Close dev tools"
           >
             <Icon icon="x" class="text-xs" />
@@ -144,7 +144,7 @@ export function DevMode({ children }: PropsWithChildren) {
         {/* Resize grip. */}
         <div
           id="dev-ui-resize"
-          class="border-muted-foreground absolute right-0 bottom-0 size-3 cursor-nwse-resize touch-none border-r-2 border-b-2"
+          class="border-fg-3 absolute right-0 bottom-0 size-3 cursor-nwse-resize touch-none border-r-2 border-b-2"
         />
       </section>
 

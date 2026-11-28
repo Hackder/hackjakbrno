@@ -115,8 +115,12 @@ page that throws while rendering is logged and the stream keeps the last
 good page. The password gate denies by default (`PUBLIC_ROUTES` in
 `web/auth.tsx`) and answers 403 on `ADMIN_ROUTES` to anyone but an admin
 (roles viewer/admin, users in `state.ts`; a device belongs to a user); the API is mounted before it, since the extension has no
-portal login. Icons only via `<Icon>`; buttons and fields via
-`web/components/form.tsx`; no string `style`. UI text is Czech. A form
+portal login. Pages are built only from the shared components in `web/components/`
+(`<Icon>`; buttons and fields in `form.tsx`, tags in `badge.tsx`, page
+headers, sections, panels, lists and empty states in `panel.tsx`,
+confirmations, menus and dialogs in `popover.tsx`); a repeated piece of
+markup becomes one. In development `/components` shows them all. No
+string `style`. UI text is Czech. A form
 posts its fields with `busy(...).submit` (`data-on:submit`, a hidden
 `sessionid` field); `readSignals` reads them as signals.
 

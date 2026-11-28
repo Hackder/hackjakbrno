@@ -6,27 +6,40 @@ import {
   type ModelSettings,
   type User,
 } from "../state.ts";
+import { exhaustiveCheck } from "../utils.ts";
+import { Avatar, Badge } from "./components/badge.tsx";
 import { Button, Select, TextArea, TextField } from "./components/form.tsx";
 import { Icon, type IconKind } from "./components/icon.tsx";
-import { LivePage, ROLE_LABELS } from "./layout.tsx";
-import { exhaustiveCheck } from "../utils.ts";
+import {
+  List,
+  ListHeading,
+  ListRow,
+  PageHeader,
+  Panel,
+  PanelFooter,
+  Section,
+} from "./components/panel.tsx";
+import { Confirm, Dialog } from "./components/popover.tsx";
+import { LivePage, ROLE_LABELS, RoleBadge } from "./layout.tsx";
 import { busy } from "./post.ts";
 import type { FormState } from "./session.ts";
 
 // The settings page (/settings): for admins the severity model's settings
-// and the users; with the password gate on, the signed-in browsers (an
-// admin's list has everyone's, anyone else's only their own). Like every
-// page it is one function of state, rendered on load and again on every
-// change over the tab's /updates stream, so a device signing in elsewhere
-// shows up here at once.
+// and the users; with the password gate on, the signed-in browsers: one's
+// own first, and for an admin everyone else's by user. Like every page it
+// is one function of state, rendered on load and again on every change over
+// the tab's /updates stream, so a device signing in elsewhere shows up here
+// at once. Everything that signs out or deletes asks first (<Confirm>).
 
 /** What the password gate adds to the page; null: the gate is off. */
 export interface GateView {
   currentDeviceId: string;
   /** Null for a non-admin, who does not see them. */
   users: User[] | null;
-  /** The devices the account may see, with whose each is. */
-  devices: { device: Device; owner: string }[];
+  /** The signed-in account's own devices. */
+  mine: Device[];
+  /** Everyone else's, by owner; null for a non-admin, who does not see them. */
+  others: { owner: Account; devices: Device[] }[] | null;
 }
 
 const ROLE_OPTIONS = Object.entries(ROLE_LABELS);
@@ -45,53 +58,63 @@ export function SettingsView({
   model: ModelSettings | null;
   gate: GateView | null;
 }) {
+  const sections = [
+    model !== null && { id: "model", label: "Model závažnosti" },
+    gate?.users != null && { id: "users", label: "Uživatelé" },
+    gate === null
+      ? { id: "access", label: "Přístup" }
+      : { id: "devices", label: "Zařízení" },
+  ].filter((section) => section !== false);
   return (
-    <LivePage
-      account={gate === null ? null : account}
-      class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10"
-    >
-      <header class="space-y-3">
-        <a
-          href="/"
-          class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm transition-colors"
+    <LivePage account={gate === null ? null : account} nav="settings">
+      <PageHeader title="Nastavení" />
+      {/* The sections' links: a row under the title, a column beside the
+          sections on a wide screen; both within the page's width. */}
+      <div class="grid gap-x-10 gap-y-6 lg:grid-cols-[10rem_minmax(0,1fr)]">
+        <nav
+          aria-label="Části nastavení"
+          class="-mx-2 flex gap-1 overflow-x-auto lg:sticky lg:top-22 lg:flex-col lg:self-start"
         >
-          <Icon icon="arrow-left" aria-hidden="true" />
-          Všechna hlášení
-        </a>
-        <h1 class="text-2xl font-semibold tracking-tight">Nastavení</h1>
-      </header>
-      {model !== null && (
-        <ModelSettingsForm
-          sessionId={sessionId}
-          model={model}
-          modelForm={forms.model}
-        />
-      )}
-      {gate?.users != null && (
-        <Users
-          sessionId={sessionId}
-          account={account}
-          users={gate.users}
-          forms={forms}
-        />
-      )}
-      {gate === null ? (
-        <section aria-labelledby="access-title" class="space-y-2">
-          <h2 id="access-title" class="text-lg font-semibold">
-            Přístup
-          </h2>
-          <p class="text-muted-foreground">
-            Portál nemá heslo: může ho používat každý, kdo se k němu dostane.
-            Heslo zapnete nastavením{" "}
-            <code class="text-foreground font-mono text-sm">
-              AUTH_PASSWORD_HASH
-            </code>{" "}
-            (<code class="font-mono text-sm">pnpm auth:hash</code>).
-          </p>
-        </section>
-      ) : (
-        <Devices gate={gate} showOwners={account.role === "admin"} />
-      )}
+          {sections.map((section) => (
+            <a
+              key={section.id}
+              href={`#${section.id}`}
+              class="text-fg-2 hover:bg-subtle hover:text-fg rounded-md px-2 py-1.5 text-xs whitespace-nowrap transition-colors duration-150"
+            >
+              {section.label}
+            </a>
+          ))}
+        </nav>
+        <div class="flex min-w-0 flex-col gap-10">
+          {model !== null && (
+            <ModelSettingsForm
+              sessionId={sessionId}
+              model={model}
+              modelForm={forms.model}
+            />
+          )}
+          {gate?.users != null && (
+            <Users
+              sessionId={sessionId}
+              account={account}
+              users={gate.users}
+              forms={forms}
+            />
+          )}
+          {gate === null ? (
+            <Section id="access" title="Přístup">
+              <Panel class="text-fg-2 p-4 text-xs leading-relaxed sm:p-5">
+                Portál nemá heslo: může ho používat každý, kdo se k němu
+                dostane. Heslo zapnete nastavením{" "}
+                <code class="text-fg font-mono">AUTH_PASSWORD_HASH</code> (
+                <code class="text-fg font-mono">pnpm auth:hash</code>).
+              </Panel>
+            </Section>
+          ) : (
+            <Devices gate={gate} />
+          )}
+        </div>
+      </div>
     </LivePage>
   );
 }
@@ -114,88 +137,108 @@ function ModelSettingsForm({
   const removingKey = busy("remove-model-key");
   const errors = modelForm?.kind === "invalid" ? modelForm.errors : {};
   return (
-    <section id="model" aria-labelledby="model-title">
-      <h2 id="model-title" class="text-lg font-semibold">
-        Model závažnosti
-      </h2>
-      <p class="text-muted-foreground mt-1 text-sm">
-        Model, který posuzuje závažnost příchozích hlášení, přes rozhraní
-        kompatibilní s OpenAI.
-      </p>
-      <form
-        class="mt-4 max-w-3xl space-y-5"
-        data-on:submit={saving.submit("/actions/model-settings")}
-      >
-        <input type="hidden" name="sessionid" value={sessionId} />
-        <TextField
-          label="Adresa API"
-          name="baseUrl"
-          type="url"
-          required
-          value={model.baseUrl}
-          hint="Např. https://api.openai.com/v1 nebo adresa modelu v nemocnici."
-          error={errors.baseUrl}
-        />
-        <TextField
-          label="Model"
-          name="model"
-          required
-          value={model.model}
-          error={errors.model}
-        />
-        <div>
-          <TextField
-            id={`model-api-key-${model.updatedAt?.epochMilliseconds ?? 0}`}
-            label="API klíč"
-            name="apiKey"
-            type="password"
-            value=""
-            autocomplete="off"
-            hint={
-              model.apiKey === ""
-                ? "Žádný klíč není uložen; místní modely ho často nepotřebují."
-                : `Uložen klíč končící …${model.apiKey.slice(-4)}. Prázdné pole ho ponechá.`
-            }
-            error={errors.apiKey}
-          />
-          {model.apiKey !== "" && (
-            <div class="mt-2">
-              <Button
-                label="Odebrat klíč"
-                variant="outline"
-                busy={removingKey}
-                click={removingKey.post("/actions/remove-model-api-key")}
+    <Section
+      id="model"
+      title="Model závažnosti"
+      description="Jazykový model, který posuzuje závažnost příchozích hlášení, přes rozhraní kompatibilní s OpenAI."
+    >
+      <Panel>
+        <form data-on:submit={saving.submit("/actions/model-settings")}>
+          <input type="hidden" name="sessionid" value={sessionId} />
+          <div class="flex flex-col gap-5 p-4 sm:p-5">
+            <div class="grid items-start gap-4 sm:grid-cols-2">
+              <TextField
+                label="Adresa API"
+                name="baseUrl"
+                type="url"
+                required
+                value={model.baseUrl}
+                hint="Např. https://api.openai.com/v1 nebo adresa modelu v nemocnici."
+                error={errors.baseUrl}
+              />
+              <TextField
+                label="Model"
+                name="model"
+                required
+                value={model.model}
+                hint="Název modelu tak, jak ho zná server."
+                error={errors.model}
               />
             </div>
-          )}
-        </div>
-        <TextArea
-          label="Prompt pro závažnost"
-          name="severityPrompt"
-          rows={14}
-          value={model.severityPrompt}
-          hint="Systémový prompt modelu. Smažte ho a uložte, a vrátí se výchozí."
-          error={errors.severityPrompt}
-        />
-        <div class="flex flex-wrap items-center gap-3">
-          <Button submit label="Uložit" variant="primary" busy={saving} />
-          <FormOutcome state={modelForm} />
-        </div>
-      </form>
-    </section>
+            <div class="flex flex-wrap items-start gap-x-2 gap-y-3">
+              <div class="min-w-0 flex-1 basis-64">
+                <TextField
+                  id={`model-api-key-${model.updatedAt?.epochMilliseconds ?? 0}`}
+                  label="API klíč"
+                  name="apiKey"
+                  type="password"
+                  value=""
+                  autocomplete="off"
+                  placeholder={model.apiKey === "" ? "" : "Nový klíč"}
+                  hint={
+                    model.apiKey === ""
+                      ? "Žádný klíč není uložen; místní modely ho často nepotřebují."
+                      : `Uložen klíč končící …${model.apiKey.slice(-4)}. Prázdné pole ho ponechá.`
+                  }
+                  error={errors.apiKey}
+                />
+              </div>
+              {model.apiKey !== "" && (
+                <div class="pt-6.5">
+                  <Confirm
+                    id="confirm-remove-key"
+                    label="Odebrat klíč"
+                    variant="ghost-danger"
+                    title="Odebrat uložený klíč?"
+                    description="Model, který klíč vyžaduje, přestane posuzovat závažnost."
+                    confirmLabel="Odebrat klíč"
+                    busy={removingKey}
+                    action={removingKey.post("/actions/remove-model-api-key")}
+                  />
+                </div>
+              )}
+            </div>
+            <TextArea
+              label="Prompt pro závažnost"
+              name="severityPrompt"
+              rows={12}
+              value={model.severityPrompt}
+              hint="Systémový prompt modelu. Když pole vymažete a uložíte, vrátí se výchozí."
+              error={errors.severityPrompt}
+            />
+          </div>
+          <PanelFooter>
+            <FormOutcome state={modelForm} />
+            <Button
+              submit
+              label="Uložit"
+              variant="primary"
+              busy={saving}
+              class="ml-auto"
+            />
+          </PanelFooter>
+        </form>
+      </Panel>
+    </Section>
   );
 }
 
-/** "Uloženo." or "Neuloženo", next to a form's submit button. */
+/** "Uloženo" or "Neuloženo", in a form's footer. */
 function FormOutcome({ state }: { state: FormState | undefined }) {
   switch (state?.kind) {
     case undefined:
       return null;
     case "saved":
-      return <output class="text-muted-foreground text-sm">Uloženo.</output>;
+      return (
+        <output class="text-ok flex items-center gap-1 text-xs">
+          <Icon icon="check-circle" class="text-sm" aria-hidden="true" />
+          Uloženo
+        </output>
+      );
     case "invalid":
       return (
-        <p class="text-destructive text-sm" role="alert">
+        <p class="text-danger flex items-center gap-1 text-xs" role="alert">
+          <Icon icon="warning-circle" class="text-sm" aria-hidden="true" />
           Neuloženo: opravte označená pole.
         </p>
       );
@@ -210,8 +253,8 @@ function savedKey(state: FormState | undefined): number {
 }
 
 /**
- * The users: each one's form (name, role, new password) and delete, and
- * the form adding one. The built-in admin is not among them.
+ * The users, each with its edit dialog (name, role, new password) and
+ * delete, and the form adding one. The built-in admin is not among them.
  */
 function Users({
   sessionId,
@@ -229,139 +272,181 @@ function Users({
   const adding = busy("add-user");
   const now = Temporal.Now.instant();
   return (
-    <section id="users" aria-labelledby="users-title">
-      <h2 id="users-title" class="text-lg font-semibold">
-        Uživatelé
-      </h2>
-      <p class="text-muted-foreground mt-1 text-sm">
-        {`${ROLE_LABELS.viewer} vidí hlášení, záznamy a provoz; ${ROLE_LABELS.admin.toLowerCase()} navíc mění nastavení a spravuje uživatele. Vestavěný účet „${BUILT_IN_ADMIN.username}“ má heslo z AUTH_PASSWORD_HASH. Nové heslo nebo role uživatele odhlásí.`}
-      </p>
-      <ul class="mt-4 divide-y border-y">
-        {users.map((user) => {
-          const key = `user-${user.userId}`;
-          const state = forms[key];
-          const errors = state?.kind === "invalid" ? state.errors : {};
-          const saving = busy("save-user", String(user.userId));
-          const deleting = busy("delete-user", String(user.userId));
-          const self = user.userId === account.userId;
-          return (
-            <li key={key} id={key} data-testid="user" class="py-4">
-              <p class="flex flex-wrap items-baseline gap-x-3">
-                <span class="font-semibold">{user.displayName}</span>
-                <span class="text-muted-foreground font-mono text-sm">
-                  {user.username}
-                </span>
-                <span class="text-muted-foreground text-sm">
-                  {`${ROLE_LABELS[user.role]}, vytvořen ${ago(user.createdAt, now)}`}
-                </span>
-              </p>
-              <form
-                class="mt-3 grid items-start gap-3 sm:grid-cols-3"
-                data-on:submit={saving.submit(
-                  `/actions/update-user?user=${user.userId}`,
-                )}
-              >
-                <input type="hidden" name="sessionid" value={sessionId} />
-                <TextField
-                  label="Jméno"
-                  name="displayName"
-                  required
-                  value={user.displayName}
-                  error={errors.displayName}
+    <Section
+      id="users"
+      title="Uživatelé"
+      description={`Kdo se smí přihlásit do portálu. ${ROLE_LABELS.viewer} vidí hlášení, záznamy a provoz, ${ROLE_LABELS.admin.toLowerCase()} navíc nastavení. Vestavěný účet „${BUILT_IN_ADMIN.username}“ má heslo z AUTH_PASSWORD_HASH. Nové heslo nebo role uživatele odhlásí.`}
+    >
+      <div class="flex flex-col gap-4">
+        {users.length > 0 && (
+          <List>
+            {users.map((user) => {
+              const key = `user-${user.userId}`;
+              const state = forms[key];
+              const errors = state?.kind === "invalid" ? state.errors : {};
+              const saving = busy("save-user", String(user.userId));
+              const deleting = busy("delete-user", String(user.userId));
+              const self = user.userId === account.userId;
+              return (
+                <ListRow
+                  key={key}
+                  id={key}
+                  leading={<Avatar name={user.displayName} self={self} />}
+                  title={
+                    <span class="font-medium">
+                      {user.displayName}
+                      {self && (
+                        <span class="text-fg-3 text-xs font-normal"> (vy)</span>
+                      )}
+                    </span>
+                  }
+                  meta={
+                    <>
+                      <span class="font-mono">{user.username}</span>
+                      <span>{`vytvořen ${ago(user.createdAt, now)}`}</span>
+                    </>
+                  }
+                  trailing={
+                    <span class="flex items-center gap-1">
+                      <span class="mr-2">
+                        <RoleBadge accountRole={user.role} />
+                      </span>
+                      <Button
+                        label="Upravit"
+                        variant="ghost"
+                        size="sm"
+                        popover={{ id: `${key}-edit` }}
+                      />
+                      <Dialog
+                        id={`${key}-edit`}
+                        title={`Upravit uživatele ${user.username}`}
+                      >
+                        <form
+                          data-on:submit={saving.submit(
+                            `/actions/update-user?user=${user.userId}`,
+                          )}
+                        >
+                          <input
+                            type="hidden"
+                            name="sessionid"
+                            value={sessionId}
+                          />
+                          <div class="flex flex-col gap-4 px-5 py-4">
+                            <TextField
+                              label="Jméno"
+                              name="displayName"
+                              required
+                              value={user.displayName}
+                              error={errors.displayName}
+                            />
+                            <Select
+                              label="Role"
+                              name="role"
+                              value={user.role}
+                              options={ROLE_OPTIONS}
+                              error={errors.role}
+                            />
+                            <TextField
+                              id={`${key}-password-${savedKey(state)}`}
+                              label="Nové heslo"
+                              name="password"
+                              type="password"
+                              value=""
+                              autocomplete="new-password"
+                              hint="Prázdné ponechá současné."
+                              error={errors.password}
+                            />
+                          </div>
+                          <PanelFooter>
+                            <FormOutcome state={state} />
+                            <Button
+                              submit
+                              label="Uložit"
+                              variant="primary"
+                              busy={saving}
+                              class="ml-auto"
+                            />
+                          </PanelFooter>
+                        </form>
+                      </Dialog>
+                      {!self && (
+                        <Confirm
+                          id={`${key}-delete`}
+                          label="Smazat"
+                          variant="ghost-danger"
+                          title={`Smazat uživatele ${user.displayName}?`}
+                          description="Odhlásí se ze všech zařízení. Hlášení zůstanou."
+                          confirmLabel="Smazat"
+                          busy={deleting}
+                          action={deleting.post("/actions/delete-user", [
+                            ["user", String(user.userId)],
+                          ])}
+                        />
+                      )}
+                    </span>
+                  }
                 />
-                <Select
-                  label="Role"
-                  name="role"
-                  value={user.role}
-                  options={ROLE_OPTIONS}
-                  error={errors.role}
-                />
-                <TextField
-                  id={`${key}-password-${savedKey(state)}`}
-                  label="Nové heslo"
-                  name="password"
-                  type="password"
-                  value=""
-                  autocomplete="new-password"
-                  hint="Prázdné ponechá současné."
-                  error={errors.password}
-                />
-                <div class="flex flex-wrap items-center gap-3 sm:col-span-3">
-                  <Button
-                    submit
-                    label="Uložit"
-                    variant="outline"
-                    busy={saving}
-                  />
-                  {!self && (
-                    <Button
-                      label="Smazat"
-                      variant="outline"
-                      busy={deleting}
-                      click={`confirm(${JSON.stringify(`Smazat uživatele ${user.username}?`)}) && ${deleting.post(
-                        "/actions/delete-user",
-                        [["user", String(user.userId)]],
-                      )}`}
-                    />
-                  )}
-                  <FormOutcome state={state} />
-                </div>
-              </form>
-            </li>
-          );
-        })}
-      </ul>
-      <form
-        id={`new-user-${savedKey(newForm)}`}
-        class="mt-6 grid max-w-3xl items-start gap-3 sm:grid-cols-2"
-        data-on:submit={adding.submit("/actions/create-user")}
-      >
-        <h3 class="font-semibold sm:col-span-2">Nový uživatel</h3>
-        <input type="hidden" name="sessionid" value={sessionId} />
-        <TextField
-          label="Uživatelské jméno"
-          name="username"
-          required
-          value=""
-          autocomplete="off"
-          error={newErrors.username}
-        />
-        <TextField
-          label="Jméno"
-          name="displayName"
-          required
-          value=""
-          autocomplete="off"
-          error={newErrors.displayName}
-        />
-        <Select
-          label="Role"
-          name="role"
-          value="viewer"
-          options={ROLE_OPTIONS}
-          error={newErrors.role}
-        />
-        <TextField
-          label="Heslo"
-          name="password"
-          type="password"
-          required
-          value=""
-          autocomplete="new-password"
-          hint={`Alespoň ${MIN_PASSWORD_LENGTH} znaků.`}
-          error={newErrors.password}
-        />
-        <div class="flex flex-wrap items-center gap-3 sm:col-span-2">
-          <Button
-            submit
-            label="Přidat uživatele"
-            variant="primary"
-            busy={adding}
-          />
-          <FormOutcome state={newForm} />
-        </div>
-      </form>
-    </section>
+              );
+            })}
+          </List>
+        )}
+        <Panel>
+          <form
+            id={`new-user-${savedKey(newForm)}`}
+            data-on:submit={adding.submit("/actions/create-user")}
+          >
+            <input type="hidden" name="sessionid" value={sessionId} />
+            <div class="grid items-start gap-4 p-4 sm:grid-cols-2 sm:p-5">
+              <h3 class="text-sm font-medium sm:col-span-2">Nový uživatel</h3>
+              <TextField
+                label="Jméno"
+                name="displayName"
+                required
+                value=""
+                autocomplete="off"
+                error={newErrors.displayName}
+              />
+              <TextField
+                label="Uživatelské jméno"
+                name="username"
+                required
+                value=""
+                autocomplete="off"
+                error={newErrors.username}
+              />
+              <TextField
+                label="Heslo"
+                name="password"
+                type="password"
+                required
+                value=""
+                autocomplete="new-password"
+                hint={`Alespoň ${MIN_PASSWORD_LENGTH} znaků.`}
+                error={newErrors.password}
+              />
+              <Select
+                label="Role"
+                name="role"
+                value="viewer"
+                options={ROLE_OPTIONS}
+                error={newErrors.role}
+              />
+            </div>
+            <PanelFooter>
+              <FormOutcome state={newForm} />
+              <Button
+                submit
+                label="Přidat uživatele"
+                icon="user-plus"
+                variant="primary"
+                busy={adding}
+                class="ml-auto"
+              />
+            </PanelFooter>
+          </form>
+        </Panel>
+      </div>
+    </Section>
   );
 }
 
@@ -369,7 +454,7 @@ function Users({
 function deviceIcon(userAgent: string): IconKind {
   return /\biPhone\b|\bAndroid\b.*\bMobile\b/.test(userAgent)
     ? "device-mobile"
-    : "laptop";
+    : "desktop";
 }
 
 /** "právě teď", "před 5 min", "před 3 h", "před 12 dny". */
@@ -391,98 +476,140 @@ function ago(instant: Temporal.Instant, now: Temporal.Instant): string {
   return days === 1 ? "včera" : `před ${days} dny`;
 }
 
-function Devices({
-  gate,
-  showOwners,
+/** One signed-in browser and its sign-out, which asks first. */
+function DeviceRow({
+  device,
+  current,
+  owner,
 }: {
-  gate: GateView;
-  showOwners: boolean;
+  device: Device;
+  current: boolean;
+  /** Whose it is, for the confirmation; null: the signed-in account's. */
+  owner: string | null;
 }) {
-  const { devices, currentDeviceId } = gate;
   const now = Temporal.Now.instant();
-  const current = devices.find(({ device }) => device.id === currentDeviceId);
-  const others = devices.filter(
-    ({ device }) =>
-      device.id !== currentDeviceId && device.userId === current?.device.userId,
-  ).length;
+  const pending = busy("device", device.id);
+  const label = deviceLabel(device.userAgent);
+  return (
+    <ListRow
+      id={`device-${device.id}`}
+      leading={
+        <Icon
+          icon={deviceIcon(device.userAgent)}
+          class="text-fg-3 text-xl"
+          aria-hidden="true"
+        />
+      }
+      title={
+        <span class="flex flex-wrap items-center gap-2">
+          <span class="font-medium" title={device.userAgent}>
+            {label}
+          </span>
+          {current && <Badge variant="ok">Toto zařízení</Badge>}
+        </span>
+      }
+      meta={
+        <>
+          <span>{`Přihlášeno ${ago(device.createdAt, now)}`}</span>
+          <span>{`Naposledy ${current ? "teď" : ago(device.lastSeenAt, now)}`}</span>
+          <span class="font-mono">{device.lastIp}</span>
+        </>
+      }
+      trailing={
+        current ? (
+          <Confirm
+            id={`confirm-device-${device.id}`}
+            label="Odhlásit se"
+            title="Odhlásit toto zařízení?"
+            description="Pro další práci v portálu se budete muset znovu přihlásit."
+            confirmLabel="Odhlásit se"
+            busy={pending}
+            action={pending.post("/actions/sign-out")}
+          />
+        ) : (
+          <Confirm
+            id={`confirm-device-${device.id}`}
+            label="Odhlásit"
+            title={`Odhlásit ${label}?`}
+            description={`${owner ?? "Vy"} se na tomto zařízení bude${owner === null ? "te" : ""} muset znovu přihlásit.`}
+            confirmLabel="Odhlásit"
+            busy={pending}
+            action={pending.post("/actions/revoke-device", [
+              ["device", device.id],
+            ])}
+          />
+        )
+      }
+    />
+  );
+}
+
+/** Your own devices; for an admin, everyone else's below, by user. */
+function Devices({ gate }: { gate: GateView }) {
+  const { mine, others, currentDeviceId } = gate;
+  const otherCount = mine.length - 1;
   const revokingOthers = busy("revoke-others");
   return (
-    <section id="devices" aria-labelledby="devices-title">
-      <h2 id="devices-title" class="text-lg font-semibold">
-        Přihlášená zařízení
-      </h2>
-      <p class="text-muted-foreground mt-1 text-sm">
-        {showOwners
-          ? "Prohlížeče přihlášené do portálu, všech uživatelů."
-          : "Vaše prohlížeče přihlášené do portálu."}
-      </p>
-      <ul class="mt-4 divide-y border-y">
-        {devices.map(({ device, owner }) => {
-          const isCurrent = device.id === currentDeviceId;
-          const pending = busy("device", device.id);
-          return (
-            <li
+    <div id="devices" class="flex scroll-mt-20 flex-col gap-8">
+      <Section
+        title="Moje zařízení"
+        description="Prohlížeče, ve kterých jste přihlášeni do portálu."
+        actions={
+          otherCount > 0 ? (
+            <Confirm
+              id="confirm-revoke-others"
+              label="Odhlásit všechna ostatní"
+              variant="secondary"
+              title="Odhlásit všechna ostatní zařízení?"
+              description={`Odhlásí ${otherCount === 1 ? "1 další prohlížeč" : `${otherCount} další prohlížeče`}. Toto zařízení zůstane přihlášené.`}
+              confirmLabel="Odhlásit ostatní"
+              busy={revokingOthers}
+              action={revokingOthers.post("/actions/revoke-other-devices")}
+            />
+          ) : undefined
+        }
+      >
+        <List>
+          {mine.map((device) => (
+            <DeviceRow
               key={device.id}
-              id={`device-${device.id}`}
-              data-testid="device"
-              class="flex flex-wrap items-center gap-x-3 gap-y-2 py-4"
-            >
-              <Icon
-                icon={deviceIcon(device.userAgent)}
-                class="text-muted-foreground text-xl"
-                aria-hidden="true"
-              />
-              <div class="min-w-0 flex-1 basis-56">
-                <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span class="font-semibold" title={device.userAgent}>
-                    {deviceLabel(device.userAgent)}
-                  </span>
-                  {showOwners && (
-                    <span class="text-muted-foreground">{owner}</span>
-                  )}
-                  {isCurrent && (
-                    <span class="bg-secondary text-secondary-foreground rounded-full px-2 py-0.5 text-xs font-medium">
-                      Toto zařízení
-                    </span>
-                  )}
-                </p>
-                <p class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-sm">
-                  <span>{`Přihlášeno ${ago(device.createdAt, now)}`}</span>
-                  <span>
-                    {`Naposledy ${isCurrent ? "teď" : ago(device.lastSeenAt, now)}`}
-                  </span>
-                  <span class="font-mono text-xs leading-5">
-                    {device.lastIp}
-                  </span>
-                </p>
-              </div>
-              <Button
-                label="Odhlásit"
-                variant="outline"
-                busy={pending}
-                click={
-                  isCurrent
-                    ? pending.post("/actions/sign-out")
-                    : pending.post("/actions/revoke-device", [
-                        ["device", device.id],
-                      ])
-                }
-              />
-            </li>
-          );
-        })}
-      </ul>
-      {others > 0 && (
-        <div class="flex justify-end pt-4">
-          <Button
-            label="Odhlásit svá ostatní"
-            variant="outline"
-            busy={revokingOthers}
-            click={revokingOthers.post("/actions/revoke-other-devices")}
-          />
-        </div>
+              device={device}
+              current={device.id === currentDeviceId}
+              owner={null}
+            />
+          ))}
+        </List>
+      </Section>
+      {others !== null && (
+        <Section
+          title="Zařízení ostatních uživatelů"
+          description="Kde jsou přihlášeni ostatní; odhlášený se musí přihlásit znovu."
+        >
+          {others.length === 0 ? (
+            <Panel class="text-fg-2 px-4 py-3 text-xs sm:px-5">
+              Nikdo jiný není přihlášen.
+            </Panel>
+          ) : (
+            <List>
+              {others.flatMap(({ owner, devices }) => [
+                <ListHeading key={`owner-${owner.userId ?? "admin"}`}>
+                  {owner.displayName}
+                  <RoleBadge accountRole={owner.role} />
+                </ListHeading>,
+                ...devices.map((device) => (
+                  <DeviceRow
+                    key={device.id}
+                    device={device}
+                    current={false}
+                    owner={owner.displayName}
+                  />
+                )),
+              ])}
+            </List>
+          )}
+        </Section>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -497,9 +624,9 @@ export function SignedOutView() {
       data-init="window.location.replace('/login?next=' + encodeURIComponent(location.pathname + location.search))"
       class="flex min-h-dvh items-start justify-center px-4 pt-24 sm:pt-40"
     >
-      <p class="text-muted-foreground text-sm">
+      <p class="text-fg-2 text-sm">
         Odhlášeno.{" "}
-        <a href="/login" class="text-foreground underline">
+        <a href="/login" class="text-accent hover:underline">
           Přihlásit znovu
         </a>
       </p>

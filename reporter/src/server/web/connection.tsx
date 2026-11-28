@@ -1,4 +1,5 @@
 import { Spinner } from "./components/busy.tsx";
+import { Button } from "./components/form.tsx";
 import { Icon } from "./components/icon.tsx";
 
 // The tab's one live connection: the /updates stream every page opens from
@@ -28,16 +29,16 @@ export const OPEN_UPDATES =
  */
 export function ConnectionSlip() {
   return (
-    <div class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-4 sm:pb-6">
+    <div class="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-18 sm:pb-6">
       <output
         id="connection"
-        class="connection-slip bg-popover text-popover-foreground pointer-events-auto flex w-full max-w-lg items-center gap-3 rounded-lg border py-2.5 pr-2.5 pl-3.5 text-sm shadow-lg"
+        class="connection-slip bg-surface text-fg shadow-pop pointer-events-auto flex w-full max-w-lg items-center gap-3 rounded-lg py-2.5 pr-2.5 pl-3.5 text-sm"
       >
         <span class="reconnecting:contents hidden">
-          <Spinner class="text-warning text-base" />
+          <Spinner class="text-warn text-base" />
           <span class="min-w-0 flex-1">
-            <span class="font-semibold">Obnovuji spojení…</span>{" "}
-            <span class="text-muted-foreground">
+            <span class="font-medium">Obnovuji spojení…</span>{" "}
+            <span class="text-fg-2">
               Do té doby nemusí být stránka aktuální.
             </span>
           </span>
@@ -45,23 +46,19 @@ export function ConnectionSlip() {
         <span class="disconnected:contents hidden">
           <Icon
             icon="wifi-slash"
-            class="text-destructive text-base"
+            class="text-danger text-base"
             aria-hidden="true"
           />
           <span class="min-w-0 flex-1">
-            <span class="font-semibold">Spojení ztraceno.</span>{" "}
-            <span class="text-muted-foreground">
-              Stránka se přestala aktualizovat.
-            </span>
+            <span class="font-medium">Spojení ztraceno.</span>{" "}
+            <span class="text-fg-2">Stránka se přestala aktualizovat.</span>
           </span>
-          <button
-            type="button"
-            class="text-primary hover:bg-accent inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 font-medium transition-colors"
-            data-on:click="window.location.reload()"
-          >
-            <Icon icon="arrow-clockwise" class="text-sm" />
-            Načíst znovu
-          </button>
+          <Button
+            label="Načíst znovu"
+            icon="arrow-clockwise"
+            variant="ghost"
+            click="window.location.reload()"
+          />
         </span>
       </output>
     </div>

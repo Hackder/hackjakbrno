@@ -1,0 +1,262 @@
+import type { PropsWithChildren } from "hono/jsx";
+import type { Account } from "../state.ts";
+import { Avatar, Badge } from "./components/badge.tsx";
+import { Button, Select, TextArea, TextField } from "./components/form.tsx";
+import { Icon } from "./components/icon.tsx";
+import {
+  EmptyState,
+  List,
+  ListHeading,
+  ListRow,
+  PageHeader,
+  Panel,
+  PanelFooter,
+  Section,
+} from "./components/panel.tsx";
+import { Confirm, Dialog } from "./components/popover.tsx";
+import { SEGMENT, Segmented } from "./components/segmented.tsx";
+import { LivePage, RoleBadge } from "./layout.tsx";
+import { busy } from "./post.ts";
+
+// /components, in development only: every shared component in its variants
+// and states, rendered by the real components, as the reference to build
+// pages from. Not linked anywhere; its buttons do nothing.
+
+const NOTHING = "void 0";
+
+function Row({ label, children }: PropsWithChildren<{ label: string }>) {
+  return (
+    <>
+      <p class="text-fg-3 text-xs sm:pt-2">{label}</p>
+      <div class="flex min-w-0 flex-wrap items-start gap-2">{children}</div>
+    </>
+  );
+}
+
+export function ComponentsPage({ account }: { account: Account | null }) {
+  const demo = busy("components-demo");
+  // Busy for good, to show the spinner.
+  const working = { ...demo, aria: "'true'" };
+  return (
+    <LivePage account={account} nav="reports">
+      <PageHeader
+        title="Komponenty"
+        description="Sdílené komponenty portálu, jen ve vývoji. Tlačítka nic nedělají."
+      >
+        <Button label="Akce stránky" variant="secondary" />
+      </PageHeader>
+      <div class="flex flex-col gap-10">
+        <Section title="Ovládání" description="Tlačítka, štítky, přepínače.">
+          <Panel class="grid gap-x-8 gap-y-5 p-5 sm:grid-cols-[8rem_minmax(0,1fr)]">
+            <Row label="Tlačítka">
+              <Button label="Uložit" variant="primary" />
+              <Button label="Otestovat" variant="secondary" />
+              <Button label="Smazat" variant="danger" />
+              <Button label="Zrušit" variant="ghost" />
+              <Button label="Odebrat klíč" variant="ghost-danger" />
+              <Button label="Neaktivní" variant="primary" disabled />
+            </Row>
+            <Row label="S ikonou">
+              <Button label="Přidat" icon="user-plus" variant="primary" />
+              <Button label="Přehrát" icon="play" variant="secondary" />
+              <Button
+                label="Další"
+                trailingIcon="caret-right"
+                variant="secondary"
+              />
+            </Row>
+            <Row label="Malá">
+              <Button label="Použít" variant="primary" size="sm" />
+              <Button
+                label="Předchozí"
+                icon="caret-left"
+                variant="secondary"
+                size="sm"
+              />
+              <Button
+                label="Další"
+                trailingIcon="caret-right"
+                variant="secondary"
+                size="sm"
+              />
+              <Button label="Upravit" variant="ghost" size="sm" />
+              <Button label="Smazat" variant="ghost-danger" size="sm" />
+            </Row>
+            <Row label="Pracuje">
+              <Button label="Ukládám" variant="primary" busy={working} />
+              <Button
+                label="Otestovat"
+                icon="play"
+                variant="secondary"
+                busy={working}
+              />
+            </Row>
+            <Row label="Štítky">
+              <Badge variant="neutral">Prohlížející</Badge>
+              <Badge variant="accent">Administrátor</Badge>
+              <Badge variant="ok">Toto zařízení</Badge>
+              <Badge variant="warn" icon="wifi-x">
+                1
+              </Badge>
+              <Badge variant="danger" icon="bug">
+                2
+              </Badge>
+              <Badge variant="neutral" icon="play">
+                1:30
+              </Badge>
+              <RoleBadge accountRole="admin" />
+            </Row>
+            <Row label="Segmenty">
+              <Segmented label="Ukázka">
+                <a href="/components" class={SEGMENT}>
+                  Dnes
+                </a>
+                <a href="/components" aria-current="page" class={SEGMENT}>
+                  7 dní
+                </a>
+                <a href="/components" class={SEGMENT}>
+                  30 dní
+                </a>
+              </Segmented>
+            </Row>
+            <Row label="Osoby">
+              <Avatar name="MUDr. Petr Křápek" self />
+              <Avatar name="Lucie Horáková" self={false} />
+            </Row>
+            <Row label="Potvrzení">
+              <Confirm
+                id="demo-confirm"
+                label="Odhlásit"
+                title="Odhlásit Firefox na macOS?"
+                description="Na tomto zařízení se bude třeba znovu přihlásit."
+                confirmLabel="Odhlásit"
+                busy={demo}
+                action={NOTHING}
+              />
+              <Confirm
+                id="demo-confirm-danger"
+                label="Smazat"
+                variant="ghost-danger"
+                title="Smazat uživatele?"
+                description="Odhlásí se ze všech zařízení."
+                confirmLabel="Smazat"
+                busy={demo}
+                action={NOTHING}
+              />
+            </Row>
+            <Row label="Dialog">
+              <Button
+                label="Otevřít dialog"
+                variant="secondary"
+                popover={{ id: "demo-dialog" }}
+              />
+              <Dialog id="demo-dialog" title="Upravit uživatele">
+                <div class="flex flex-col gap-4 px-5 py-4">
+                  <TextField label="Jméno" name="demo-name" value="Jana" />
+                </div>
+                <PanelFooter>
+                  <Button label="Uložit" variant="primary" class="ml-auto" />
+                </PanelFooter>
+              </Dialog>
+            </Row>
+          </Panel>
+        </Section>
+
+        <Section title="Pole">
+          <Panel class="grid items-start gap-4 p-5 sm:grid-cols-2">
+            <TextField
+              label="Model"
+              name="demo-model"
+              value=""
+              placeholder="např. qwen3-32b-instruct"
+              hint="Nápověda pod polem."
+            />
+            <TextField
+              label="Adresa API"
+              name="demo-url"
+              value="htps://llm"
+              error="Zadejte adresu začínající http:// nebo https://."
+            />
+            <Select
+              label="Role"
+              name="demo-role"
+              value="viewer"
+              options={[
+                ["viewer", "Prohlížející"],
+                ["admin", "Administrátor s delším názvem role"],
+              ]}
+            />
+            <Select
+              label="Chybná volba"
+              name="demo-role-2"
+              value="viewer"
+              options={[["viewer", "Prohlížející"]]}
+              error="Svou vlastní roli změnit nemůžete."
+            />
+            <div class="sm:col-span-2">
+              <TextArea
+                label="Prompt"
+                name="demo-prompt"
+                rows={3}
+                value="Urči závažnost…"
+              />
+            </div>
+          </Panel>
+        </Section>
+
+        <Section
+          title="Seznam"
+          description="Řádky v panelu, nadpisy skupin, patička."
+          actions={<Button label="Akce sekce" variant="secondary" size="sm" />}
+        >
+          <List
+            footer={
+              <>
+                <span class="text-fg-2 text-xs">1–2 z 2</span>
+                <Button
+                  label="Další"
+                  trailingIcon="caret-right"
+                  variant="secondary"
+                  size="sm"
+                  class="ml-auto"
+                  disabled
+                />
+              </>
+            }
+          >
+            <ListHeading>Dnes</ListHeading>
+            <ListRow
+              href="/components"
+              title="Řádek, který je odkazem"
+              meta={
+                <>
+                  <span>Chemoterapie</span>
+                  <span>nis-a.mou.cz</span>
+                </>
+              }
+              trailing={
+                <Badge variant="neutral" icon="play">
+                  0:42
+                </Badge>
+              }
+            />
+            <ListRow
+              leading={
+                <Icon icon="desktop" class="text-fg-3 text-xl" aria-hidden />
+              }
+              title="Řádek s tlačítkem"
+              meta={<span>před 5 min</span>}
+              trailing={<Button label="Odhlásit" variant="ghost" size="sm" />}
+            />
+          </List>
+        </Section>
+
+        <Section title="Prázdný stav">
+          <EmptyState icon="tray" title="V tomto rozsahu nic nepřišlo">
+            Zkuste delší časový rozsah nebo vypněte „Jen s chybami“.
+          </EmptyState>
+        </Section>
+      </div>
+    </LivePage>
+  );
+}

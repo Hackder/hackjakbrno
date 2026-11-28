@@ -1,4 +1,5 @@
 import { Icon } from "./components/icon.tsx";
+import { SEGMENT, Segmented } from "./components/segmented.tsx";
 
 // The replay viewer on the report page: the recorded screen, our own
 // controls and timeline, and the list of errors and failed requests. This
@@ -8,17 +9,17 @@ import { Icon } from "./components/icon.tsx";
 // children, so the page's re-renders over /updates leave them alone.
 
 const CONTROL =
-  "text-muted-foreground hover:text-foreground hover:bg-accent focus-visible:ring-ring inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-sm outline-none focus-visible:ring-2";
+  "text-fg-2 hover:text-fg hover:bg-subtle inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-xs transition-colors duration-150";
 
 const SPEEDS = [1, 2, 4];
 
 export function Replay({ eventsUrl }: { eventsUrl: string }) {
   return (
-    <report-replay src={eventsUrl} class="mt-4 block">
+    <report-replay src={eventsUrl} class="block">
       {/* Shown until the events are in. */}
       <div
         id="replay-loading"
-        class="bg-muted grid min-h-64 place-items-center rounded-lg border"
+        class="bg-surface grid min-h-64 place-items-center rounded-lg border"
       >
         <div class="w-full max-w-sm px-6 text-center">
           <p id="replay-label" class="text-sm font-medium">
@@ -29,11 +30,11 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
             id="replay-progress"
             aria-labelledby="replay-label"
             max={100}
-            class="bg-border [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-border [&::-webkit-progress-value]:bg-primary mt-3 block h-1.5 w-full appearance-none overflow-hidden rounded-full"
+            class="bg-line [&::-moz-progress-bar]:bg-accent [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-accent mt-3 block h-1.5 w-full appearance-none overflow-hidden rounded-full"
           />
           <p
             id="replay-detail"
-            class="text-muted-foreground mt-2 min-h-4 text-xs tabular-nums"
+            class="text-fg-3 mt-2 min-h-4 text-xs tabular-nums"
           />
         </div>
       </div>
@@ -41,7 +42,7 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
       <div
         id="replay-viewer"
         hidden
-        class="bg-card is-fullscreen:h-dvh is-fullscreen:grid-rows-[minmax(0,1fr)] is-fullscreen:rounded-none is-fullscreen:border-0 grid overflow-hidden rounded-lg border lg:grid-cols-[minmax(0,1fr)_19rem]"
+        class="bg-surface is-fullscreen:h-dvh is-fullscreen:grid-rows-[minmax(0,1fr)] is-fullscreen:rounded-none is-fullscreen:border-0 grid overflow-hidden rounded-lg border lg:grid-cols-[minmax(0,1fr)_19rem]"
       >
         <div class="flex min-w-0 flex-col">
           {/* The recorded screen, scaled to fit (static/replay.js). Its
@@ -49,7 +50,7 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
               the window; in fullscreen it takes what the controls leave. */}
           <div
             id="replay-stage"
-            class="bg-muted in-fullscreen:aspect-auto in-fullscreen:max-h-none relative aspect-(--replay-aspect) max-h-[75vh] min-h-0 overflow-hidden in-fullscreen:flex-1"
+            class="bg-subtle in-fullscreen:aspect-auto in-fullscreen:max-h-none relative aspect-(--replay-aspect) max-h-[75vh] min-h-0 overflow-hidden in-fullscreen:flex-1"
           >
             <div
               id="replay-screen"
@@ -61,7 +62,7 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
               class="group/stage absolute inset-0 grid cursor-pointer place-items-center outline-none"
               aria-label="Přehrát nebo pozastavit"
             >
-              <span class="bg-card/95 text-primary playing:opacity-0 group-hover/stage:bg-card grid size-14 place-items-center rounded-full border shadow-md transition-opacity group-focus-visible/stage:ring-2 group-focus-visible/stage:ring-ring">
+              <span class="bg-surface/95 text-accent playing:opacity-0 group-hover/stage:bg-surface grid size-14 place-items-center rounded-full border shadow-md transition-opacity group-focus-visible/stage:ring-2 group-focus-visible/stage:ring-accent">
                 <Icon icon="play" class="translate-x-px text-2xl" />
               </span>
             </button>
@@ -73,7 +74,7 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
                 problem was reported. */}
             <div
               id="replay-timeline"
-              class="group/timeline has-focus-visible:ring-ring relative h-9 cursor-pointer touch-none rounded-sm select-none has-focus-visible:ring-2"
+              class="group/timeline has-focus-visible:ring-accent relative h-9 cursor-pointer touch-none rounded-sm select-none has-focus-visible:ring-2"
             >
               {/* The keyboard and screen-reader side of the timeline. */}
               <input
@@ -86,21 +87,21 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
                 aria-label="Pozice v záznamu"
                 class="sr-only"
               />
-              <div class="bg-border absolute inset-x-0 top-5 h-1 rounded-full transition-[height,top] group-hover/timeline:top-[1.1875rem] group-hover/timeline:h-1.5">
+              <div class="bg-line absolute inset-x-0 top-5 h-1 rounded-full transition-[height,top] group-hover/timeline:top-[1.1875rem] group-hover/timeline:h-1.5">
                 <div
                   id="replay-played"
-                  class="bg-primary h-full w-0 rounded-full"
+                  class="bg-accent h-full w-0 rounded-full"
                 />
               </div>
               <div id="replay-markers" class="absolute inset-0" />
               <div
                 id="replay-thumb"
-                class="bg-primary border-card pointer-events-none absolute top-[1.375rem] left-0 size-3.5 -translate-1/2 rounded-full border-2 shadow-sm"
+                class="bg-accent border-surface pointer-events-none absolute top-[1.375rem] left-0 size-3.5 -translate-1/2 rounded-full border-2 shadow-sm"
               />
               <div
                 id="replay-tip"
                 hidden
-                class="bg-foreground text-background pointer-events-none absolute bottom-full z-10 max-w-72 -translate-x-1/2 truncate rounded-md px-2 py-1 text-xs tabular-nums shadow-md"
+                class="bg-fg text-white pointer-events-none absolute bottom-full z-10 max-w-72 -translate-x-1/2 truncate rounded-md px-2 py-1 text-xs tabular-nums shadow-md"
               />
             </div>
 
@@ -108,7 +109,7 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
               <button
                 type="button"
                 id="replay-play"
-                class={`${CONTROL} text-foreground`}
+                class={`${CONTROL} text-fg`}
                 aria-label="Přehrát (mezerník)"
               >
                 <Icon icon="play" class="playing:hidden text-lg" />
@@ -125,32 +126,31 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
               </button>
               <p class="ml-1 text-sm tabular-nums">
                 <span id="replay-time">0:00</span>
-                <span class="text-muted-foreground">
+                <span class="text-fg-3">
                   {" / "}
                   <span id="replay-total">0:00</span>
                 </span>
               </p>
 
               <div class="ml-auto flex items-center gap-1">
-                <fieldset class="bg-muted m-0 flex rounded-md p-0.5">
-                  <legend class="sr-only">Rychlost přehrávání</legend>
+                <Segmented label="Rychlost přehrávání">
                   {SPEEDS.map((speed) => (
                     <button
                       key={speed}
                       type="button"
                       data-speed={speed}
                       aria-pressed={speed === 1 ? "true" : "false"}
-                      class="text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground focus-visible:ring-ring h-7 min-w-9 rounded-sm px-1.5 text-xs font-medium tabular-nums outline-none focus-visible:ring-2 aria-pressed:shadow-sm"
+                      class={`${SEGMENT} min-w-9 px-1.5 tabular-nums`}
                     >
                       {`${speed}×`}
                     </button>
                   ))}
-                </fieldset>
+                </Segmented>
                 <button
                   type="button"
                   id="replay-skip"
                   aria-pressed="true"
-                  class={`${CONTROL} aria-pressed:text-primary`}
+                  class={`${CONTROL} aria-pressed:text-accent`}
                   title="Přeskakovat úseky, kdy uživatel nic nedělal"
                 >
                   <Icon icon="fast-forward" class="text-base" />
@@ -185,12 +185,12 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
           <div class="flex flex-col lg:absolute lg:inset-0">
             <h3
               id="replay-events-title"
-              class="flex items-baseline justify-between gap-2 border-b px-4 py-2.5 text-sm font-semibold"
+              class="flex items-center justify-between gap-2 border-b px-4 py-2.5 text-sm font-medium"
             >
               Chyby a selhané požadavky
               <span
                 id="replay-events-count"
-                class="text-muted-foreground font-normal tabular-nums"
+                class="text-fg-3 font-normal tabular-nums"
               />
             </h3>
             <ol
@@ -200,7 +200,7 @@ export function Replay({ eventsUrl }: { eventsUrl: string }) {
             <p
               id="replay-events-empty"
               hidden
-              class="text-muted-foreground px-4 py-3 text-sm"
+              class="text-fg-3 px-4 py-3 text-sm"
             >
               V záznamu nejsou žádné chyby ani selhané požadavky.
             </p>

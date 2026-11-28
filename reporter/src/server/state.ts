@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
-import { asc, desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
+import { z } from "zod/v4";
 import type { MetricBatch } from "../shared/metrics.ts";
 import type { ReportInput } from "../shared/report.ts";
 import { revokeUserDevices } from "./auth/devices.ts";
@@ -39,21 +40,50 @@ function notify(): void {
   }
 }
 
+/** An event of rrweb's console plugin logging an error. */
+const ConsoleErrorEventSchema = z.object({
+  type: z.literal(6),
+  data: z.object({
+    plugin: z.literal("rrweb/console@1"),
+    payload: z.object({ level: z.literal("error") }),
+  }),
+});
+
+/** The extension's `network` custom event of a failed request. */
+const FailedRequestEventSchema = z.object({
+  type: z.literal(5),
+  data: z.object({
+    tag: z.literal("network"),
+    payload: z.object({ ok: z.literal(false) }),
+  }),
+});
+
 /**
  * Ingests a report from the extension: the one place a report enters the
- * app. Every contract field is stored in its column of the same name.
- * Returns its id.
+ * app. Every contract field is stored in its column of the same name, and
+ * what the list shows of the events (the recording's length, its console
+ * errors and failed requests, as static/replay.js finds them) is counted
+ * once, here. Returns its id.
  */
 export async function saveReport({
   events,
   ...fields
 }: ReportInput): Promise<number> {
+  const first = events.at(0)?.timestamp ?? 0;
+  const last = events.at(-1)?.timestamp ?? 0;
   const [row] = await db
     .insert(reports)
     .values({
       ...fields,
       createdAtMs: Temporal.Now.instant().epochMilliseconds,
       eventsGzip: await gzipAsync(JSON.stringify(events)),
+      durationMs: Math.max(0, last - first),
+      consoleErrors: events.filter(
+        (event) => ConsoleErrorEventSchema.safeParse(event).success,
+      ).length,
+      failedRequests: events.filter(
+        (event) => FailedRequestEventSchema.safeParse(event).success,
+      ).length,
     })
     .returning({ id: reports.id });
   assert(row !== undefined, "an insert of one row returns that row");
@@ -78,13 +108,42 @@ function toReport({ createdAtMs, ...rest }: ReportRow): Report {
 // Every column but the events, which only the replay reads.
 const { eventsGzip: _events, ...reportColumns } = getTableColumns(reports);
 
-/** Every report, newest first. */
-export async function listReports(): Promise<Report[]> {
-  const rows = await db
-    .select(reportColumns)
-    .from(reports)
-    .orderBy(desc(reports.id));
-  return rows.map(toReport);
+/** Which reports the list shows: a page of them, newest first. */
+export interface ReportQuery {
+  /** Only those sent from then on; null: all. */
+  since: Temporal.Instant | null;
+  /** Only those with a console error or a failed request. */
+  onlyErrors: boolean;
+  offset: number;
+  limit: number;
+}
+
+/** A page of reports and how many match in all. */
+export async function listReports({
+  since,
+  onlyErrors,
+  offset,
+  limit,
+}: ReportQuery): Promise<{ reports: Report[]; total: number }> {
+  const where = and(
+    since === null
+      ? undefined
+      : gte(reports.createdAtMs, since.epochMilliseconds),
+    onlyErrors
+      ? sql`${reports.consoleErrors} + ${reports.failedRequests} > 0`
+      : undefined,
+  );
+  const [rows, total] = await Promise.all([
+    db
+      .select(reportColumns)
+      .from(reports)
+      .where(where)
+      .orderBy(desc(reports.id))
+      .limit(limit)
+      .offset(offset),
+    db.$count(reports, where),
+  ]);
+  return { reports: rows.map(toReport), total };
 }
 
 /** One report, or null when there is none with that id. */

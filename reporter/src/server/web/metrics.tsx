@@ -1,4 +1,6 @@
 import type { Account, InstanceMetrics, MetricsMinute } from "../state.ts";
+import { Icon } from "./components/icon.tsx";
+import { EmptyState, PageHeader, Panel } from "./components/panel.tsx";
 import { LivePage } from "./layout.tsx";
 
 // The metrics page (/metrics): the last hour of requests per NIS instance,
@@ -36,7 +38,7 @@ function Bars({
       <svg
         viewBox={`0 0 ${minutes.length * 10} ${height}`}
         preserveAspectRatio="none"
-        class="bg-muted w-full rounded"
+        class="bg-page w-full rounded"
         height={height}
         aria-hidden="true"
       >
@@ -71,9 +73,7 @@ function Bars({
           );
         })}
       </svg>
-      <span class="text-muted-foreground w-10 shrink-0 text-xs tabular-nums">
-        {max}
-      </span>
+      <span class="text-fg-3 text-2xs w-10 shrink-0 tabular-nums">{max}</span>
     </div>
   );
 }
@@ -86,57 +86,77 @@ export function MetricsPage({
   instances: InstanceMetrics[];
 }) {
   return (
-    <LivePage
-      account={account}
-      class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10"
-    >
-      <h1 class="text-2xl font-semibold tracking-tight">Provoz NIS</h1>
-      <p class="text-muted-foreground mt-1 text-sm">
-        Požadavky NIS za poslední hodinu po minutách:{" "}
-        <span class="text-primary">v pořádku</span>,{" "}
-        <span class="text-destructive">chybné</span> a pod nimi{" "}
-        <span class="text-warning">uživatelé s chybou</span>. Stav při načtení
-        stránky.
-      </p>
+    <LivePage account={account} nav="metrics">
+      <PageHeader
+        title="Provoz"
+        description="Požadavky na NIS z prohlížečů s rozšířením za poslední hodinu, po minutách: šedé v pořádku, červené chybné, pod nimi oranžově uživatelé s chybou. Stav při načtení stránky."
+      />
       {instances.length === 0 && (
-        <p class="bg-card mt-6 rounded-lg border px-6 py-16 text-center">
-          Za poslední hodinu žádné požadavky.
-        </p>
+        <EmptyState icon="pulse" title="Za poslední hodinu žádné požadavky">
+          Rozšíření posílá požadavky NIS každých 10 sekund, dokud je v
+          prohlížeči otevřený Chameleon.
+        </EmptyState>
       )}
-      {instances.map(({ instance, minutes }) => (
-        <section
-          key={instance}
-          class="bg-card mt-6 flex flex-col gap-2 rounded-lg border p-4"
-        >
-          <h2 class="font-medium">{instance ?? "Neznámá instance"}</h2>
-          <Bars
-            minutes={minutes}
-            height={140}
-            parts={[
-              { value: (minute) => minute.ok, class: "fill-primary/50" },
-              { value: (minute) => minute.failed, class: "fill-destructive" },
-            ]}
-          />
-          <Bars
-            minutes={minutes}
-            height={40}
-            parts={[
-              {
-                value: (minute) => minute.failingClients,
-                class: "fill-warning",
-              },
-            ]}
-          />
-          <div class="text-muted-foreground mr-12 flex justify-between text-xs tabular-nums">
-            {[0, METRICS_MINUTES / 2, METRICS_MINUTES - 1].map((index) => {
-              const minute = minutes[index];
-              return minute === undefined ? null : (
-                <span key={index}>{minuteLabel(minute)}</span>
-              );
-            })}
-          </div>
-        </section>
-      ))}
+      <div class="flex flex-col gap-4">
+        {instances.map(({ instance, minutes }) => {
+          const failed = minutes.reduce(
+            (sum, minute) => sum + minute.failed,
+            0,
+          );
+          const total = minutes.reduce(
+            (sum, minute) => sum + minute.ok + minute.failed,
+            0,
+          );
+          return (
+            <Panel key={instance} class="flex flex-col gap-2 p-4 sm:p-5">
+              <div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                <h2 class="flex items-center gap-2 font-medium">
+                  <Icon
+                    icon="hard-drives"
+                    class="text-fg-3"
+                    aria-hidden="true"
+                  />
+                  {instance ?? "Neznámá instance"}
+                </h2>
+                <span class="text-fg-3 text-xs tabular-nums">
+                  {`${total.toLocaleString("cs-CZ")} požadavků`}
+                </span>
+                <span
+                  class={`text-xs tabular-nums ${failed > 0 ? "text-danger" : "text-fg-3"}`}
+                >
+                  {`${failed.toLocaleString("cs-CZ")} chybných`}
+                </span>
+              </div>
+              <Bars
+                minutes={minutes}
+                height={140}
+                parts={[
+                  { value: (minute) => minute.ok, class: "fill-line-strong" },
+                  { value: (minute) => minute.failed, class: "fill-danger" },
+                ]}
+              />
+              <Bars
+                minutes={minutes}
+                height={40}
+                parts={[
+                  {
+                    value: (minute) => minute.failingClients,
+                    class: "fill-warn",
+                  },
+                ]}
+              />
+              <div class="text-fg-3 text-2xs mr-12 flex justify-between tabular-nums">
+                {[0, METRICS_MINUTES / 2, METRICS_MINUTES - 1].map((index) => {
+                  const minute = minutes[index];
+                  return minute === undefined ? null : (
+                    <span key={index}>{minuteLabel(minute)}</span>
+                  );
+                })}
+              </div>
+            </Panel>
+          );
+        })}
+      </div>
     </LivePage>
   );
 }

@@ -174,6 +174,8 @@ fieldset {
 
 .brand {
   grid-area: brand;
+  overflow: hidden;
+  white-space: nowrap;
   background: var(--header-bg);
   color: #fff;
   font-size: 20px;
@@ -292,6 +294,10 @@ fieldset {
 .window-list__item .icon {
   color: #c9d6e3;
 }
+.window-list__item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .window-list__name {
   display: block;
   font-size: 12.5px;
@@ -300,6 +306,33 @@ fieldset {
   display: block;
   font-size: 11px;
   line-height: 13px;
+}
+
+/* Resize handle of the MENU column, over the windows' left border. */
+.sidebar-resizer {
+  grid-area: list;
+  justify-self: end;
+  z-index: 5;
+  width: 6px;
+  margin-right: -6px;
+  cursor: col-resize;
+}
+.sidebar-resizer:hover,
+.sidebar-resizer:active {
+  background: rgb(255 255 255 / 25%);
+}
+/* Collapsed MENU column: icons only, the labels in tooltips. */
+.shell.is-collapsed .window-list__menu {
+  justify-content: center;
+  padding-left: 0;
+}
+.shell.is-collapsed .window-list__menu span,
+.shell.is-collapsed .window-list__item > span {
+  display: none;
+}
+.shell.is-collapsed .window-list__item {
+  justify-content: center;
+  padding: 5px 0;
 }
 
 .windows {

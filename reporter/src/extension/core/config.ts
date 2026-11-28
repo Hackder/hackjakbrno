@@ -18,6 +18,10 @@ export function isNisPage(): boolean {
   return NIS_ORIGINS.includes(location.origin);
 }
 
+// Chameleon's left menu (resizable, icons only when narrow): the dock
+// covers its footer and follows its width.
+export const NIS_MENU = ".window-list";
+
 // Tag of the shadow host that holds our UI; the recorder blocks it.
 export const UI_TAG = "hack-reporter-ui";
 

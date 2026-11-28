@@ -73,7 +73,9 @@ await(async (faults) => {
 })(FAULTS);
 ```
 
-3. Check: the result lists one line per fault of the scenario (an empty
+3. This script also cleans up after the previous scenario. You need no
+   other cleanup between scenarios.
+4. Check: the result lists one line per fault of the scenario (an empty
    list for `[]`). If the script throws, mark the scenario failed with the
    error text and go to the next scenario.
 
@@ -102,31 +104,36 @@ still useful. Mark the scenario `done-with-deviation` and say which step.
 
 ### D. Send the report (APP tab)
 
-1. Click the button "Nahlásit problém" at the bottom left of the page
-   (below the "MENU" column). It is inside the page; if you cannot find it
-   by text, click it by its position in a screenshot. If the page is
-   frozen, click it once and wait up to 20 seconds.
-2. A window "Podpora Chameleon" opens with the tab "Nahlásit problém" and
-   the text box "Co se stalo?". The text box already has the focus.
+1. Click the button "Nahlásit problém" at the bottom left, below
+   "Návody k obrazovce". It is in a shadow DOM, so `find` and `read_page`
+   cannot see it. Take a screenshot and click it by coordinates (about
+   (120, 672) in a 1323x712 viewport). If the page is frozen, click it
+   once and wait up to 20 seconds.
+2. A window "Podpora Chameleon" opens at the top left, on top of any open
+   error dialog. Do not close the error dialog first. Take one screenshot.
+   The window has the tab "Nahlásit problém" and the text box "Co se
+   stalo?" (about (200, 200)). Click the text box.
 3. Type the scenario's `text` exactly, character by character. Keep its
    typos, missing accents, capitals and punctuation. Do not press Enter.
 4. Do not touch the dictation (microphone) button. Do not add images.
-5. Click the green button "Odeslat".
-6. Wait until the window shows "Hlášení odesláno" and "Číslo hlášení N".
-   Write down N.
+5. Click the green button "Odeslat", near the bottom of the window.
+6. Wait until the window shows "Číslo hlášení N". Write down N.
 7. Click "Zavřít".
+8. Verify: run this in the terminal. N must be the top id, and the text
+   must be yours. A scenario is done only when its report shows here.
+
+```sh
+sqlite3 /Users/vladko/Projects/hackjakbrno/reporter/data/reporter.db "select id, substr(message,1,60) from reports order by id desc limit 3;"
+```
 
 If you see "Hlášení se nepodařilo odeslat", click "Zkusit znovu" once. If
 it fails again, mark the scenario failed with the error text shown.
 
-### E. Clean up (ADMIN tab)
-
-Run the script from A again with `[]` instead of `FAULTS`. Then continue
-with the next scenario at A.
+Then continue with the next scenario at A.
 
 ## After the last scenario
 
-Run the script from A with `[]` once more, so no fault stays on.
+Run the script from A with `[]`, so no fault stays on.
 
 ## What to return
 
@@ -142,6 +149,8 @@ S09 | failed | Hlášení se nepodařilo odeslat: Server neodpovídá
 
 - The hospital data is dated around 27.11.2026. Some steps click the day
   "27" in the Čekárna calendar for that reason.
+- To open a patient that is not visible, type the surname in the search
+  field first, then double-click the first row.
 - The patient used in most steps is "Hukill Jesus".
 - Error dialogs of the hospital system are titled "Varování" and have one
   "OK" button. Leave them open when you report.

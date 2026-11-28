@@ -89,6 +89,10 @@ export function holdRecording(on: boolean): void {
   window.postMessage(holdRequest(on));
 }
 
+/** What the user is told when the background or the server gives no answer. */
+export const NOT_RESPONDING =
+  "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.";
+
 // Asks the background worker, which calls the server; undefined when it does
 // not answer or answers something else than `schema`.
 async function ask<T>(
@@ -107,7 +111,7 @@ export async function sendReport(input: ReportInput): Promise<SubmitResult> {
   return (
     (await ask({ kind: "report", report: input }, SubmitResultSchema)) ?? {
       ok: false,
-      message: "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.",
+      message: NOT_RESPONDING,
     }
   );
 }
@@ -137,7 +141,7 @@ export async function transcribe(audio: Blob): Promise<TranscribeResult> {
       TranscribeResultSchema,
     )) ?? {
       ok: false,
-      message: "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.",
+      message: NOT_RESPONDING,
     }
   );
 }

@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import type { HintManual, HintResponse } from "../../shared/hint.ts";
 import { setSolved, type Suggestion } from "../core/store.ts";
+import { NOT_RESPONDING } from "../core/transport.ts";
 import { Icon } from "./icons.tsx";
 
 // The help suggestion under the report form (or under the confirmation,
@@ -8,10 +9,11 @@ import { Icon } from "./icons.tsx";
 // what is being read; then the tip, the manuals it comes from (which open
 // in the report tab's reader) and its steps. Asked again (the user
 // paused typing), the answer shown stays, dimmed, until the new one
-// replaces it. Not sure, nothing found or no answer: a card saying there
-// is no suggestion yet, with a prompt to describe the problem (after
-// sending: nothing); a fault of the system: one neutral line. The cited
-// manuals show with every kind.
+// replaces it. Not sure or nothing found: a card saying there is no
+// suggestion yet, with a prompt to describe the problem (after sending:
+// nothing); no answer from the extension or the server: the same card
+// asking to refresh the page; a fault of the system: one neutral line.
+// The cited manuals show with every kind.
 
 interface HintProps {
   suggestion: Suggestion;
@@ -27,7 +29,14 @@ export function Hint({ suggestion, read, sent, onOpen }: HintProps) {
     case "off":
       return null;
     case "failed":
-      return sent ? null : <NoHint busy={false}>{null}</NoHint>;
+      return sent ? null : (
+        <section class="suggest" aria-live="polite">
+          <p class="suggest__head">
+            <Icon name="bang" size={16} />
+            {NOT_RESPONDING}
+          </p>
+        </section>
+      );
     case "loading":
       // Nothing shown so far (or nothing to show): the full loading state.
       return suggestion.previous === undefined ||

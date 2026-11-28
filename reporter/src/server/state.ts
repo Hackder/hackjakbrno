@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, getTableColumns } from "drizzle-orm";
 import type { ReportInput } from "../shared/report.ts";
 import { db } from "./db.ts";
 import { reports } from "./schema.ts";
@@ -29,18 +29,21 @@ function notify(): void {
   }
 }
 
-/** Stores a report from the extension; returns its id. */
-export async function saveReport(input: ReportInput): Promise<number> {
-  const eventsGzip = await gzipAsync(JSON.stringify(input.events));
+/**
+ * Ingests a report from the extension: the one place a report enters the
+ * app. Every contract field is stored in its column of the same name.
+ * Returns its id.
+ */
+export async function saveReport({
+  events,
+  ...fields
+}: ReportInput): Promise<number> {
   const [row] = await db
     .insert(reports)
     .values({
+      ...fields,
       createdAtMs: Temporal.Now.instant().epochMilliseconds,
-      message: input.message,
-      pageUrl: input.pageUrl,
-      pageTitle: input.pageTitle,
-      userAgent: input.userAgent,
-      eventsGzip,
+      eventsGzip: await gzipAsync(JSON.stringify(events)),
     })
     .returning({ id: reports.id });
   assert(row !== undefined, "an insert of one row returns that row");
@@ -48,35 +51,22 @@ export async function saveReport(input: ReportInput): Promise<number> {
   return row.id;
 }
 
-/** A stored report without its events. */
-export interface Report {
-  id: number;
+type ReportRow = Omit<typeof reports.$inferSelect, "eventsGzip">;
+
+/** A stored report without its events: the row, `createdAtMs` as an instant. */
+export interface Report extends Omit<ReportRow, "createdAtMs"> {
   createdAt: Temporal.Instant;
-  message: string;
-  pageUrl: string;
-  pageTitle: string;
-  userAgent: string;
 }
 
-// Drizzle types the rows from src/server/schema.ts, which is what wrote them.
-function toReport({
-  createdAtMs,
-  ...rest
-}: Omit<typeof reports.$inferSelect, "eventsGzip">): Report {
+function toReport({ createdAtMs, ...rest }: ReportRow): Report {
   return {
     ...rest,
     createdAt: Temporal.Instant.fromEpochMilliseconds(createdAtMs),
   };
 }
 
-const reportColumns = {
-  id: reports.id,
-  createdAtMs: reports.createdAtMs,
-  message: reports.message,
-  pageUrl: reports.pageUrl,
-  pageTitle: reports.pageTitle,
-  userAgent: reports.userAgent,
-};
+// Every column but the events, which only the replay reads.
+const { eventsGzip: _events, ...reportColumns } = getTableColumns(reports);
 
 /** Every report, newest first. */
 export async function listReports(): Promise<Report[]> {

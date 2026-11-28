@@ -1,0 +1,52 @@
+# Backlog
+
+Things we plan or might do, so we don't forget them. Not commitments; the
+plan changes. Move items to "Done" (or delete them) once they land.
+
+## Core flow (planned)
+
+- **Tickets in the hospital's ticketing system.** Each saved report creates
+  a ticket through their API, with a link back to our replay viewer. Our
+  portal shrinks to mostly the replay page.
+- **Severity by a model.** An LLM or decision model judges severity (and
+  maybe assigns) between ingest (`saveReport`) and ticket creation.
+- **Dedup** (maybe): LLM or fingerprint (endpoint, error text, DOM path) so
+  repeated reports attach to one ticket instead of creating duplicates.
+- **Context capture.** Read structured context from the NIS screen and send
+  it with the report: open patient (rodné číslo / name), module, open
+  record (e.g. chemo plan #), ward, user. IT shouldn't retype numbers from
+  the replay, and we want it for metrics.
+- **Passive metrics, successes too.** Report outcomes of endpoints/actions
+  even when they succeed, so the server can compute success rates per
+  endpoint/action and spot spikes ("failed for 20 people in 10 minutes").
+- **Docs panel.** Button in the extension opens manuals for the current
+  screen; plus fast server-side full-text search. Admins upload PDFs; the
+  server extracts text and indexes it. Source list: `materials/navody_SONIS.csv`,
+  sample manual in `manuals/`.
+
+## Ideas (unplanned)
+
+- **Repro Robot** (favourite): turn the rrweb stream into a Playwright script
+  with semantic selectors, replay it on the test instance, mark the ticket
+  "reproduced 2/2" with a clip; rerun after the next NIS release and comment
+  "probably fixed".
+- **Dialog Whisperer**: classify Chameleon's "Varovaní" dialogs as business
+  rule vs crash (same dialog, see `materials/chemo_err_*.PNG`). Rule: add a
+  "what to do" line + manual link; crash: file the report silently.
+  Frequent rule hits roll up into a change-request ticket.
+- **Lifeboat**: restore unsaved form input after a freeze/crash from what
+  rrweb recorded.
+- **Incident Autopilot**: on a failure spike, open a major-incident ticket
+  and show a "we know, workaround: …" banner to users in that module.
+- **Living tickets**: new occurrences append to the existing ticket and
+  raise its priority as affected users grow.
+- **Ukaž mi to**: change requests as an LLM-edited before/after of the real
+  screen snapshot.
+- **Workflow X-ray**: process mining on click streams (loops, detours,
+  clicks per task) to find friction that never throws an error.
+- **Help-demand radar**: manuals opened per screen and zero-result searches
+  as UX-debt / missing-docs signals.
+- **Release radar**: read the NIS version string, link error rises to
+  screens that changed in the release.
+
+## Done

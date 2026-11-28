@@ -1,351 +1,253 @@
 {
- "id": "08",
- "title": "Chytré hlášení chyb",
- "org": "Masarykův onkologický ústav",
- "problem": "Doctors and nurses at MOÚ hit NIS bugs and missing features daily but almost never report them, because leaving the patient, logging into a separate helpdesk and filling in a form costs minutes they don't have, so the NIS team stays blind to real problems.",
- "existing": [
-  {
-   "name": "Jam.dev",
-   "note": "Chrome extension with 'instant replay' of the last ~2 min: DOM replay, console, network, device metadata, one-click Jira/Linear tickets.",
-   "url": "https://jam.dev"
-  },
-  {
-   "name": "Marker.io",
-   "note": "Annotated screenshots plus environment metadata and console logs pushed into Jira/Trello/GitHub; widget or extension.",
-   "url": "https://marker.io"
-  },
-  {
-   "name": "BugHerd",
-   "note": "Pin-a-comment-on-the-page visual feedback aimed at non-technical users, with a kanban backend.",
-   "url": "https://bugherd.com"
-  },
-  {
-   "name": "Usersnap / Userback",
-   "note": "In-app feedback widgets with screenshot annotation, video and console capture, integrating with helpdesks.",
-   "url": "https://usersnap.com"
-  },
-  {
-   "name": "Bird Eats Bug",
-   "note": "Screen recording extension that auto-attaches console and network logs to a shareable report.",
-   "url": "https://birdeatsbug.com"
-  },
-  {
-   "name": "rrweb",
-   "note": "Open-source DOM session recorder (basis of most replay tools) with maskAllInputs, blockClass and maskTextClass privacy hooks.",
-   "url": "https://github.com/rrweb-io/rrweb"
-  },
-  {
-   "name": "OpenReplay",
-   "note": "Self-hostable open-source session replay with devtools capture and sanitisation, viable on-prem in a hospital.",
-   "url": "https://openreplay.com"
-  },
-  {
-   "name": "LogRocket / Sentry Session Replay",
-   "note": "Replay tied to JS errors and rage-click/dead-click detection; Sentry masks all text by default.",
-   "url": "https://docs.sentry.io/platforms/javascript/session-replay/privacy/"
-  },
-  {
-   "name": "Microsoft Clarity",
-   "note": "Free heatmaps and replay that automatically flags rage clicks, dead clicks and excessive scrolling.",
-   "url": "https://clarity.microsoft.com"
-  },
-  {
-   "name": "Jira Service Management REST API",
-   "note": "Create customer requests with attachments programmatically; common helpdesk target.",
-   "url": "https://developer.atlassian.com/cloud/jira/service-desk/rest/"
-  },
-  {
-   "name": "GLPI / Znuny (OTRS)",
-   "note": "Open-source ITSM helpdesks popular in Czech public institutions, both with REST/web-service APIs for ticket creation.",
-   "url": "https://glpi-project.org"
-  },
-  {
-   "name": "Chrome Enterprise policies (ExtensionInstallForcelist + managed storage)",
-   "note": "Force-install an extension on all hospital PCs via GPO and push config (helpdesk URL, ward) through storage.managed schema.",
-   "url": "https://developer.chrome.com/docs/extensions/reference/manifest/storage"
-  },
-  {
-   "name": "Microsoft Presidio",
-   "note": "Open-source PII detection and image redaction (OCR-based) engine, extensible with Czech recognisers like rodné číslo.",
-   "url": "https://github.com/microsoft/presidio"
-  },
-  {
-   "name": "LLM ticket triage (Freshservice Freddy AI, JSM virtual agent)",
-   "note": "Commercial helpdesks auto-categorise, summarise and suggest duplicates, but are cloud-hosted and not tuned for clinical data.",
-   "url": "https://www.freshworks.com/freshservice/"
-  },
-  {
-   "name": "FHIR AuditEvent / Provenance",
-   "note": "Standard resources for recording who did what in a health system; could carry bug context in HL7 CZ-friendly form.",
-   "url": "https://hl7.org/fhir/R4/auditevent.html"
-  }
- ],
- "ideas": [
-  {
-   "text": "Record the user's last N actions in the hospital system and attach them to the ticket, so IT sees exactly how the bug happened.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "evidence",
-    "reproduction",
-    "core"
-   ]
-  },
-  {
-   "text": "One hotkey or button inside the NIS opens a pre-filled report, so reporting takes seconds and the clinician never leaves the patient's screen.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "zero-effort",
-    "core"
-   ]
-  },
-  {
-   "text": "Auto-attach screenshot, URL, NIS module, user role, ward, workstation and browser, so IT never has to call back asking for basics.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "context",
-    "core"
-   ]
-  },
-  {
-   "text": "Capture console errors and failed or slow network calls from the minutes before the report, giving developers evidence clinicians cannot describe.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "evidence",
-    "technical"
-   ]
-  },
-  {
-   "text": "Let clinicians just say what went wrong; the spoken note is transcribed into the ticket, so describing a bug needs no typing.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "voice",
-    "zero-effort"
-   ]
-  },
-  {
-   "text": "Detect errors, failed saves, freezes and rage clicks as they happen and draft the ticket automatically, asking the clinician only for a one-tap confirm.",
-   "wildness": 2,
-   "feasibility48h": 3,
-   "tags": [
-    "auto-detect",
-    "inversion"
-   ]
-  },
-  {
-   "text": "Turn the captured actions and errors into a clear ticket title, steps to reproduce, and expected versus actual result, so IT can act immediately.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "ticket-writing",
-    "reproduction"
-   ]
-  },
-  {
-   "text": "Auto-classify each report by NIS module, severity and patient-safety impact and route it to the right team, so nothing waits in a generic queue.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "triage",
-    "routing"
-   ]
-  },
-  {
-   "text": "Spot duplicates and let colleagues on the same screen add 'me too' with one tap, so one strong ticket replaces fifty silent sufferers.",
-   "wildness": 2,
-   "feasibility48h": 3,
-   "tags": [
-    "duplicates",
-    "crowd",
-    "escalation"
-   ]
-  },
-  {
-   "text": "Each report answers IT's first question, is it just you, by checking whether colleagues' same action succeeded in the last hour.",
-   "wildness": 2,
-   "feasibility48h": 2,
-   "tags": [
-    "triage",
-    "crowd",
-    "local-vs-global"
-   ]
-  },
-  {
-   "text": "Keep reporters informed inside the NIS, from 'received' to 'fixed, thanks to your report', so clinicians see that reporting pays off.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "feedback-loop",
-    "recognition"
-   ]
-  },
-  {
-   "text": "A ticket closes only when the reporter's next visit to that screen confirms the fix works, turning reporters into acceptance testers.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "feedback-loop",
-    "verification"
-   ]
-  },
-  {
-   "text": "Show a known-issue banner with the current workaround when a user opens a screen with an open bug, saving time and duplicate reports.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "known-issues",
-    "workaround",
-    "peer-help"
-   ]
-  },
-  {
-   "text": "Capture missing-feature wishes the same quick way as bugs, tied to the exact screen and task, so IT learns what clinicians actually need.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "change-request",
-    "feature-request"
-   ]
-  },
-  {
-   "text": "Flag hidden friction such as repeated copy-paste between screens or order-then-cancel, filing change requests for problems users blame on themselves.",
-   "wildness": 2,
-   "feasibility48h": 3,
-   "tags": [
-    "implicit",
-    "workaround",
-    "ux-trap"
-   ]
-  },
-  {
-   "text": "Heisenbug trap: when a user says 'it happens sometimes', the extension arms itself to capture the next occurrence automatically, even weeks later.",
-   "wildness": 2,
-   "feasibility48h": 3,
-   "tags": [
-    "intermittent",
-    "evidence",
-    "async"
-   ]
-  },
-  {
-   "text": "Collect quick glitch marks during the shift and offer a 20-second end-of-shift review, so reporting happens after the patient, not during.",
-   "wildness": 2,
-   "feasibility48h": 3,
-   "tags": [
-    "timing",
-    "async"
-   ]
-  },
-  {
-   "text": "Flag a report as a near miss ('almost gave the wrong dose') to fast-track it to patient safety as a design flaw, not user error.",
-   "wildness": 2,
-   "feasibility48h": 3,
-   "tags": [
-    "patient-safety",
-    "no-blame"
-   ]
-  },
-  {
-   "text": "Give IT a live map of problem hotspots by screen, module and ward, so they fix what hurts most rather than what is reported loudest.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "dashboard",
-    "prioritisation"
-   ]
-  },
-  {
-   "text": "Compare error and report rates before and after each NIS release, so regressions are caught within hours instead of weeks.",
-   "wildness": 2,
-   "feasibility48h": 2,
-   "tags": [
-    "release",
-    "regression",
-    "auto-detect"
-   ]
-  },
-  {
-   "text": "Estimate each bug's cost as clinicians affected times minutes lost per day, so management can prioritise and justify fixes in hours saved.",
-   "wildness": 2,
-   "feasibility48h": 2,
-   "tags": [
-    "impact",
-    "management",
-    "prioritisation"
-   ]
-  },
-  {
-   "text": "Replace patient data in the ticket with a synthetic look-alike patient of the same shape, so IT can reproduce the bug without seeing real records.",
-   "wildness": 3,
-   "feasibility48h": 2,
-   "tags": [
-    "privacy",
-    "reproduction",
-    "fhir"
-   ]
-  },
-  {
-   "text": "Re-read records after saving and compare values across screens, auto-filing lost data and contradictions that clinicians would never notice to report.",
-   "wildness": 2,
-   "feasibility48h": 2,
-   "tags": [
-    "auto-detect",
-    "data-integrity",
-    "invisible-bugs"
-   ]
-  },
-  {
-   "text": "Create tickets directly in the hospital's existing helpdesk with all evidence attached, so IT keeps its current workflow and tools.",
-   "wildness": 1,
-   "feasibility48h": 3,
-   "tags": [
-    "helpdesk",
-    "integration"
-   ]
-  },
-  {
-   "text": "Package evidence into a vendor-ready escalation and track the NIS supplier's response time, so the hospital can enforce contractual SLAs.",
-   "wildness": 2,
-   "feasibility48h": 2,
-   "tags": [
-    "vendor",
-    "sla",
-    "management"
-   ]
-  },
-  {
-   "text": "When a clinician phones the helpdesk instead, the call pulls their workstation's recent context into the ticket, so no new habit is needed.",
-   "wildness": 2,
-   "feasibility48h": 2,
-   "tags": [
-    "zero-habit",
-    "helpdesk",
-    "context"
-   ]
-  },
-  {
-   "text": "Let clinicians hide a field or rename a label on their own screen, turning every personal tweak into a change request backed by real usage.",
-   "wildness": 3,
-   "feasibility48h": 2,
-   "tags": [
-    "self-service",
-    "change-request",
-    "evidence"
-   ]
-  },
-  {
-   "text": "Auto-build the month's worst bugs into case presentations for a software morbidity-and-mortality meeting, giving NIS problems a familiar clinical review ritual.",
-   "wildness": 2,
-   "feasibility48h": 3,
-   "tags": [
-    "clinical-ritual",
-    "culture",
-    "management"
-   ]
-  }
- ]
+  "id": "08",
+  "title": "Chytré hlášení chyb",
+  "org": "Masarykův onkologický ústav",
+  "problem": "Doctors and nurses at MOÚ hit NIS bugs and missing features daily but almost never report them, because leaving the patient, logging into a separate helpdesk and filling in a form costs minutes they don't have, so the NIS team stays blind to real problems.",
+  "existing": [
+    {
+      "name": "Jam.dev",
+      "note": "Chrome extension with 'instant replay' of the last ~2 min: DOM replay, console, network, device metadata, one-click Jira/Linear tickets.",
+      "url": "https://jam.dev"
+    },
+    {
+      "name": "Marker.io",
+      "note": "Annotated screenshots plus environment metadata and console logs pushed into Jira/Trello/GitHub; widget or extension.",
+      "url": "https://marker.io"
+    },
+    {
+      "name": "BugHerd",
+      "note": "Pin-a-comment-on-the-page visual feedback aimed at non-technical users, with a kanban backend.",
+      "url": "https://bugherd.com"
+    },
+    {
+      "name": "Usersnap / Userback",
+      "note": "In-app feedback widgets with screenshot annotation, video and console capture, integrating with helpdesks.",
+      "url": "https://usersnap.com"
+    },
+    {
+      "name": "Bird Eats Bug",
+      "note": "Screen recording extension that auto-attaches console and network logs to a shareable report.",
+      "url": "https://birdeatsbug.com"
+    },
+    {
+      "name": "rrweb",
+      "note": "Open-source DOM session recorder (basis of most replay tools) with maskAllInputs, blockClass and maskTextClass privacy hooks.",
+      "url": "https://github.com/rrweb-io/rrweb"
+    },
+    {
+      "name": "OpenReplay",
+      "note": "Self-hostable open-source session replay with devtools capture and sanitisation, viable on-prem in a hospital.",
+      "url": "https://openreplay.com"
+    },
+    {
+      "name": "LogRocket / Sentry Session Replay",
+      "note": "Replay tied to JS errors and rage-click/dead-click detection; Sentry masks all text by default.",
+      "url": "https://docs.sentry.io/platforms/javascript/session-replay/privacy/"
+    },
+    {
+      "name": "Microsoft Clarity",
+      "note": "Free heatmaps and replay that automatically flags rage clicks, dead clicks and excessive scrolling.",
+      "url": "https://clarity.microsoft.com"
+    },
+    {
+      "name": "Jira Service Management REST API",
+      "note": "Create customer requests with attachments programmatically; common helpdesk target.",
+      "url": "https://developer.atlassian.com/cloud/jira/service-desk/rest/"
+    },
+    {
+      "name": "GLPI / Znuny (OTRS)",
+      "note": "Open-source ITSM helpdesks popular in Czech public institutions, both with REST/web-service APIs for ticket creation.",
+      "url": "https://glpi-project.org"
+    },
+    {
+      "name": "Chrome Enterprise policies (ExtensionInstallForcelist + managed storage)",
+      "note": "Force-install an extension on all hospital PCs via GPO and push config (helpdesk URL, ward) through storage.managed schema.",
+      "url": "https://developer.chrome.com/docs/extensions/reference/manifest/storage"
+    },
+    {
+      "name": "Microsoft Presidio",
+      "note": "Open-source PII detection and image redaction (OCR-based) engine, extensible with Czech recognisers like rodné číslo.",
+      "url": "https://github.com/microsoft/presidio"
+    },
+    {
+      "name": "LLM ticket triage (Freshservice Freddy AI, JSM virtual agent)",
+      "note": "Commercial helpdesks auto-categorise, summarise and suggest duplicates, but are cloud-hosted and not tuned for clinical data.",
+      "url": "https://www.freshworks.com/freshservice/"
+    },
+    {
+      "name": "FHIR AuditEvent / Provenance",
+      "note": "Standard resources for recording who did what in a health system; could carry bug context in HL7 CZ-friendly form.",
+      "url": "https://hl7.org/fhir/R4/auditevent.html"
+    }
+  ],
+  "ideas": [
+    {
+      "text": "Record the user's last N actions in the hospital system and attach them to the ticket, so IT sees exactly how the bug happened.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["evidence", "reproduction", "core"]
+    },
+    {
+      "text": "One hotkey or button inside the NIS opens a pre-filled report, so reporting takes seconds and the clinician never leaves the patient's screen.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["zero-effort", "core"]
+    },
+    {
+      "text": "Auto-attach screenshot, URL, NIS module, user role, ward, workstation and browser, so IT never has to call back asking for basics.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["context", "core"]
+    },
+    {
+      "text": "Capture console errors and failed or slow network calls from the minutes before the report, giving developers evidence clinicians cannot describe.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["evidence", "technical"]
+    },
+    {
+      "text": "Let clinicians just say what went wrong; the spoken note is transcribed into the ticket, so describing a bug needs no typing.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["voice", "zero-effort"]
+    },
+    {
+      "text": "Detect errors, failed saves, freezes and rage clicks as they happen and draft the ticket automatically, asking the clinician only for a one-tap confirm.",
+      "wildness": 2,
+      "feasibility48h": 3,
+      "tags": ["auto-detect", "inversion"]
+    },
+    {
+      "text": "Turn the captured actions and errors into a clear ticket title, steps to reproduce, and expected versus actual result, so IT can act immediately.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["ticket-writing", "reproduction"]
+    },
+    {
+      "text": "Auto-classify each report by NIS module, severity and patient-safety impact and route it to the right team, so nothing waits in a generic queue.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["triage", "routing"]
+    },
+    {
+      "text": "Spot duplicates and let colleagues on the same screen add 'me too' with one tap, so one strong ticket replaces fifty silent sufferers.",
+      "wildness": 2,
+      "feasibility48h": 3,
+      "tags": ["duplicates", "crowd", "escalation"]
+    },
+    {
+      "text": "Each report answers IT's first question, is it just you, by checking whether colleagues' same action succeeded in the last hour.",
+      "wildness": 2,
+      "feasibility48h": 2,
+      "tags": ["triage", "crowd", "local-vs-global"]
+    },
+    {
+      "text": "Keep reporters informed inside the NIS, from 'received' to 'fixed, thanks to your report', so clinicians see that reporting pays off.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["feedback-loop", "recognition"]
+    },
+    {
+      "text": "A ticket closes only when the reporter's next visit to that screen confirms the fix works, turning reporters into acceptance testers.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["feedback-loop", "verification"]
+    },
+    {
+      "text": "Show a known-issue banner with the current workaround when a user opens a screen with an open bug, saving time and duplicate reports.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["known-issues", "workaround", "peer-help"]
+    },
+    {
+      "text": "Capture missing-feature wishes the same quick way as bugs, tied to the exact screen and task, so IT learns what clinicians actually need.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["change-request", "feature-request"]
+    },
+    {
+      "text": "Flag hidden friction such as repeated copy-paste between screens or order-then-cancel, filing change requests for problems users blame on themselves.",
+      "wildness": 2,
+      "feasibility48h": 3,
+      "tags": ["implicit", "workaround", "ux-trap"]
+    },
+    {
+      "text": "Heisenbug trap: when a user says 'it happens sometimes', the extension arms itself to capture the next occurrence automatically, even weeks later.",
+      "wildness": 2,
+      "feasibility48h": 3,
+      "tags": ["intermittent", "evidence", "async"]
+    },
+    {
+      "text": "Collect quick glitch marks during the shift and offer a 20-second end-of-shift review, so reporting happens after the patient, not during.",
+      "wildness": 2,
+      "feasibility48h": 3,
+      "tags": ["timing", "async"]
+    },
+    {
+      "text": "Flag a report as a near miss ('almost gave the wrong dose') to fast-track it to patient safety as a design flaw, not user error.",
+      "wildness": 2,
+      "feasibility48h": 3,
+      "tags": ["patient-safety", "no-blame"]
+    },
+    {
+      "text": "Give IT a live map of problem hotspots by screen, module and ward, so they fix what hurts most rather than what is reported loudest.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["dashboard", "prioritisation"]
+    },
+    {
+      "text": "Compare error and report rates before and after each NIS release, so regressions are caught within hours instead of weeks.",
+      "wildness": 2,
+      "feasibility48h": 2,
+      "tags": ["release", "regression", "auto-detect"]
+    },
+    {
+      "text": "Estimate each bug's cost as clinicians affected times minutes lost per day, so management can prioritise and justify fixes in hours saved.",
+      "wildness": 2,
+      "feasibility48h": 2,
+      "tags": ["impact", "management", "prioritisation"]
+    },
+    {
+      "text": "Replace patient data in the ticket with a synthetic look-alike patient of the same shape, so IT can reproduce the bug without seeing real records.",
+      "wildness": 3,
+      "feasibility48h": 2,
+      "tags": ["privacy", "reproduction", "fhir"]
+    },
+    {
+      "text": "Re-read records after saving and compare values across screens, auto-filing lost data and contradictions that clinicians would never notice to report.",
+      "wildness": 2,
+      "feasibility48h": 2,
+      "tags": ["auto-detect", "data-integrity", "invisible-bugs"]
+    },
+    {
+      "text": "Create tickets directly in the hospital's existing helpdesk with all evidence attached, so IT keeps its current workflow and tools.",
+      "wildness": 1,
+      "feasibility48h": 3,
+      "tags": ["helpdesk", "integration"]
+    },
+    {
+      "text": "Package evidence into a vendor-ready escalation and track the NIS supplier's response time, so the hospital can enforce contractual SLAs.",
+      "wildness": 2,
+      "feasibility48h": 2,
+      "tags": ["vendor", "sla", "management"]
+    },
+    {
+      "text": "When a clinician phones the helpdesk instead, the call pulls their workstation's recent context into the ticket, so no new habit is needed.",
+      "wildness": 2,
+      "feasibility48h": 2,
+      "tags": ["zero-habit", "helpdesk", "context"]
+    },
+    {
+      "text": "Let clinicians hide a field or rename a label on their own screen, turning every personal tweak into a change request backed by real usage.",
+      "wildness": 3,
+      "feasibility48h": 2,
+      "tags": ["self-service", "change-request", "evidence"]
+    },
+    {
+      "text": "Auto-build the month's worst bugs into case presentations for a software morbidity-and-mortality meeting, giving NIS problems a familiar clinical review ritual.",
+      "wildness": 2,
+      "feasibility48h": 3,
+      "tags": ["clinical-ritual", "culture", "management"]
+    }
+  ]
 }

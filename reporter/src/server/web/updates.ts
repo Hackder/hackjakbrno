@@ -88,7 +88,14 @@ export async function streamUpdates(
       const done = busy.take();
       if (dirty) {
         dirty = false;
-        await sender.patchElements(page.render(view));
+        try {
+          await sender.patchElements(page.render(view));
+        } catch (error) {
+          // A page that fails to render must not end the stream: the tab
+          // would reconnect into the same failure forever. It keeps the
+          // last good page and the next change renders again.
+          console.error("Page render failed", error);
+        }
         if (!page.signedIn()) {
           break;
         }

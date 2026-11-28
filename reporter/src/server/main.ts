@@ -28,7 +28,7 @@ const server = serve(
   },
 );
 
-// `node --watch` restarts with SIGTERM, Ctrl+C is SIGINT. First the server
+// `tsx watch` restarts with SIGTERM, Ctrl+C is SIGINT. First the server
 // stops, closing the /updates streams (they never end on their own), so no
 // request changes anything any more; then the queued device writes finish,
 // and only then the database closes.

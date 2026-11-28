@@ -11,19 +11,15 @@ possible; functionality may be shallow.
 
 ## Run
 
-- `fnm exec --using=26.13.0 pnpm --filter @hack/chameleon dev` → app
-  http://localhost:5173, fault admin http://localhost:5173/admin.html
-  (API server on :5180, Vite proxies `/api` and `/admin-api`).
-- `dev:server` runs `src/server/dev.ts`: it restarts the API server when
-  `src/server`/`src/shared` change and also after a crash or kill. All server
-  output (with stack traces of fatal errors) is appended, timestamped, to
-  `data/server.log` (gitignored): `tail -f data/server.log`. Editing a server
-  or shared file restarts the server for ~0.3 s; the app retries unreachable
-  queries for ~3 s before showing "Server je nedostupný".
-- `pnpm db:reset` (in `chameleon/`) re-creates and re-seeds
-  `data/chameleon.sqlite` (faults included). Admin "Reset DB" keeps faults.
-- Production: `pnpm build && pnpm start` (server serves `dist/` too;
-  port via `CHAMELEON_PORT`).
+URLs, data reset and the production build: `README.md`.
+
+- `dev:server` runs `src/server/dev.ts`: it restarts the API server (:5180;
+  Vite proxies `/api` and `/admin-api` to it) when `src/server`/`src/shared`
+  change and also after a crash or kill. All server output (with stack
+  traces of fatal errors) is appended, timestamped, to `data/server.log`
+  (gitignored): `tail -f data/server.log`. Editing a server or shared file
+  restarts the server for ~0.3 s; the app retries unreachable queries for
+  ~3 s before showing "Server je nedostupný".
 
 ## Layout
 

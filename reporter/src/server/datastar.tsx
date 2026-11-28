@@ -34,7 +34,8 @@ export async function readSignals(
     if (datastar === undefined) {
       return null;
     }
-    raw = jsonParse(decodeURIComponent(datastar));
+    // Hono has already decoded the query string.
+    raw = jsonParse(datastar);
   } else {
     raw = jsonParse(await req.text());
   }

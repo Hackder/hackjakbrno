@@ -5,8 +5,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { Icon, type IconKind } from "./web/components/icon.tsx";
 
 // Namespaces the dev overlay's localStorage entries (tab position, panel
-// geometry). Change it per project so two apps sharing a localhost port do not
-// fight over each other's layout.
+// geometry), so two apps sharing a localhost port do not fight over each
+// other's layout.
 const DEV_UI_PERSIST_KEY = "hack-reporter";
 
 const generation = crypto.randomUUID();

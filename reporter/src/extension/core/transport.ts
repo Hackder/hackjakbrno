@@ -5,6 +5,7 @@ import type { ReportInput } from "../../shared/report.ts";
 import {
   CollectResponseSchema,
   collectRequest,
+  type RuntimeMessage,
   type SubmitResult,
   SubmitResultSchema,
 } from "./messages.ts";
@@ -19,6 +20,8 @@ export interface Recording {
 
 // rrweb event types: 5 is a custom event (our network log), 6 a plugin event
 // (the console plugin). Imported as numbers to keep rrweb out of this bundle.
+// Status 0 is a request without an answer; an opaque (no-cors) fetch also
+// logs 0 and counts as failed here and in the portal's replay viewer.
 const FailedRequestSchema = z.object({
   type: z.literal(5),
   data: z.object({
@@ -79,7 +82,10 @@ export async function collectRecording(): Promise<Recording> {
 export async function sendReport(input: ReportInput): Promise<SubmitResult> {
   try {
     const parsed = SubmitResultSchema.safeParse(
-      await browser.runtime.sendMessage(input),
+      await browser.runtime.sendMessage({
+        kind: "report",
+        report: input,
+      } satisfies RuntimeMessage),
     );
     return parsed.success
       ? parsed.data

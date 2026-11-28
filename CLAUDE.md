@@ -1,6 +1,6 @@
 # Project: Chytré hlášení chyb (Smart bug reporting) — MOÚ hackathon
 
-Challenge brief: `ideas/challenges/08-bug-reporting.json` (Masarykův onkologický ústav).
+Challenge brief: `materials/challenge-08.json` (Masarykův onkologický ústav).
 Doctors and nurses hit bugs in the hospital information system (NIS "Chameleon", part of SONIS)
 daily but rarely report them, because a separate helpdesk form costs minutes they don't have.
 

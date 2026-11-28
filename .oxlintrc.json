@@ -29,7 +29,6 @@
     "**/dist",
     "coverage",
     "tooling/lint-rules/anti-slop",
-    "ideas",
     "scratch",
     ".claude",
     "reporter/static"

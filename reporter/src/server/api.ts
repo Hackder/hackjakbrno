@@ -11,7 +11,7 @@ import { saveReport } from "./state.ts";
 // password gate (src/server/web/web.tsx): the extension has no portal
 // login. Errors answer `{ error, message }`, the message in Czech.
 
-/** A replay of a few minutes is a few MB of JSON; room for long ones. */
+/** A report is under 1 MB of JSON (10-20 s of replay); ample headroom. */
 const REPORT_BODY_LIMIT = 50 * 1024 * 1024;
 
 export const api = new Hono()

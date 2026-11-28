@@ -2,15 +2,14 @@ import { getRecordConsolePlugin } from "@rrweb/rrweb-plugin-console-record";
 import { EventType, type eventWithTime, record } from "rrweb";
 import { defineContentScript } from "wxt/utils/define-content-script";
 
-import { HOST_MATCHES, isNisPage, UI_TAG } from "../core/config.ts";
+import {
+  HOST_MATCHES,
+  isNisPage,
+  SEGMENT_INCREMENTAL_CHARS,
+  SEGMENT_MS,
+  UI_TAG,
+} from "../core/config.ts";
 import { CollectRequestSchema, collectResponse } from "../core/messages.ts";
-
-// Bounds of the rolling buffer. Measured on the chameleon mock: a full
-// snapshot is 180-225 KB of JSON (22-27 KB gzipped), use adds 1-5 KB/s
-// (0.1-0.5 KB/s gzipped). With 10 s segments a report covers 10-20 s. The
-// cap is ~3x the heaviest measured 10 s, so it only cuts in on bursts.
-const SEGMENT_MS = 10_000;
-const SEGMENT_INCREMENTAL_CHARS = 150_000;
 
 // Runs in the page's own world so rrweb, the console plugin and the network
 // hooks see the page's real globals.
@@ -23,15 +22,18 @@ export default defineContentScript({
       return;
     }
     // Rolling buffer of two segments, each starting with a full snapshot (so
-    // the older one always replays). A new segment starts every SEGMENT_MS,
-    // or sooner once the current one has SEGMENT_INCREMENTAL_CHARS of JSON
-    // after its snapshot. A report so holds 10-20 s, at most two snapshots
-    // plus twice that many incremental chars.
+    // the older one always replays). rrweb starts a new one SEGMENT_MS after
+    // the last full snapshot (`checkoutEveryNms`, checked on each incremental
+    // event); we start one sooner once the current one has
+    // SEGMENT_INCREMENTAL_CHARS of JSON after its snapshot.
     interface Segment {
       events: eventWithTime[];
       incrementalChars: number;
     }
     let segments: Segment[] = [{ events: [], incrementalChars: 0 }];
+    // rrweb refuses custom events and snapshots until its first full
+    // snapshot (at `load`); set by the first one.
+    let recording = false;
     let checkoutPending = false;
     record({
       emit(event, isCheckout) {
@@ -41,7 +43,9 @@ export default defineContentScript({
             ...segments.slice(-1),
             { events: [], incrementalChars: 0 },
           ];
-          checkoutPending = false;
+        }
+        if (event.type === EventType.FullSnapshot) {
+          recording = true;
         }
         const current = segments.at(-1);
         current?.events.push(event);
@@ -58,16 +62,21 @@ export default defineContentScript({
           !checkoutPending
         ) {
           // Not from inside rrweb's emit: snapshot once it has returned.
+          // Cleared first, so a throwing snapshot cannot block later ones.
           checkoutPending = true;
-          setTimeout(() => record.takeFullSnapshot(true));
+          setTimeout(() => {
+            checkoutPending = false;
+            record.takeFullSnapshot(true);
+          });
         }
       },
+      checkoutEveryNms: SEGMENT_MS,
       blockSelector: UI_TAG,
       plugins: [getRecordConsolePlugin()],
     });
-    setInterval(() => record.takeFullSnapshot(true), SEGMENT_MS);
 
     // Network: every fetch/XHR becomes a custom event in the same stream.
+    // Logging runs beside the host's request and never changes its outcome.
     interface NetworkEntry {
       method: string;
       url: string;
@@ -76,38 +85,42 @@ export default defineContentScript({
       error?: string;
     }
     function logRequest(entry: NetworkEntry) {
-      record.addCustomEvent("network", entry);
+      if (recording) {
+        record.addCustomEvent("network", entry);
+      }
+    }
+    function absoluteUrl(url: string | URL): string {
+      return URL.parse(url, location.href)?.href ?? String(url);
     }
 
     const originalFetch = window.fetch;
-    window.fetch = async function fetch(input, init) {
-      const request = {
-        method: (
-          init?.method ?? (input instanceof Request ? input.method : "GET")
-        ).toUpperCase(),
-        url:
-          input instanceof Request
-            ? input.url
-            : new URL(input, location.href).href,
-      };
+    window.fetch = function fetch(input, init) {
       const start = performance.now();
-      try {
-        const response = await originalFetch(input, init);
-        logRequest({
-          ...request,
-          status: response.status,
-          durationMs: Math.round(performance.now() - start),
-        });
-        return response;
-      } catch (error) {
-        logRequest({
-          ...request,
-          status: 0,
-          durationMs: Math.round(performance.now() - start),
-          error: String(error),
-        });
-        throw error;
-      }
+      const response = originalFetch(input, init);
+      const method = (
+        init?.method ?? (input instanceof Request ? input.method : "GET")
+      ).toUpperCase();
+      const url = input instanceof Request ? input.url : absoluteUrl(input);
+      void response.then(
+        (value) => {
+          logRequest({
+            method,
+            url,
+            status: value.status,
+            durationMs: Math.round(performance.now() - start),
+          });
+        },
+        (error) => {
+          logRequest({
+            method,
+            url,
+            status: 0,
+            durationMs: Math.round(performance.now() - start),
+            error: String(error),
+          });
+        },
+      );
+      return response;
     };
 
     class RecordedXMLHttpRequest extends XMLHttpRequest {
@@ -120,7 +133,7 @@ export default defineContentScript({
         ...credentials: [username?: string | null, password?: string | null]
       ) {
         this.#method = method.toUpperCase();
-        this.#url = new URL(url, location.href).href;
+        this.#url = absoluteUrl(url);
         super.open(method, url, async, ...credentials);
       }
       override send(body?: Document | XMLHttpRequestBodyInit | null) {

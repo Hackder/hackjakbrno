@@ -99,7 +99,7 @@ export function ensureDotEnv(): void {
 
 /**
  * Ends the process on an environment it must not run with. An exit, not a
- * throw: under `node --watch` an uncaught error leaves the watcher waiting
+ * throw: under `tsx watch` an uncaught error leaves the watcher waiting
  * for a source change, and editing `.env` is not one.
  */
 function loadEnv(): AppEnvOutput {

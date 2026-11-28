@@ -7,14 +7,15 @@ import {
   getState,
   open,
   type ReportState,
-  setMessage,
+  setDraft,
   submit,
   subscribe,
 } from "../core/store.ts";
+import { Icon, type IconName } from "./icons.tsx";
+import { Window } from "./Window.tsx";
 
 // The look of Chameleon itself: a button in the empty footer of its left
-// menu, and the form in Chameleon's window frame (its WindowFrame/Modal:
-// title bar, window icons, action buttons), dragged the way it drags.
+// menu, and the form in Chameleon's window frame above it.
 
 function useReportState(): ReportState {
   const [state, setState] = useState(getState());
@@ -34,20 +35,21 @@ const SUBMIT_KEY = navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl";
 export function App() {
   const state = useReportState();
   const trigger = useRef<HTMLButtonElement>(null);
+  const shown = state.status !== "closed" && state.status !== "opening";
   return (
     <>
-      {state.status === "closed" ? null : (
+      {shown ? (
         <ReportWindow
           state={state}
           onUnmount={() => trigger.current?.focus()}
         />
-      )}
+      ) : null}
       <div class="dock">
         <button
           ref={trigger}
           type="button"
           class="dock-button"
-          aria-expanded={state.status !== "closed"}
+          aria-expanded={shown}
           onClick={() => (state.status === "closed" ? void open() : close())}
         >
           <Icon name="warning" size={18} />
@@ -58,7 +60,7 @@ export function App() {
   );
 }
 
-type OpenState = Exclude<ReportState, { status: "closed" }>;
+type OpenState = Exclude<ReportState, { status: "closed" | "opening" }>;
 
 interface ReportWindowProps {
   state: OpenState;
@@ -67,96 +69,17 @@ interface ReportWindowProps {
 }
 
 function ReportWindow({ state, onUnmount }: ReportWindowProps) {
-  const ref = useRef<HTMLElement>(null);
-  // Where the user dragged it, relative to its spot above the dock. Purely
-  // presentational, so it lives here (like Chameleon's Modal keeps its own
-  // offset) and resets when the window closes.
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
   const unmount = useRef(onUnmount);
   useEffect(() => () => unmount.current(), []);
-
-  // Esc closes, except while sending. (Chameleon's own dialogs ignore Esc;
-  // ours keeps it so the form is quick to dismiss.)
-  useEffect(() => {
-    const element = ref.current;
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && getState().status !== "sending") {
-        close();
-      }
-    }
-    element?.addEventListener("keydown", onKeyDown);
-    return () => element?.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  // Chameleon's title-bar drag (WindowFrame.track "move"): the DOM follows
-  // the pointer, the pointer is kept inside the viewport and never above the
-  // point where the title bar was grabbed, so the title bar stays reachable.
-  function drag(event: PointerEvent) {
-    const element = ref.current;
-    const onButton =
-      event.target instanceof Element &&
-      event.target.closest("button") !== null;
-    if (element === null || event.button !== 0 || onButton) {
-      return;
-    }
-    event.preventDefault();
-    const style = element.style;
-    const start = offset;
-    const top = event.clientY - element.getBoundingClientRect().top;
-    let next = start;
-    function move(moveEvent: PointerEvent) {
-      const px = Math.min(Math.max(moveEvent.clientX, 0), window.innerWidth);
-      const py = Math.min(Math.max(moveEvent.clientY, top), window.innerHeight);
-      next = {
-        x: start.x + px - event.clientX,
-        y: start.y + py - event.clientY,
-      };
-      style.setProperty("translate", `${String(next.x)}px ${String(next.y)}px`);
-    }
-    function end() {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-      if (next !== start) {
-        setOffset(next);
-      }
-    }
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-  }
-
   const frame = FRAMES[state.status];
   return (
-    <section
-      ref={ref}
-      class="window"
-      aria-label={frame.title}
-      style={{ translate: `${String(offset.x)}px ${String(offset.y)}px` }}
+    <Window
+      title={frame.title}
+      icon={frame.icon}
+      onClose={state.status === "sending" ? undefined : close}
     >
-      <div class="titlebar" onPointerDown={drag}>
-        <h2 class="titlebar__text">
-          <Icon name={frame.icon} size={14} /> {frame.title}
-        </h2>
-        <span class="window-icons">
-          <span class="window-icon window-icon--olive">
-            <Icon name="chat" size={16} />
-          </span>
-          {state.status === "sending" ? null : (
-            <button
-              type="button"
-              class="window-icon window-icon--red"
-              aria-label="Zavřít"
-              title="Zavřít"
-              onClick={close}
-            >
-              <Icon name="close" size={16} />
-            </button>
-          )}
-        </span>
-      </div>
       <WindowContent state={state} />
-    </section>
+    </Window>
   );
 }
 
@@ -201,7 +124,7 @@ function ReportForm({ draft, sending }: ReportFormProps) {
         aria-label="Popis problému"
         value={draft.message}
         disabled={sending}
-        onInput={(event) => setMessage(event.currentTarget.value)}
+        onInput={(event) => setDraft({ message: event.currentTarget.value })}
         onKeyDown={(event) => {
           const modifier = event.ctrlKey || event.metaKey;
           if (event.key === "Enter" && modifier) {
@@ -334,41 +257,5 @@ function Status({ tone, children }: StatusProps) {
     <div class={`status ${tone}`} role={tone === "error" ? "alert" : "status"}>
       {children}
     </div>
-  );
-}
-
-// Chameleon's line icons (its shell/icons.tsx), plus "send" for our button.
-const ICONS = {
-  warning: "M12 3L2 21h20zM12 10v5M12 18v.5",
-  check: "M4 12l5 5L20 6",
-  close: "M5 5l14 14M19 5L5 19",
-  closeCircle: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM8 8l8 8M16 8l-8 8",
-  refresh: "M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5",
-  chat: "M3 4h13v9H8l-3 3v-3H3zM8 16v2h9l3 3v-3h1V9h-3",
-  send: "M3 11.5 21 3l-6.5 18-3-7.5L3 11.5Z",
-};
-type IconName = keyof typeof ICONS;
-
-interface IconProps {
-  name: IconName;
-  size: number;
-}
-
-function Icon({ name, size }: IconProps) {
-  return (
-    <svg
-      class="icon"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width={2}
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d={ICONS[name]} />
-    </svg>
   );
 }

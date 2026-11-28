@@ -26,9 +26,10 @@ import { streamUpdates } from "./updates.ts";
 
 // The web layer reads state and renders it; it changes nothing itself
 // except per-session view state. Shared changes go through
-// src/server/state.ts's writers (the extension's reports, via ../api.ts). Every action answers 204 and the change reaches the browser
-// through the tab's /updates stream, like every other change; so does the
-// end of its control's busy state (./busy).
+// src/server/state.ts's writers (the extension's reports, via ../api.ts).
+// Every action answers 204 and the change reaches the browser through the
+// tab's /updates stream, like every other change; so does the end of its
+// control's busy state (./busy).
 
 /**
  * Datastar evaluates its data-* expressions with `Function`, hence
@@ -146,10 +147,6 @@ export interface AppOptions {
   passwordHash: string | undefined;
 }
 
-/**
- * The Hono app. A function of its options rather than of the environment,
- * so tests can build it with the gate on or off.
- */
 export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   const gate = passwordHash !== undefined;

@@ -11,9 +11,9 @@ fault injection.
 - `chameleon/` — the NIS mock (React SPA + Hono/SQLite API, fault admin page)
 - `reporter/` — the Chrome extension (WXT) and the IT portal that stores and
   replays reports
-- `materials/` — screenshots of the real NIS and the SONIS manual list;
-  `manuals/` — manual PDFs
-- `ideas/` — hackathon challenge briefs; `CLAUDE.md` — project context
+- `materials/` — the challenge brief, screenshots of the real NIS and the
+  SONIS manual list; `manuals/` — manual PDFs
+- `CLAUDE.md` — project context; `BACKLOG.md` — planned work and ideas
 
 ## Setup
 
@@ -42,11 +42,9 @@ pnpm install
 pnpm --filter @hack/chameleon dev
 ```
 
-- App: http://localhost:5173 (Vite; proxies `/api` and `/admin-api` to the API
-  server on :5180)
-- Fault injection: http://localhost:5173/admin.html (500s, latency, hangs,
-  JS exceptions, frozen UI, wrong data, …)
-- `pnpm db:reset` in `chameleon/` re-creates and re-seeds the database.
+- App: http://localhost:5173; fault injection:
+  http://localhost:5173/admin.html. Screens, demo scenarios and data reset:
+  `chameleon/README.md`.
 
 ## Run the reporter
 
@@ -54,10 +52,8 @@ pnpm --filter @hack/chameleon dev
 pnpm --filter @hack/reporter dev
 ```
 
-- IT portal: http://127.0.0.1:5190. The first start writes `reporter/.env`
-  (all variables commented out); without a password the portal is open. To
-  set one, run `pnpm auth:hash` in `reporter/`, put the printed line into
-  `.env` and restart.
+- IT portal: http://127.0.0.1:5190, open without a password; setting one
+  and the rest: `reporter/AGENTS.md`.
 - The same command builds the extension into
   `reporter/dist/extension/chrome-mv3-dev` and rebuilds it on change.
 

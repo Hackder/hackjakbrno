@@ -1,15 +1,19 @@
+import type { ReportInput } from "../../shared/report.ts";
 import { collectRecording, type Recording, sendReport } from "./transport.ts";
 
-/** What the user is reporting; captured when the form opens. */
-export interface Draft {
-  message: string;
+// The fields the user edits in the form, with their initial values. A new
+// form field: add it to ReportInput, here, and to the form.
+const EMPTY_FIELDS = { message: "" } satisfies Partial<ReportInput>;
+export type DraftFields = Pick<ReportInput, keyof typeof EMPTY_FIELDS>;
+
+/** The report being written: everything but the events, which the recording holds. */
+export interface Draft extends Omit<ReportInput, "events"> {
   recording: Recording;
-  pageUrl: string;
-  pageTitle: string;
 }
 
 export type ReportState =
   | { status: "closed" }
+  | { status: "opening" }
   | { status: "editing"; draft: Draft }
   | { status: "sending"; draft: Draft }
   | { status: "sent"; id: number }
@@ -34,34 +38,41 @@ export function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-// The recording is taken right away: the problem happened just before the
-// click, and typing must not push it out of the buffer.
-let opening = false;
+// The recording and the page are taken right away: the problem happened just
+// before the click, and typing must not push it out of the buffer. Closing
+// while the recording is collected cancels the opening.
 export async function open() {
-  if (state.status !== "closed" || opening) {
+  if (state.status !== "closed") {
     return;
   }
-  opening = true;
+  const opening: ReportState = { status: "opening" };
+  setState(opening);
+  // Everything attached automatically, captured with the recording.
+  const page = {
+    pageUrl: location.href,
+    pageTitle: document.title,
+    userAgent: navigator.userAgent,
+  };
   const recording = await collectRecording();
-  opening = false;
-  setState({
-    status: "editing",
-    draft: {
-      message: "",
-      recording,
-      pageUrl: location.href,
-      pageTitle: document.title,
-    },
-  });
+  // Read through getState: TypeScript keeps the narrowing from before the await.
+  if (getState() === opening) {
+    setState({
+      status: "editing",
+      draft: { ...EMPTY_FIELDS, ...page, recording },
+    });
+  }
 }
 
+/** Closes the window; not while a report is being sent. */
 export function close() {
-  setState({ status: "closed" });
+  if (state.status !== "sending") {
+    setState({ status: "closed" });
+  }
 }
 
-export function setMessage(message: string) {
+export function setDraft(patch: Partial<DraftFields>) {
   if (state.status === "editing") {
-    setState({ ...state, draft: { ...state.draft, message } });
+    setState({ ...state, draft: { ...state.draft, ...patch } });
   }
 }
 
@@ -70,18 +81,20 @@ export async function submit() {
   if (state.status !== "editing" && state.status !== "failed") {
     return;
   }
-  const draft = state.draft;
-  setState({ status: "sending", draft });
+  const { draft } = state;
+  const sending: ReportState = { status: "sending", draft };
+  setState(sending);
+  const { recording, ...fields } = draft;
   const result = await sendReport({
-    message: draft.message.trim(),
-    pageUrl: draft.pageUrl,
-    pageTitle: draft.pageTitle,
-    userAgent: navigator.userAgent,
-    events: draft.recording.events,
+    ...fields,
+    message: fields.message.trim(),
+    events: recording.events,
   });
-  setState(
-    result.ok
-      ? { status: "sent", id: result.id }
-      : { status: "failed", draft, error: result.message },
-  );
+  if (getState() === sending) {
+    setState(
+      result.ok
+        ? { status: "sent", id: result.id }
+        : { status: "failed", draft, error: result.message },
+    );
+  }
 }

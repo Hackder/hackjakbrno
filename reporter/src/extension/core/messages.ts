@@ -1,6 +1,6 @@
 import { z } from "zod/v4";
 
-import { RrwebEventSchema } from "../../shared/report.ts";
+import { ReportInputSchema, RrwebEventSchema } from "../../shared/report.ts";
 
 // The isolated content script and the page-world recorder talk over
 // window.postMessage, which the page can also see; tag every message.
@@ -32,7 +32,14 @@ export function collectResponse(
   return { source: SOURCE, kind: "events", requestId, events };
 }
 
-// Answer of the background worker to a submitted report.
+// Content script -> background worker, over browser.runtime.sendMessage.
+// One variant per kind; the background answers each with its own result.
+export const RuntimeMessageSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("report"), report: ReportInputSchema }),
+]);
+export type RuntimeMessage = z.infer<typeof RuntimeMessageSchema>;
+
+// Answer of the background worker to a "report" message.
 export const SubmitResultSchema = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), id: z.number() }),
   z.object({ ok: z.literal(false), message: z.string() }),

@@ -7,7 +7,6 @@
     "dist",
     "tooling/lint-rules/anti-slop/",
     "pnpm-lock.yaml",
-    "ideas",
     "scratch",
     ".claude",
     "reporter/static/styles.css",

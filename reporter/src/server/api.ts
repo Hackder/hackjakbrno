@@ -4,9 +4,10 @@ import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
+import { MetricBatchSchema } from "../shared/metrics.ts";
 import { ReportInputSchema } from "../shared/report.ts";
 import { listManuals, manualPdf, searchManuals } from "./manuals.ts";
-import { saveReport } from "./state.ts";
+import { saveMetrics, saveReport } from "./state.ts";
 
 // The extension's API, called from its background service worker through
 // the typed client (`hc<Api>(serverUrl)`). Mounted before the portal's
@@ -62,6 +63,14 @@ export const api = new Hono()
     async (context) => {
       const id = await saveReport(context.req.valid("json"));
       return context.json({ id }, 201);
+    },
+  )
+  .post(
+    "/api/metrics",
+    sValidator("json", MetricBatchSchema, rejectInvalid("Neplatné metriky")),
+    async (context) => {
+      await saveMetrics(context.req.valid("json"));
+      return context.body(null, 204);
     },
   )
   // The Návody tab: the list, full-text search, and a manual's PDF (shown

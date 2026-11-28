@@ -14,6 +14,7 @@ import { readSignalsRequired } from "../datastar.tsx";
 export type Page =
   | { kind: "reports" }
   | { kind: "report"; id: number }
+  | { kind: "metrics" }
   | { kind: "settings" };
 
 /** What one tab shows. Add a page's UI state (an open form, a filter) here. */

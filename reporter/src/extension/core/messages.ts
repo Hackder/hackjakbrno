@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
 
+import { type MetricEvent, MetricEventSchema } from "../../shared/metrics.ts";
 import { ReportInputSchema, RrwebEventSchema } from "../../shared/report.ts";
 
 // The isolated content script and the page-world recorder talk over
@@ -32,13 +33,32 @@ export function collectResponse(
   return { source: SOURCE, kind: "events", requestId, events };
 }
 
+// Recorder -> content script, unasked: metric events to send to the server.
+// Not a postMessage but a CustomEvent of this type on window, its detail the
+// message as JSON (an object detail does not cross worlds): dispatch is
+// synchronous, so a flush at `pagehide` reaches the content script before
+// the page is gone, where a posted message would be dropped.
+export const METRICS_EVENT = `${SOURCE}:metrics`;
+export const MetricsMessageSchema = z.object({
+  source: z.literal(SOURCE),
+  kind: z.literal("metrics"),
+  events: z.array(MetricEventSchema),
+});
+export type MetricsMessage = z.infer<typeof MetricsMessageSchema>;
+
+export function metricsMessage(events: MetricEvent[]): MetricsMessage {
+  return { source: SOURCE, kind: "metrics", events };
+}
+
 // Content script -> background worker, over browser.runtime.sendMessage.
 // One variant per kind; the background answers each with its own result
-// (the manuals' kinds with the server's JSON, or null when it failed).
+// (the manuals' kinds with the server's JSON, or null when it failed;
+// "metrics" with nothing: it is fire-and-forget).
 export const RuntimeMessageSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("report"), report: ReportInputSchema }),
   z.object({ kind: z.literal("manuals") }),
   z.object({ kind: z.literal("search"), query: z.string() }),
+  z.object({ kind: z.literal("metrics"), events: z.array(MetricEventSchema) }),
 ]);
 export type RuntimeMessage = z.infer<typeof RuntimeMessageSchema>;
 

@@ -16,9 +16,12 @@ plan changes. Move items to "Done" (or delete them) once they land.
   it with the report: open patient (rodné číslo / name), module, open
   record (e.g. chemo plan #), ward, user. IT shouldn't retype numbers from
   the replay, and we want it for metrics.
-- **Passive metrics, successes too.** Report outcomes of endpoints/actions
-  even when they succeed, so the server can compute success rates per
-  endpoint/action and spot spikes ("failed for 20 people in 10 minutes").
+- **Passive metrics: more sources and views.** HTTP outcomes land (see
+  Done). Next maybe: more sources (WebSocket, Chameleon's error dialogs),
+  each one more file shaped like `reporter/src/extension/core/http-source.ts`;
+  Grafana on top of the SQLite `metric_events` table instead of growing our
+  own charts; compare failure rates per NIS instance (the hospital runs two,
+  `instance` is the page origin) and per screen (`page_title`).
 - **Manual upload.** The Návody tab works, but its data is hard-wired:
   the list comes from `materials/navody_SONIS.csv`, the one PDF is mapped
   in code, and the page text is extracted into memory at every start
@@ -60,3 +63,11 @@ plan changes. Move items to "Done" (or delete them) once they land.
 
 - **Windows keep their state.** Closing the window only hides it; one
   user-set size, resizable, top-left anchored.
+
+- **Passive metrics (HTTP).** The recorder records every fetch/XHR outcome
+  (successes too; status 0 or >= 400 fails), batches them every 10 s and
+  the extension posts them to `POST /api/metrics`; the server stores one
+  row per event with its context (client id, instance = page origin, page,
+  title, user agent, extension version) in `metric_events`. The portal's
+  "Provoz" page graphs the last hour per instance: ok/failed requests and
+  users with a failure, per minute.

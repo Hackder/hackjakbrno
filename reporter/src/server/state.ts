@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
-import { desc, eq, getTableColumns } from "drizzle-orm";
+import { desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
+import type { MetricBatch } from "../shared/metrics.ts";
 import type { ReportInput } from "../shared/report.ts";
 import { db } from "./db.ts";
-import { reports } from "./schema.ts";
+import { metricEvents, reports } from "./schema.ts";
 
 // The app's shared state, the reports, and its only writer. Everything else
 // reads it through the functions below or asks for a change through
@@ -96,4 +97,73 @@ export async function readReportEventsGzip(id: number): Promise<Buffer | null> {
     .from(reports)
     .where(eq(reports.id, id));
   return row?.eventsGzip ?? null;
+}
+
+/**
+ * Ingests a batch of metric events: one row each, with the batch's context.
+ * Does not notify: batches arrive from every browser all the time, and the
+ * metrics page shows the state at its load.
+ */
+export async function saveMetrics({
+  events,
+  ...context
+}: MetricBatch): Promise<void> {
+  const receivedAtMs = Temporal.Now.instant().epochMilliseconds;
+  await db
+    .insert(metricEvents)
+    .values(events.map((event) => ({ ...event, ...context, receivedAtMs })));
+}
+
+/** One minute of one instance's requests. */
+export interface MetricsMinute {
+  start: Temporal.Instant;
+  ok: number;
+  failed: number;
+  /** Distinct clients with at least one failure. */
+  failingClients: number;
+}
+
+/** An instance's last `minutes` minutes, oldest first, every minute present. */
+export interface InstanceMetrics {
+  /** The page origin, or null for events without one. */
+  instance: string | null;
+  minutes: MetricsMinute[];
+}
+
+/** Every instance with events in the last `count` minutes (by `atMs`). */
+export async function metricsByMinute(
+  now: Temporal.Instant,
+  count: number,
+): Promise<InstanceMetrics[]> {
+  const first = Math.floor(now.epochMilliseconds / 60_000) - count + 1;
+  const minute = sql<number>`${metricEvents.atMs} / 60000`.mapWith(Number);
+  const rows = await db
+    .select({
+      instance: metricEvents.instance,
+      minute,
+      ok: sql<number>`sum(${metricEvents.ok})`.mapWith(Number),
+      failed: sql<number>`sum(1 - ${metricEvents.ok})`.mapWith(Number),
+      failingClients:
+        sql<number>`count(distinct case when ${metricEvents.ok} = 0 then ${metricEvents.clientId} end)`.mapWith(
+          Number,
+        ),
+    })
+    .from(metricEvents)
+    .where(gte(metricEvents.atMs, first * 60_000))
+    .groupBy(metricEvents.instance, minute)
+    .orderBy(metricEvents.instance);
+  // Rows per instance, then every minute of the range, empty ones zero.
+  const byInstance = Map.groupBy(rows, (row) => row.instance);
+  return [...byInstance].map(([instance, instanceRows]) => ({
+    instance,
+    minutes: Array.from({ length: count }, (_, index) => {
+      const row = instanceRows.find((each) => each.minute === first + index);
+      return {
+        start: Temporal.Instant.fromEpochMilliseconds((first + index) * 60_000),
+        ok: row?.ok ?? 0,
+        failed: row?.failed ?? 0,
+        failingClients: row?.failingClients ?? 0,
+      };
+    }),
+  }));
 }

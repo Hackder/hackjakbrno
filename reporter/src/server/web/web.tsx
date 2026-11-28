@@ -13,12 +13,18 @@ import { devModeApp } from "../dev-mode.tsx";
 import { env } from "../env.ts";
 import { api } from "../api.ts";
 import { reports } from "../schema.ts";
-import { findReport, listReports, readReportEventsGzip } from "../state.ts";
+import {
+  findReport,
+  listReports,
+  metricsByMinute,
+  readReportEventsGzip,
+} from "../state.ts";
 import { exhaustiveCheck } from "../utils.ts";
 import { type AppEnv, authGate, mountAuth } from "./auth.tsx";
 import { busyActions } from "./busy.ts";
 import { ReloadTab } from "./connection.tsx";
 import { Layout } from "./layout.tsx";
+import { METRICS_MINUTES, MetricsPage } from "./metrics.tsx";
 import { ReportPage, ReportsPage } from "./reports.tsx";
 import { SettingsView, SignedOutView } from "./settings.tsx";
 import { type Page, type ViewState, openView, sessionOf } from "./session.ts";
@@ -84,6 +90,10 @@ async function View({
       return <ReportsPage reports={await listReports()} />;
     case "report":
       return <ReportPage report={await findReport(view.page.id)} />;
+    case "metrics":
+      return (
+        <MetricsPage instances={await metricsByMinute(now, METRICS_MINUTES)} />
+      );
     case "settings":
       return (
         <SettingsView
@@ -258,6 +268,15 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
       "X-Uncompressed-Length": String(events.readUInt32LE(events.length - 4)),
     });
   });
+  app.get(
+    "/metrics",
+    async (context) =>
+      await pageResponse(
+        context,
+        { kind: "metrics" },
+        deviceIdOf(context, gate),
+      ),
+  );
   app.get(
     "/settings",
     async (context) =>

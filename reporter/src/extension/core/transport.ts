@@ -8,9 +8,12 @@ import {
   SearchResultSchema,
 } from "../../shared/manuals.ts";
 import type { ReportInput } from "../../shared/report.ts";
+import { jsonParse } from "../../shared/std.ts";
 import {
   CollectResponseSchema,
   collectRequest,
+  METRICS_EVENT,
+  MetricsMessageSchema,
   type RuntimeMessage,
   type SubmitResult,
   SubmitResultSchema,
@@ -24,17 +27,14 @@ export interface Recording {
   consoleErrors: number;
 }
 
-// rrweb event types: 5 is a custom event (our network log), 6 a plugin event
-// (the console plugin). Imported as numbers to keep rrweb out of this bundle.
-// Status 0 is a request without an answer; an opaque (no-cors) fetch also
-// logs 0 and counts as failed here and in the portal's replay viewer.
+// rrweb event types: 5 is a custom event (our network log: an HTTP metric
+// event, see http-source.ts, which decides `ok`), 6 a plugin event (the
+// console plugin). Numbers keep rrweb out of this bundle.
 const FailedRequestSchema = z.object({
   type: z.literal(5),
   data: z.object({
     tag: z.literal("network"),
-    payload: z.object({
-      status: z.number().refine((status) => status === 0 || status >= 400),
-    }),
+    payload: z.object({ ok: z.literal(false) }),
   }),
 });
 const ConsoleErrorSchema = z.object({
@@ -115,4 +115,27 @@ export async function searchManuals(
   query: string,
 ): Promise<SearchResult[] | undefined> {
   return ask({ kind: "search", query }, z.array(SearchResultSchema));
+}
+
+// Forwards the recorder's metric events to the background worker, which
+// sends them to the server; lost if either is not there.
+export function forwardMetrics(): void {
+  window.addEventListener(METRICS_EVENT, (event) => {
+    const detail = z
+      .string()
+      .safeParse(event instanceof CustomEvent ? event.detail : undefined);
+    const json = detail.success ? jsonParse(detail.data) : undefined;
+    const parsed = MetricsMessageSchema.safeParse(
+      json?.ok === true ? json.value : undefined,
+    );
+    if (!parsed.success) {
+      return;
+    }
+    browser.runtime
+      .sendMessage({
+        kind: "metrics",
+        events: parsed.data.events,
+      } satisfies RuntimeMessage)
+      .catch(() => undefined);
+  });
 }

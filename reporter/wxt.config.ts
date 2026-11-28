@@ -15,6 +15,8 @@ export default defineConfig({
     version: "0.1.0",
     description: "Nahlášení chyby v NIS i se záznamem posledních minut práce.",
     host_permissions: [SERVER_MATCH],
+    // The metrics' client id (entrypoints/background.ts).
+    permissions: ["storage"],
     // The UI's font, registered on the NIS page (src/extension/core/fonts.ts).
     web_accessible_resources: [
       { resources: ["fonts/*.woff2"], matches: HOST_MATCHES },

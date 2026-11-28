@@ -30,6 +30,11 @@ export const UI_TAG = "hack-reporter-ui";
 export const SEGMENT_MS = 10_000;
 export const SEGMENT_INCREMENTAL_CHARS = 150_000;
 
+// Metrics leave the page every METRICS_FLUSH_MS, or sooner once this many
+// wait; the page never holds more.
+export const METRICS_FLUSH_MS = 10_000;
+export const METRICS_FLUSH_EVENTS = 200;
+
 // The screen the user is on, for the manuals "Pro tuto obrazovku":
 // Chameleon's active window (a patient card's module, else the window's
 // title up to its details), else the tab's title.

@@ -37,7 +37,14 @@ stripping does not do JSX.
 extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
                                                           | notify
 portal tab <--SSE /updates (whole page, morphed)-- updates.ts
+
+extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 ```
+
+- Passive metrics: `src/shared/metrics.ts` is the contract (a generic event
+  any source fills as far as it can, plus the batch's context); one row
+  per event with the context copied on, plain columns for SQL/Grafana.
+  `saveMetrics` does not notify; `/metrics` shows the state at load.
 
 - `src/shared/report.ts` (`ReportInputSchema`) is the contract; `api.ts`
   validates it and exports `type Api` for the extension's `hc<Api>()`.
@@ -67,6 +74,7 @@ src/server/dev-mode.tsx  dev overlay and hot reload (development only)
 src/server/auth/         device sessions, login limiter, scrypt password
 src/server/web/web.tsx   createApp: headers, API, gate, routes, actions
 src/server/web/reports.tsx  report list and report detail pages
+src/server/web/metrics.tsx  the "Provoz" page: last hour per instance
 src/server/web/replay.tsx   markup of <report-replay> (static/replay.js,
                          a Rocket component over vendored rrweb's Replayer)
 src/server/web/          layout, updates stream, view sessions, busy
@@ -96,7 +104,11 @@ core/config.ts      the one config: NIS origins, server URL (match patterns
                     derive from both), UI tag, recorder buffer bounds
 core/store.ts       report state machine and its actions; the draft is
                     assembled in open() (auto-attached data) and submit()
-core/transport.ts   collects the recorder's buffer, sends the report
+core/transport.ts   collects the recorder's buffer, sends the report,
+                    forwards the recorder's metrics to the background
+core/http-source.ts the HTTP metric source: wraps fetch/XHR, one event per
+                    request, `name` grouped ("GET /api/patients/:id");
+                    another source is one more file of its shape
 core/messages.ts    zod schemas of both channels: window.postMessage
                     (recorder <-> UI script), runtime messages by `kind`
                     (UI script -> background)
@@ -109,8 +121,10 @@ ui/                 Preact only: reads the store, calls its actions.
                     Docs.tsx the Návody tab (stays mounted while hidden, so
                     it keeps its state), icons.tsx, styles.css
 entrypoints/recorder.content.ts    MAIN world, document_start: rrweb +
-                    console plugin, fetch/XHR logged as `network` custom
-                    events (logRequest), rolling buffer of two segments
+                    console plugin, rolling buffer of two segments; HTTP
+                    metric events go to the replay (`network` custom
+                    events) and, with the page's context, to a metrics
+                    buffer posted out every 10 s
 entrypoints/reporter.content.tsx   isolated world: the UI in a shadow root
 entrypoints/background.ts          one `switch` over message kinds; calls
                     the server through hc<Api>

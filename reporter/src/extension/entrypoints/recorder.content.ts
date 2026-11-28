@@ -5,14 +5,24 @@ import { defineContentScript } from "wxt/utils/define-content-script";
 import {
   HOST_MATCHES,
   isNisPage,
+  METRICS_FLUSH_EVENTS,
+  METRICS_FLUSH_MS,
+  screenTitle,
   SEGMENT_INCREMENTAL_CHARS,
   SEGMENT_MS,
   UI_TAG,
 } from "../core/config.ts";
-import { CollectRequestSchema, collectResponse } from "../core/messages.ts";
+import { METRIC_TEXT_MAX, type MetricEvent } from "../../shared/metrics.ts";
+import { startHttpSource } from "../core/http-source.ts";
+import {
+  CollectRequestSchema,
+  collectResponse,
+  METRICS_EVENT,
+  metricsMessage,
+} from "../core/messages.ts";
 
-// Runs in the page's own world so rrweb, the console plugin and the network
-// hooks see the page's real globals.
+// Runs in the page's own world so rrweb, the console plugin and the metric
+// sources see the page's real globals.
 export default defineContentScript({
   matches: HOST_MATCHES,
   world: "MAIN",
@@ -75,81 +85,36 @@ export default defineContentScript({
       plugins: [getRecordConsolePlugin()],
     });
 
-    // Network: every fetch/XHR becomes a custom event in the same stream.
-    // Logging runs beside the host's request and never changes its outcome.
-    interface NetworkEntry {
-      method: string;
-      url: string;
-      status: number;
-      durationMs: number;
-      error?: string;
+    // Every metric event goes into the replay (the `network` custom event,
+    // read by transport.ts and the portal's replay viewer) and, with the
+    // page it happened on, into the metrics buffer. The buffer goes to the
+    // content script (transport.ts forwards it to our server) every
+    // METRICS_FLUSH_MS, once it holds METRICS_FLUSH_EVENTS, and when the
+    // page goes away (reload, navigation, closed tab).
+    let metrics: MetricEvent[] = [];
+    function flushMetrics() {
+      if (metrics.length > 0) {
+        const detail = JSON.stringify(metricsMessage(metrics));
+        window.dispatchEvent(new CustomEvent(METRICS_EVENT, { detail }));
+        metrics = [];
+      }
     }
-    function logRequest(entry: NetworkEntry) {
+    setInterval(flushMetrics, METRICS_FLUSH_MS);
+    window.addEventListener("pagehide", flushMetrics);
+    startHttpSource((event) => {
       if (recording) {
-        record.addCustomEvent("network", entry);
+        record.addCustomEvent("network", event);
       }
-    }
-    function absoluteUrl(url: string | URL): string {
-      return URL.parse(url, location.href)?.href ?? String(url);
-    }
-
-    const originalFetch = window.fetch;
-    window.fetch = function fetch(input, init) {
-      const start = performance.now();
-      const response = originalFetch(input, init);
-      const method = (
-        init?.method ?? (input instanceof Request ? input.method : "GET")
-      ).toUpperCase();
-      const url = input instanceof Request ? input.url : absoluteUrl(input);
-      void response.then(
-        (value) => {
-          logRequest({
-            method,
-            url,
-            status: value.status,
-            durationMs: Math.round(performance.now() - start),
-          });
-        },
-        (error) => {
-          logRequest({
-            method,
-            url,
-            status: 0,
-            durationMs: Math.round(performance.now() - start),
-            error: String(error),
-          });
-        },
-      );
-      return response;
-    };
-
-    class RecordedXMLHttpRequest extends XMLHttpRequest {
-      #method = "GET";
-      #url = "";
-      override open(
-        method: string,
-        url: string | URL,
-        async = true,
-        ...credentials: [username?: string | null, password?: string | null]
-      ) {
-        this.#method = method.toUpperCase();
-        this.#url = absoluteUrl(url);
-        super.open(method, url, async, ...credentials);
+      metrics.push({
+        ...event,
+        instance: location.origin,
+        pageUrl: location.href.slice(0, METRIC_TEXT_MAX),
+        pageTitle: screenTitle().slice(0, METRIC_TEXT_MAX),
+      });
+      if (metrics.length >= METRICS_FLUSH_EVENTS) {
+        flushMetrics();
       }
-      override send(body?: Document | XMLHttpRequestBodyInit | null) {
-        const start = performance.now();
-        this.addEventListener("loadend", () => {
-          logRequest({
-            method: this.#method,
-            url: this.#url,
-            status: this.status,
-            durationMs: Math.round(performance.now() - start),
-          });
-        });
-        super.send(body);
-      }
-    }
-    window.XMLHttpRequest = RecordedXMLHttpRequest;
+    });
 
     // Hand the buffer to the content script when the user submits a report.
     window.addEventListener("message", (event) => {

@@ -206,7 +206,14 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   prompt, the triage timings, the ALVAO connection, the tickets' fields,
   the dictation engines and Whisper's URL, the object storage) is declared once in `src/server/settings.ts` (`SYSTEMS`:
   system → group → field: kind, Czech label and hint, default; kinds toggle,
-  text, url, secret, prose, number, duration). Nastavení renders one card
+  choice, text, url, secret, prose, number, duration). A group may be led
+  by its first field: a toggle, whose other fields show only while it is
+  on, or a choice (exclusive options, e.g. `storage.backend`: "folder" |
+  "s3"), whose other fields each belong to one option (`option`) and show
+  only while it is chosen; hidden fields are still sent and kept, and an
+  unused option's stored values go only by its "Smazat uložené údaje"
+  (`/actions/settings/clear-option`). Every secret is one `<SecretField>`.
+  Nastavení renders one card
   and form per system (model, ALVAO, dictation), its groups under small
   subheadings (`<PanelGroup>`), from it (admin-only,
   `/actions/settings?system=`), validates with the

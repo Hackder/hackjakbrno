@@ -12,6 +12,8 @@ import {
   inArray,
   isNotNull,
   isNull,
+  like,
+  notInArray,
   sql,
 } from "drizzle-orm";
 import type { MetricBatch } from "../shared/metrics.ts";
@@ -933,8 +935,11 @@ export async function saveSettings(
   values: Record<string, SettingValue>,
 ): Promise<void> {
   const fields = new Map(fieldsOf(system));
+  // The system's current values, given ones replaced, all written: what is
+  // read from an old key is stored under its field's before the key goes.
+  const merged = { ...(await settings())[system], ...values };
   await db.transaction(async (tx) => {
-    for (const [name, value] of Object.entries(values)) {
+    for (const [name, value] of Object.entries(merged)) {
       const key = `${system}.${name}`;
       if (value === fields.get(name)?.default) {
         await tx.delete(settingsTable).where(eq(settingsTable.key, key));
@@ -946,6 +951,17 @@ export async function saveSettings(
           .onConflictDoUpdate({ target: settingsTable.key, set: row });
       }
     }
+    // Keys no field has any more go (e.g. `storage.s3`, the toggle before
+    // the storage choice, which settingsFrom still reads until then).
+    await tx.delete(settingsTable).where(
+      and(
+        like(settingsTable.key, `${system}.%`),
+        notInArray(
+          settingsTable.key,
+          [...fields.keys()].map((name) => `${system}.${name}`),
+        ),
+      ),
+    );
   });
   cachedSettings = null;
   if (system === "alvao") {

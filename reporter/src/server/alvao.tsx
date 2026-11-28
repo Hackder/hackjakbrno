@@ -345,8 +345,10 @@ export async function createTicket(
   // The requester: the person whose login is the NIS user who sent the
   // report (exactly: a login is a code, never a fuzzy first hit), else (none
   // sent, or ALVAO knows no such login) the default requester of the
-  // settings, its search's first hit. Only a default unknown to ALVAO fails
-  // (all reports alike), and the report waits for the retry pass.
+  // settings, its search's first hit. A failed search for the NIS user (e.g.
+  // ALVAO refusing an odd login) is an unknown login too; only the
+  // default's failing or being unknown to ALVAO fails (all reports alike),
+  // and the report waits for the retry pass.
   async function suggestRequesters(query: string) {
     // OData string literal: a quote is doubled.
     const literal = encodeURIComponent(query.replaceAll("'", "''"));
@@ -357,12 +359,17 @@ export async function createTicket(
     );
   }
   const nisUser = report.nisUser ?? "";
-  const reporter =
-    nisUser === ""
-      ? undefined
-      : (await suggestRequesters(nisUser)).find(
-          (person) => person.login?.toLowerCase() === nisUser.toLowerCase(),
-        );
+  let found: z.infer<typeof PersonSchema>[] = [];
+  if (nisUser !== "") {
+    try {
+      found = await suggestRequesters(nisUser);
+    } catch (error) {
+      console.warn(`ALVAO requester search failed: ${String(error)}`);
+    }
+  }
+  const reporter = found.find(
+    (person) => person.login?.toLowerCase() === nisUser.toLowerCase(),
+  );
   const requester = reporter ?? (await suggestRequesters(alvao.requester))[0];
   if (requester === undefined) {
     throw new Error(`ALVAO finds no requester "${alvao.requester}"`);
@@ -431,7 +438,7 @@ export async function pushPriority(
   if (current !== DEFAULT_PRIORITY) {
     return false;
   }
-  await call(settings.alvao, `/tickets/${String(ticketId)}`, z.undefined(), {
+  await call(settings.alvao, `/tickets/${String(ticketId)}`, z.unknown(), {
     method: "PATCH",
     body: { priority: ALVAO_PRIORITY[priority] },
   });
@@ -459,7 +466,7 @@ export async function pushTitle(
   if (name !== ticketName({ ...report, title: null })) {
     return false;
   }
-  await call(alvao, path, z.undefined(), {
+  await call(alvao, path, z.unknown(), {
     method: "PATCH",
     body: { name: titled },
   });

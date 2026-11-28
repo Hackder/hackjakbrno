@@ -53,14 +53,31 @@ export const metricEvents = sqliteTable(
 );
 
 /**
+ * Portal accounts, besides the built-in admin of AUTH_PASSWORD_HASH (which
+ * is not stored here; see src/server/state.ts). `username` is stored
+ * lowercased, so it is unique case-insensitively; `passwordHash` is scrypt
+ * (src/server/auth/password.ts).
+ */
+export const users = sqliteTable("users", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  username: text("username").notNull().unique(),
+  displayName: text("display_name").notNull(),
+  role: text("role", { enum: ["viewer", "admin"] }).notNull(),
+  passwordHash: text("password_hash").notNull(),
+  createdAtMs: integer("created_at_ms").notNull(),
+});
+
+/**
  * Signed-in browsers ("device sessions", see src/server/auth/devices.ts),
  * not to be confused with the per-tab view sessions in
  * src/server/web/session.ts. Used only when the password gate is on. The
  * cookie holds a random token; only its SHA-256 is stored, so a leaked
- * database cannot be replayed as a login.
+ * database cannot be replayed as a login. `userId` is the signed-in user,
+ * NULL for the built-in admin.
  */
 export const devices = sqliteTable("devices", {
   id: text("id").primaryKey(),
+  userId: integer("user_id"),
   tokenHash: text("token_hash").notNull().unique(),
   createdAtMs: integer("created_at_ms").notNull(),
   lastSeenAtMs: integer("last_seen_at_ms").notNull(),

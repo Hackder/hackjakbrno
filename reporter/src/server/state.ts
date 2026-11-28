@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
-import { desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
+import { asc, desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
 import type { MetricBatch } from "../shared/metrics.ts";
 import type { ReportInput } from "../shared/report.ts";
+import { revokeUserDevices } from "./auth/devices.ts";
+import { hashPassword } from "./auth/password.ts";
 import { db } from "./db.ts";
 import {
   metricEvents,
   modelSettings as modelSettingsTable,
   reports,
+  users,
 } from "./schema.ts";
 
-// The app's shared state (the reports, the severity model's settings) and
+// The app's shared state (the reports, the severity model's settings, the
+// portal's users) and
 // its only writer. Everything else
 // reads it through the functions below or asks for a change through
 // `saveReport`; every change notifies the listeners, which are the tabs'
@@ -237,4 +241,136 @@ export async function saveModelSettings(
     .values({ id: 1, ...row })
     .onConflictDoUpdate({ target: modelSettingsTable.id, set: row });
   notify();
+}
+
+export type Role = "viewer" | "admin";
+
+/** Who is signed in: a user, or the built-in admin (`userId` null). */
+export interface Account {
+  userId: number | null;
+  username: string;
+  displayName: string;
+  role: Role;
+}
+
+/**
+ * The account of AUTH_PASSWORD_HASH: not stored, so it always works and
+ * nobody can be locked out. While the password gate is off everyone acts
+ * as it.
+ */
+export const BUILT_IN_ADMIN = {
+  userId: null,
+  username: "admin",
+  displayName: "Vestavěný účet",
+  role: "admin",
+} satisfies Account;
+
+/** A stored user. */
+export interface User extends Account {
+  userId: number;
+  createdAt: Temporal.Instant;
+}
+
+function toUser({
+  id,
+  createdAtMs,
+  passwordHash: _passwordHash,
+  ...rest
+}: typeof users.$inferSelect): User {
+  return {
+    ...rest,
+    userId: id,
+    createdAt: Temporal.Instant.fromEpochMilliseconds(createdAtMs),
+  };
+}
+
+/** Every user, by username. */
+export async function listUsers(): Promise<User[]> {
+  const rows = await db.select().from(users).orderBy(asc(users.username));
+  return rows.map(toUser);
+}
+
+/** A device's account: its user (null once deleted), or the built-in admin. */
+export async function findAccount(
+  userId: number | null,
+): Promise<Account | null> {
+  if (userId === null) {
+    return BUILT_IN_ADMIN;
+  }
+  const [row] = await db.select().from(users).where(eq(users.id, userId));
+  return row === undefined ? null : toUser(row);
+}
+
+/** For the login: the user of a (lowercased) username and their hash. */
+export async function findLogin(
+  username: string,
+): Promise<{ userId: number; passwordHash: string } | null> {
+  const [row] = await db
+    .select({ userId: users.id, passwordHash: users.passwordHash })
+    .from(users)
+    .where(eq(users.username, username));
+  return row ?? null;
+}
+
+export interface NewUser {
+  /** Lowercased. */
+  username: string;
+  displayName: string;
+  role: Role;
+  password: string;
+}
+
+/** Adds a user; false when the username is taken (the built-in one too). */
+export async function createUser({
+  password,
+  ...user
+}: NewUser): Promise<boolean> {
+  if (user.username === BUILT_IN_ADMIN.username) {
+    return false;
+  }
+  const inserted = await db
+    .insert(users)
+    .values({
+      ...user,
+      passwordHash: await hashPassword(password),
+      createdAtMs: Temporal.Now.instant().epochMilliseconds,
+    })
+    .onConflictDoNothing()
+    .returning({ id: users.id });
+  notify();
+  return inserted.length > 0;
+}
+
+export interface UserChange {
+  displayName: string;
+  role: Role;
+  /** "" keeps the current one. */
+  password: string;
+}
+
+/**
+ * Changes a user. A new password or role signs them out everywhere, so
+ * neither an old password nor an old role stays in use.
+ */
+export async function updateUser(
+  userId: number,
+  { password, ...change }: UserChange,
+): Promise<void> {
+  const before = await findAccount(userId);
+  const row: Partial<typeof users.$inferInsert> = change;
+  if (password !== "") {
+    row.passwordHash = await hashPassword(password);
+  }
+  await db.update(users).set(row).where(eq(users.id, userId));
+  notify();
+  if (password !== "" || before?.role !== change.role) {
+    revokeUserDevices(userId);
+  }
+}
+
+/** Deletes a user and signs them out everywhere. */
+export async function deleteUser(userId: number): Promise<void> {
+  await db.delete(users).where(eq(users.id, userId));
+  notify();
+  revokeUserDevices(userId);
 }

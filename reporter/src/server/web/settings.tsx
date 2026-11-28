@@ -1,35 +1,55 @@
 import { type Device, deviceLabel } from "../auth/devices.ts";
-import type { ModelSettings } from "../state.ts";
-import { Button, TextArea, TextField } from "./components/form.tsx";
+import { MIN_PASSWORD_LENGTH } from "../auth/password.ts";
+import {
+  type Account,
+  BUILT_IN_ADMIN,
+  type ModelSettings,
+  type User,
+} from "../state.ts";
+import { Button, Select, TextArea, TextField } from "./components/form.tsx";
 import { Icon, type IconKind } from "./components/icon.tsx";
-import { LivePage } from "./layout.tsx";
+import { LivePage, ROLE_LABELS } from "./layout.tsx";
+import { exhaustiveCheck } from "../utils.ts";
 import { busy } from "./post.ts";
-import type { ModelFormState } from "./session.ts";
+import type { FormState } from "./session.ts";
 
-// The settings page (/settings): the severity model's settings, and the
-// browsers signed in to this app when the password gate is on. Like every page it is one function of state,
-// rendered on load and again on every change over the tab's /updates
-// stream, so a device signing in elsewhere shows up here at once.
+// The settings page (/settings): for admins the severity model's settings
+// and the users; with the password gate on, the signed-in browsers (an
+// admin's list has everyone's, anyone else's only their own). Like every
+// page it is one function of state, rendered on load and again on every
+// change over the tab's /updates stream, so a device signing in elsewhere
+// shows up here at once.
 
-/** The signed-in devices and which one is asking; null: the gate is off. */
-export interface DevicesView {
-  devices: Device[];
+/** What the password gate adds to the page; null: the gate is off. */
+export interface GateView {
   currentDeviceId: string;
+  /** Null for a non-admin, who does not see them. */
+  users: User[] | null;
+  /** The devices the account may see, with whose each is. */
+  devices: { device: Device; owner: string }[];
 }
+
+const ROLE_OPTIONS = Object.entries(ROLE_LABELS);
 
 export function SettingsView({
   sessionId,
+  account,
+  forms,
   model,
-  modelForm,
   gate,
 }: {
   sessionId: string;
-  model: ModelSettings;
-  modelForm: ModelFormState;
-  gate: DevicesView | null;
+  account: Account;
+  forms: Partial<Record<string, FormState>>;
+  /** Null for a non-admin, who does not see it. */
+  model: ModelSettings | null;
+  gate: GateView | null;
 }) {
   return (
-    <LivePage class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10">
+    <LivePage
+      account={gate === null ? null : account}
+      class="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-10"
+    >
       <header class="space-y-3">
         <a
           href="/"
@@ -40,11 +60,21 @@ export function SettingsView({
         </a>
         <h1 class="text-2xl font-semibold tracking-tight">Nastavení</h1>
       </header>
-      <ModelSettingsForm
-        sessionId={sessionId}
-        model={model}
-        modelForm={modelForm}
-      />
+      {model !== null && (
+        <ModelSettingsForm
+          sessionId={sessionId}
+          model={model}
+          modelForm={forms.model}
+        />
+      )}
+      {gate?.users != null && (
+        <Users
+          sessionId={sessionId}
+          account={account}
+          users={gate.users}
+          forms={forms}
+        />
+      )}
       {gate === null ? (
         <section aria-labelledby="access-title" class="space-y-2">
           <h2 id="access-title" class="text-lg font-semibold">
@@ -60,7 +90,7 @@ export function SettingsView({
           </p>
         </section>
       ) : (
-        <Devices gate={gate} />
+        <Devices gate={gate} showOwners={account.role === "admin"} />
       )}
     </LivePage>
   );
@@ -78,11 +108,11 @@ function ModelSettingsForm({
 }: {
   sessionId: string;
   model: ModelSettings;
-  modelForm: ModelFormState;
+  modelForm: FormState | undefined;
 }) {
   const saving = busy("save-model");
   const removingKey = busy("remove-model-key");
-  const errors = modelForm.kind === "invalid" ? modelForm.errors : {};
+  const errors = modelForm?.kind === "invalid" ? modelForm.errors : {};
   return (
     <section id="model" aria-labelledby="model-title">
       <h2 id="model-title" class="text-lg font-semibold">
@@ -149,14 +179,186 @@ function ModelSettingsForm({
         />
         <div class="flex flex-wrap items-center gap-3">
           <Button submit label="Uložit" variant="primary" busy={saving} />
-          {modelForm.kind === "saved" && (
-            <output class="text-muted-foreground text-sm">Uloženo.</output>
-          )}
-          {modelForm.kind === "invalid" && (
-            <p class="text-destructive text-sm" role="alert">
-              Neuloženo: opravte označená pole.
-            </p>
-          )}
+          <FormOutcome state={modelForm} />
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/** "Uloženo." or "Neuloženo", next to a form's submit button. */
+function FormOutcome({ state }: { state: FormState | undefined }) {
+  switch (state?.kind) {
+    case undefined:
+      return null;
+    case "saved":
+      return <output class="text-muted-foreground text-sm">Uloženo.</output>;
+    case "invalid":
+      return (
+        <p class="text-destructive text-sm" role="alert">
+          Neuloženo: opravte označená pole.
+        </p>
+      );
+    default:
+      return exhaustiveCheck(state);
+  }
+}
+
+/** The key of a form's state that a save changes, so its fields empty. */
+function savedKey(state: FormState | undefined): number {
+  return state?.kind === "saved" ? state.at : 0;
+}
+
+/**
+ * The users: each one's form (name, role, new password) and delete, and
+ * the form adding one. The built-in admin is not among them.
+ */
+function Users({
+  sessionId,
+  account,
+  users,
+  forms,
+}: {
+  sessionId: string;
+  account: Account;
+  users: User[];
+  forms: Partial<Record<string, FormState>>;
+}) {
+  const newForm = forms["new-user"];
+  const newErrors = newForm?.kind === "invalid" ? newForm.errors : {};
+  const adding = busy("add-user");
+  const now = Temporal.Now.instant();
+  return (
+    <section id="users" aria-labelledby="users-title">
+      <h2 id="users-title" class="text-lg font-semibold">
+        Uživatelé
+      </h2>
+      <p class="text-muted-foreground mt-1 text-sm">
+        {`${ROLE_LABELS.viewer} vidí hlášení, záznamy a provoz; ${ROLE_LABELS.admin.toLowerCase()} navíc mění nastavení a spravuje uživatele. Vestavěný účet „${BUILT_IN_ADMIN.username}“ má heslo z AUTH_PASSWORD_HASH. Nové heslo nebo role uživatele odhlásí.`}
+      </p>
+      <ul class="mt-4 divide-y border-y">
+        {users.map((user) => {
+          const key = `user-${user.userId}`;
+          const state = forms[key];
+          const errors = state?.kind === "invalid" ? state.errors : {};
+          const saving = busy("save-user", String(user.userId));
+          const deleting = busy("delete-user", String(user.userId));
+          const self = user.userId === account.userId;
+          return (
+            <li key={key} id={key} data-testid="user" class="py-4">
+              <p class="flex flex-wrap items-baseline gap-x-3">
+                <span class="font-semibold">{user.displayName}</span>
+                <span class="text-muted-foreground font-mono text-sm">
+                  {user.username}
+                </span>
+                <span class="text-muted-foreground text-sm">
+                  {`${ROLE_LABELS[user.role]}, vytvořen ${ago(user.createdAt, now)}`}
+                </span>
+              </p>
+              <form
+                class="mt-3 grid items-start gap-3 sm:grid-cols-3"
+                data-on:submit={saving.submit(
+                  `/actions/update-user?user=${user.userId}`,
+                )}
+              >
+                <input type="hidden" name="sessionid" value={sessionId} />
+                <TextField
+                  label="Jméno"
+                  name="displayName"
+                  required
+                  value={user.displayName}
+                  error={errors.displayName}
+                />
+                <Select
+                  label="Role"
+                  name="role"
+                  value={user.role}
+                  options={ROLE_OPTIONS}
+                  error={errors.role}
+                />
+                <TextField
+                  id={`${key}-password-${savedKey(state)}`}
+                  label="Nové heslo"
+                  name="password"
+                  type="password"
+                  value=""
+                  autocomplete="new-password"
+                  hint="Prázdné ponechá současné."
+                  error={errors.password}
+                />
+                <div class="flex flex-wrap items-center gap-3 sm:col-span-3">
+                  <Button
+                    submit
+                    label="Uložit"
+                    variant="outline"
+                    busy={saving}
+                  />
+                  {!self && (
+                    <Button
+                      label="Smazat"
+                      variant="outline"
+                      busy={deleting}
+                      click={`confirm(${JSON.stringify(`Smazat uživatele ${user.username}?`)}) && ${deleting.post(
+                        "/actions/delete-user",
+                        [["user", String(user.userId)]],
+                      )}`}
+                    />
+                  )}
+                  <FormOutcome state={state} />
+                </div>
+              </form>
+            </li>
+          );
+        })}
+      </ul>
+      <form
+        id={`new-user-${savedKey(newForm)}`}
+        class="mt-6 grid max-w-3xl items-start gap-3 sm:grid-cols-2"
+        data-on:submit={adding.submit("/actions/create-user")}
+      >
+        <h3 class="font-semibold sm:col-span-2">Nový uživatel</h3>
+        <input type="hidden" name="sessionid" value={sessionId} />
+        <TextField
+          label="Uživatelské jméno"
+          name="username"
+          required
+          value=""
+          autocomplete="off"
+          error={newErrors.username}
+        />
+        <TextField
+          label="Jméno"
+          name="displayName"
+          required
+          value=""
+          autocomplete="off"
+          error={newErrors.displayName}
+        />
+        <Select
+          label="Role"
+          name="role"
+          value="viewer"
+          options={ROLE_OPTIONS}
+          error={newErrors.role}
+        />
+        <TextField
+          label="Heslo"
+          name="password"
+          type="password"
+          required
+          value=""
+          autocomplete="new-password"
+          hint={`Alespoň ${MIN_PASSWORD_LENGTH} znaků.`}
+          error={newErrors.password}
+        />
+        <div class="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <Button
+            submit
+            label="Přidat uživatele"
+            variant="primary"
+            busy={adding}
+          />
+          <FormOutcome state={newForm} />
         </div>
       </form>
     </section>
@@ -189,10 +391,20 @@ function ago(instant: Temporal.Instant, now: Temporal.Instant): string {
   return days === 1 ? "včera" : `před ${days} dny`;
 }
 
-function Devices({ gate }: { gate: DevicesView }) {
+function Devices({
+  gate,
+  showOwners,
+}: {
+  gate: GateView;
+  showOwners: boolean;
+}) {
   const { devices, currentDeviceId } = gate;
   const now = Temporal.Now.instant();
-  const others = devices.filter((d) => d.id !== currentDeviceId).length;
+  const current = devices.find(({ device }) => device.id === currentDeviceId);
+  const others = devices.filter(
+    ({ device }) =>
+      device.id !== currentDeviceId && device.userId === current?.device.userId,
+  ).length;
   const revokingOthers = busy("revoke-others");
   return (
     <section id="devices" aria-labelledby="devices-title">
@@ -200,11 +412,13 @@ function Devices({ gate }: { gate: DevicesView }) {
         Přihlášená zařízení
       </h2>
       <p class="text-muted-foreground mt-1 text-sm">
-        Prohlížeče přihlášené do portálu.
+        {showOwners
+          ? "Prohlížeče přihlášené do portálu, všech uživatelů."
+          : "Vaše prohlížeče přihlášené do portálu."}
       </p>
       <ul class="mt-4 divide-y border-y">
-        {devices.map((device) => {
-          const current = device.id === currentDeviceId;
+        {devices.map(({ device, owner }) => {
+          const isCurrent = device.id === currentDeviceId;
           const pending = busy("device", device.id);
           return (
             <li
@@ -223,7 +437,10 @@ function Devices({ gate }: { gate: DevicesView }) {
                   <span class="font-semibold" title={device.userAgent}>
                     {deviceLabel(device.userAgent)}
                   </span>
-                  {current && (
+                  {showOwners && (
+                    <span class="text-muted-foreground">{owner}</span>
+                  )}
+                  {isCurrent && (
                     <span class="bg-secondary text-secondary-foreground rounded-full px-2 py-0.5 text-xs font-medium">
                       Toto zařízení
                     </span>
@@ -232,7 +449,7 @@ function Devices({ gate }: { gate: DevicesView }) {
                 <p class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-sm">
                   <span>{`Přihlášeno ${ago(device.createdAt, now)}`}</span>
                   <span>
-                    {`Naposledy ${current ? "teď" : ago(device.lastSeenAt, now)}`}
+                    {`Naposledy ${isCurrent ? "teď" : ago(device.lastSeenAt, now)}`}
                   </span>
                   <span class="font-mono text-xs leading-5">
                     {device.lastIp}
@@ -244,7 +461,7 @@ function Devices({ gate }: { gate: DevicesView }) {
                 variant="outline"
                 busy={pending}
                 click={
-                  current
+                  isCurrent
                     ? pending.post("/actions/sign-out")
                     : pending.post("/actions/revoke-device", [
                         ["device", device.id],
@@ -258,7 +475,7 @@ function Devices({ gate }: { gate: DevicesView }) {
       {others > 0 && (
         <div class="flex justify-end pt-4">
           <Button
-            label="Odhlásit všechna ostatní"
+            label="Odhlásit svá ostatní"
             variant="outline"
             busy={revokingOthers}
             click={revokingOthers.post("/actions/revoke-other-devices")}

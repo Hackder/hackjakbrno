@@ -28,6 +28,8 @@ const TOUCH_EVERY = Temporal.Duration.from({ minutes: 5 });
 export interface Device {
   /** Public id for the settings page; not a secret. */
   id: string;
+  /** Whose it is: a user's id, null for the built-in admin. */
+  userId: number | null;
   /** SHA-256 of the cookie's token, hex. The token itself is never stored. */
   tokenHash: string;
   createdAt: Temporal.Instant;
@@ -90,6 +92,7 @@ export async function loadDevices(db: Db): Promise<void> {
   for (const row of await db.select().from(devicesTable)) {
     devices.set(row.tokenHash, {
       id: row.id,
+      userId: row.userId,
       tokenHash: row.tokenHash,
       createdAt: Temporal.Instant.fromEpochMilliseconds(row.createdAtMs),
       lastSeenAt: Temporal.Instant.fromEpochMilliseconds(row.lastSeenAtMs),
@@ -141,14 +144,17 @@ export function deviceForToken(
   return device;
 }
 
-/** Whether the device is still signed in; open streams poll this. */
-export function isSignedIn(id: string, now: Temporal.Instant): boolean {
+/** The device if it is still signed in, else null; open streams poll this. */
+export function signedInDevice(
+  id: string,
+  now: Temporal.Instant,
+): Device | null {
   for (const device of devices.values()) {
     if (device.id === id) {
-      return !expired(device, now);
+      return expired(device, now) ? null : device;
     }
   }
-  return false;
+  return null;
 }
 
 /** A new device and the token for its cookie (never stored). */
@@ -158,7 +164,8 @@ export interface SignedIn {
 }
 
 /**
- * Signs a browser in, after a correct password. A browser that was signed
+ * Signs a browser in as `userId` (null: the built-in admin), after a
+ * correct password. A browser that was signed
  * in already (a stale login form in another tab) gets a new device in place
  * of its old one, which would otherwise linger unused in the list.
  */
@@ -166,10 +173,12 @@ export function signIn(
   seen: Seen,
   now: Temporal.Instant,
   replacing: Device | null,
+  userId: number | null,
 ): SignedIn {
   const token = randomBytes(32).toString("base64url");
   const device: Device = {
     id: crypto.randomUUID(),
+    userId,
     tokenHash: hashToken(token),
     createdAt: now,
     lastSeenAt: now,
@@ -188,6 +197,7 @@ export function signIn(
     }
     await db.insert(devicesTable).values({
       id: device.id,
+      userId,
       tokenHash: device.tokenHash,
       createdAtMs: now.epochMilliseconds,
       lastSeenAtMs: now.epochMilliseconds,
@@ -241,11 +251,20 @@ export function revokeDevice(id: string): void {
   );
 }
 
-/** "Sign out everywhere else". */
-export function revokeOtherDevices(keepId: string): void {
+/** "Sign out everywhere else": the user's other devices. */
+export function revokeOtherDevices(keep: Device): void {
   remove(
     [...devices.values()]
-      .filter((d) => d.id !== keepId)
+      .filter((d) => d.userId === keep.userId && d.id !== keep.id)
+      .map((d) => d.tokenHash),
+  );
+}
+
+/** Signs a user out everywhere: their password or role changed, or they are gone. */
+export function revokeUserDevices(userId: number): void {
+  remove(
+    [...devices.values()]
+      .filter((d) => d.userId === userId)
       .map((d) => d.tokenHash),
   );
 }

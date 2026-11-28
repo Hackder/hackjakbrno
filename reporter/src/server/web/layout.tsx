@@ -2,6 +2,7 @@ import type { PropsWithChildren } from "hono/jsx";
 import { getFileHash } from "../assets.ts";
 import { DevMode } from "../dev-mode.tsx";
 import { env } from "../env.ts";
+import type { Account, Role } from "../state.ts";
 import { Icon } from "./components/icon.tsx";
 import { ConnectionSlip, OPEN_UPDATES } from "./connection.tsx";
 
@@ -76,15 +77,22 @@ export function SignedOutLayout({ children }: PropsWithChildren) {
   );
 }
 
+export const ROLE_LABELS = {
+  viewer: "Prohlížející",
+  admin: "Administrátor",
+} satisfies Record<Role, string>;
+
 /**
  * The root of every live page, #app: what the /updates stream re-renders
- * and morphs. It opens the stream, carries the portal's top bar and the
+ * and morphs. It opens the stream, carries the portal's top bar (with who
+ * is signed in; `account` null: the password gate is off) and the
  * connection slip; `class` lays out the page's own content.
  */
 export function LivePage({
+  account,
   class: className,
   children,
-}: PropsWithChildren<{ class: string }>) {
+}: PropsWithChildren<{ account: Account | null; class: string }>) {
   return (
     <div id="app" data-init={OPEN_UPDATES} class="flex min-h-dvh flex-col">
       <header class="bg-card border-b">
@@ -115,6 +123,18 @@ export function LivePage({
             <Icon icon="gear" aria-hidden="true" />
             Nastavení
           </a>
+          {account !== null && (
+            <span
+              class="text-muted-foreground inline-flex items-center gap-1.5 border-l pl-3 text-sm"
+              title={`${account.username}, ${ROLE_LABELS[account.role]}`}
+            >
+              <Icon icon="user" aria-hidden="true" />
+              <span class="text-foreground hidden font-medium sm:inline">
+                {account.displayName}
+              </span>
+              <span class="hidden md:inline">{ROLE_LABELS[account.role]}</span>
+            </span>
+          )}
         </div>
       </header>
       <main class={className}>{children}</main>

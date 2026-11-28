@@ -1,4 +1,4 @@
-import type { InstanceMetrics, MetricsMinute } from "../state.ts";
+import type { Account, InstanceMetrics, MetricsMinute } from "../state.ts";
 import { LivePage } from "./layout.tsx";
 
 // The metrics page (/metrics): the last hour of requests per NIS instance,
@@ -78,9 +78,18 @@ function Bars({
   );
 }
 
-export function MetricsPage({ instances }: { instances: InstanceMetrics[] }) {
+export function MetricsPage({
+  account,
+  instances,
+}: {
+  account: Account | null;
+  instances: InstanceMetrics[];
+}) {
   return (
-    <LivePage class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10">
+    <LivePage
+      account={account}
+      class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-6 sm:py-10"
+    >
       <h1 class="text-2xl font-semibold tracking-tight">Provoz NIS</h1>
       <p class="text-muted-foreground mt-1 text-sm">
         Požadavky NIS za poslední hodinu po minutách:{" "}

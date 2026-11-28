@@ -19,6 +19,7 @@ import {
   findAccount,
   findReport,
   similarReports,
+  alvaoTicketPriority,
   listAttachments,
   listReports,
   listUsers,
@@ -27,7 +28,6 @@ import {
   readReportEventsGzip,
   saveSettings,
   savedEndpoint,
-  setFinalPriority,
   settings,
 } from "../state.ts";
 import {
@@ -37,7 +37,6 @@ import {
   systemFormSchema,
 } from "../settings.ts";
 import { classifySample } from "../triage/classify.ts";
-import { PRIORITIES } from "../triage/decision.ts";
 import { exhaustiveCheck } from "../utils.ts";
 import { type AppEnv, authGate, canManageDevice, mountAuth } from "./auth.tsx";
 import { busyActions } from "./busy.ts";
@@ -145,17 +144,23 @@ async function View({
       });
       return <ReportsPage account={shown} filter={filter} {...list} />;
     }
-    case "report":
+    case "report": {
+      const report = await findReport(view.page.id);
       return (
         <ReportPage
-          sessionId={sessionId}
           account={shown}
-          report={await findReport(view.page.id)}
+          report={report}
+          alvaoPriority={
+            report === null || report.ticketId === null
+              ? undefined
+              : await alvaoTicketPriority(report.ticketId)
+          }
           similar={await similarReports(view.page.id)}
           attachments={await listAttachments(view.page.id)}
           alvaoWebUrl={(await settings()).alvao.webUrl}
         />
       );
+    }
     case "metrics":
       return (
         <MetricsPage
@@ -516,21 +521,6 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
         view.page.modelTest = result;
       }
     });
-    return context.body(null, 204);
-  });
-
-  /** ONIS sets a report's final priority ("none" takes it back); a form. */
-  app.post("/actions/set-final-priority", async (context) => {
-    const form = z
-      .object({
-        report: z.coerce.number().int().positive(),
-        priority: z.enum([...PRIORITIES, "none"]),
-      })
-      .safeParse(await readSignals(context.req));
-    if (form.success) {
-      const { report, priority } = form.data;
-      await setFinalPriority(report, priority === "none" ? null : priority);
-    }
     return context.body(null, 204);
   });
 

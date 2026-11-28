@@ -111,8 +111,13 @@ export default defineBackground(() => {
     switch (message.data.kind) {
       case "report": {
         const { report } = message.data;
+        // A few MB over the hospital network; this only bounds a hung server.
         void post(
-          () => client.api.report.$post({ json: report }),
+          () =>
+            client.api.report.$post(
+              { json: report },
+              { init: { signal: AbortSignal.timeout(60_000) } },
+            ),
           z.object({ id: z.number() }),
           "Server pro hlášení není dostupný. Zkuste to za chvíli znovu.",
         ).then(sendResponse);
@@ -133,8 +138,13 @@ export default defineBackground(() => {
         const file = new File([Uint8Array.fromBase64(audio)], "diktat.webm", {
           type: mimeType,
         });
+        // One part of speech; this only bounds a hung server or Whisper.
         void post(
-          () => client.api.transcribe.$post({ form: { audio: file } }),
+          () =>
+            client.api.transcribe.$post(
+              { form: { audio: file } },
+              { init: { signal: AbortSignal.timeout(60_000) } },
+            ),
           z.object({ text: z.string() }),
           "Přepis řeči není dostupný. Napište text ručně.",
         ).then(sendResponse);

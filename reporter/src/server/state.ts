@@ -1392,6 +1392,9 @@ export async function clearDocumentDeletions(
   backend: SearchBackend,
   ids: number[],
 ): Promise<void> {
+  if (ids.length === 0) {
+    return;
+  }
   await db
     .update(documentDeletions)
     .set({ [INDEXED[backend].deletion]: true })
@@ -1619,8 +1622,17 @@ export async function importStartingManuals(): Promise<void> {
   if (any !== undefined) {
     return;
   }
-  for (const { file, ...meta } of await startingManuals()) {
-    const added = await addDocument(file, meta, null);
-    assert(added.ok, "the bundled manuals' files are valid");
-  }
+  // The indexing passes each add starts wait in `documentIndexing` until
+  // all are in: SQLite has one writer at a time, and a pass writing on
+  // another connection next to an add's transaction made its commit fail.
+  const imported = (async () => {
+    for (const { file, ...meta } of await startingManuals()) {
+      const added = await addDocument(file, meta, null);
+      assert(added.ok, "the bundled manuals' files are valid");
+    }
+  })();
+  documentIndexing = documentIndexing.then(() =>
+    imported.catch(() => undefined),
+  );
+  await imported;
 }

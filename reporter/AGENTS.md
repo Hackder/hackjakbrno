@@ -42,19 +42,23 @@ the replay). Follow the root
   `paraphrase-multilingual-MiniLM-L12-v2`, all baked in), later runs reuse
   it; the container `reporter-iris` answers on http://127.0.0.1:52790
   (`_SYSTEM` / `SYS`, the image's defaults, unexpired at build; the
-  setting's defaults). No volume: the index is derived from SQLite, and
-  `docker stop`/`start` keeps it. Each report is stored in
+  setting's defaults). Its data (the index, files in `Storage.Object`) lives
+  in the Docker volume `reporter-iris` (durable %SYS, `/durable/iris`), so a
+  new container keeps it; stop it with `docker stop`, as `docker rm -f`
+  kills IRIS and loses its latest writes. Each report is stored in
   `Similarity.Report` (`iris/setup.sql`) as its error signature (the latest
   console error and failed request, normalised), its description and its
   errors, the last two embedded apart; one query ranks the others: the same
   signature first ("stejná chyba"), then the closer of words-to-words and
   errors-to-errors, plus 0.05 for the same screen, from 0.6
   (`src/server/search/iris.ts`). After `setup.sql` changes, re-run
-  `start.sh`: it replaces the container when the image changed, and the new
-  index is empty while SQLite still says indexed, so run `UPDATE reports SET
+  `start.sh`: it replaces the container when the image changed, and each
+  start creates what `setup.sql` defines and the volume lacks (new tables;
+  a changed table needs a new volume). On a new volume the index is empty
+  while SQLite still says indexed, so run `UPDATE reports SET
   similarity_indexed = 0` on the reporter's database (it prints this); the
   next retry pass re-indexes everything. Until then indexing and the panel
-  fail with one quiet warning line each (an old table: "not found").
+  fail with one quiet warning line each ("not found").
   IRIS takes ~0.5 GB idle and ~0.85 GB more per process that has embedded
   (the web gateway keeps at most two, `iris/Dockerfile`).
 
@@ -195,7 +199,7 @@ stripping does not do JSX.
 
 ```
 extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
-              (201 { id })   (+ identity.ts)     |  | notify
+              (201 { id })                       |  | notify
                                                  |  | then, not awaited:
                                                  v
   a. triage/classify.ts --model--> state.ts --> SQLite (suggestion)
@@ -397,7 +401,6 @@ src/server/main.ts       process start: .env, devices, serve, shutdown
 src/server/env.ts        the only process.env reader (bootstrap only); generates .env
 src/server/settings.ts   every setting's definition (Nastavení is built from it)
 src/server/api.ts        the extension's API (CORS for chrome-extension://)
-src/server/identity.ts   who sent a report (a mock user; AD/NIS session later)
 src/server/triage/       priority suggestion: context.ts (from the rrweb
                          events), prompt.ts (ONIS's prompt), classify.ts
                          (the LLM adapter: Chat Completions + logprobs;

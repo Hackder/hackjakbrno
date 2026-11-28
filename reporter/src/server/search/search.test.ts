@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { createClient } from "@libsql/client";
 import { z } from "zod/v4";
+import { ReportInputSchema } from "../../shared/report.ts";
 import { jsonParse } from "../../shared/std.ts";
 import { type Embedder, builtinBackend } from "./builtin.ts";
 import { irisQuery } from "./iris.ts";
@@ -98,6 +101,29 @@ await test("reportKeys: words and errors apart, the screen", () => {
       errors: "typeerror: x is undefined\nGET /api/patients/#/lab 500",
     },
   );
+});
+
+await test("reportKeys: a 4xx is the same error only with the same refusal", () => {
+  // Real recordings: the same 422 on verify, "plan not approved" (S10) and
+  // the 14:30 ordering cutoff (S44, S45: other users and times).
+  function signature(scenario: string): string {
+    const file = new URL(
+      `../../../seed/baseline/${scenario}.json.gz`,
+      import.meta.url,
+    );
+    const json = jsonParse(gunzipSync(readFileSync(file)).toString());
+    assert.ok(json.ok);
+    const { report } = z
+      .object({ report: ReportInputSchema })
+      .parse(json.value);
+    return reportKeys(report).signature;
+  }
+  assert.equal(
+    signature("S10"),
+    "POST /api/patients/#/chemo-plans/#/verify 422 nepodařilo se provést verifikaci podání! plán není schválen.",
+  );
+  assert.notEqual(signature("S10"), signature("S44"));
+  assert.equal(signature("S44"), signature("S45"));
 });
 
 // Answers as IRIS 2026.3 answered the same calls (status, body).

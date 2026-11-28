@@ -79,7 +79,8 @@ export const reports = sqliteTable(
     consoleErrors: integer("console_errors").notNull().default(zero),
     failedRequests: integer("failed_requests").notNull().default(zero),
 
-    // Who sent it (src/server/identity.ts). Null on reports from before.
+    // Unused: a fixed test identity once stood here. The reporter is the NIS
+    // user (nisUser, nisDepartment).
     reporterName: text("reporter_name"),
     reporterLogin: text("reporter_login"),
     reporterRole: text("reporter_role"),

@@ -3,6 +3,7 @@ import {
   ConsoleErrorSchema,
   FailedRequestSchema,
   patientLabel,
+  reporterLabel,
   type ReportInput,
 } from "../shared/report.ts";
 import type { HintResponse } from "../shared/hint.ts";
@@ -40,6 +41,7 @@ const DEFAULT_PRIORITY = "Střední" satisfies Priority;
 const PersonSchema = z.object({
   id: z.number().int(),
   login: z.string().optional(),
+  name: z.string().nullish(),
 });
 const TicketSchema = z.object({ id: z.number().int(), priority: z.string() });
 
@@ -151,13 +153,6 @@ export interface TicketReport extends Omit<
   createdAt: Temporal.Instant;
   title: string | null;
   suggestedPriority: Priority | null;
-  // Who sent it (identity.ts); null on reports from before.
-  reporterName?: string | null;
-  reporterLogin?: string | null;
-  reporterRole?: string | null;
-  reporterDepartment?: string | null;
-  reporterWorkstation?: string | null;
-  nisVersion?: string | null;
   /** The help suggestion the user saw. */
   hint?: HintResponse | null;
   attachmentCount?: number;
@@ -175,12 +170,19 @@ interface DescriptionProps {
   id: number;
   report: TicketReport;
   portalUrl: string;
+  /** The reporter's name in ALVAO; "": ALVAO knows no such login. */
+  requesterName: string;
 }
 
 // The ticket's description: a table of the key facts, then the user's text,
 // the help they saw, the errors, the similar reports. Plain HTML that
 // ALVAO's editor keeps: tables, headings, lists, links.
-function Description({ id, report, portalUrl }: DescriptionProps) {
+function Description({
+  id,
+  report,
+  portalUrl,
+  requesterName,
+}: DescriptionProps) {
   function portal(path: string): string {
     return new URL(path, portalUrl).href;
   }
@@ -209,27 +211,10 @@ function Description({ id, report, portalUrl }: DescriptionProps) {
         timeStyle: "medium",
       }),
     ],
-    [
-      "Uživatel NIS",
-      `${report.nisUser === undefined || report.nisUser === "" ? "neznámý" : report.nisUser}${
-        report.nisDepartment === undefined || report.nisDepartment === ""
-          ? ""
-          : `, oddělení ${report.nisDepartment}`
-      }`,
-    ],
-    [
-      "Nahlásil(a)",
-      report.reporterName == null
-        ? null
-        : `${report.reporterName} (${report.reporterLogin ?? ""})`,
-    ],
-    ["Role", report.reporterRole],
-    ["Pracoviště", report.reporterDepartment],
-    ["Stanice", report.reporterWorkstation],
+    ["Nahlásil(a)", reporterLabel(report, requesterName)],
     ["Pacient", patientLabel(report)],
     ["Obrazovka", report.pageTitle],
     ["Adresa", report.pageUrl],
-    ["Verze NIS", report.nisVersion],
     ["Prohlížeč", report.userAgent],
     ["Odhad závažnosti", report.suggestedPriority],
     ["Přílohy", String(report.attachmentCount ?? 0)],
@@ -371,12 +356,13 @@ export async function createTicket(
     );
   }
   const nisUser = report.nisUser ?? "";
-  const requester =
-    (nisUser === ""
+  const reporter =
+    nisUser === ""
       ? undefined
       : (await suggestRequesters(nisUser)).find(
           (person) => person.login?.toLowerCase() === nisUser.toLowerCase(),
-        )) ?? (await suggestRequesters(alvao.requester))[0];
+        );
+  const requester = reporter ?? (await suggestRequesters(alvao.requester))[0];
   if (requester === undefined) {
     throw new Error(`ALVAO finds no requester "${alvao.requester}"`);
   }
@@ -388,7 +374,12 @@ export async function createTicket(
       name: ticketName(report),
       descriptionHtml: String(
         await (
-          <Description id={id} report={report} portalUrl={alvao.portalUrl} />
+          <Description
+            id={id}
+            report={report}
+            portalUrl={alvao.portalUrl}
+            requesterName={reporter?.name ?? ""}
+          />
         ),
       ),
       ...(report.suggestedPriority !== null && {

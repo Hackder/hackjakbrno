@@ -35,16 +35,10 @@ const BASELINE = new URL("../../seed/baseline/", import.meta.url);
 const TIME_ZONE = "Europe/Prague";
 
 const ScenariosSchema = z.object({
-  nisVersion: z.string(),
   personas: z.record(
     z.string(),
     z.object({
-      name: z.string(),
-      login: z.string(),
-      role: z.string(),
-      department: z.string(),
-      workstation: z.string(),
-      /** The persona's account in the NIS (the ALVAO requester). */
+      /** The persona's account in the NIS: the reporter, the ALVAO requester. */
       nisUser: z.string(),
       nisDepartment: z.string(),
     }),
@@ -156,7 +150,7 @@ async function seed(): Promise<void> {
       `The database has ${String(existing.total)} reports; seed an empty one.`,
     );
   }
-  const { nisVersion, personas, scenarios } = readJson(
+  const { personas, scenarios } = readJson(
     await readFile(SCENARIOS),
     ScenariosSchema,
     "scenarios.json",
@@ -188,18 +182,12 @@ async function seed(): Promise<void> {
         timeZone: TIME_ZONE,
         plainTime: Temporal.PlainTime.from(scenario.time),
       }).epochMilliseconds;
-    const { nisUser, nisDepartment, ...person } = persona;
-    return {
-      baseline,
-      report: { ...baseline.report, nisUser, nisDepartment },
-      identity: { ...person, nisVersion },
-      sentAtMs,
-    };
+    return { baseline, report: { ...baseline.report, ...persona }, sentAtMs };
   });
 
   // Oldest first, so ids grow with time as in real use; the replay moves
   // with its report.
-  for (const { baseline, report, identity, sentAtMs } of planned.toSorted(
+  for (const { baseline, report, sentAtMs } of planned.toSorted(
     (a, b) => a.sentAtMs - b.sentAtMs,
   )) {
     const shift = sentAtMs - baseline.recordedAtMs;
@@ -207,7 +195,7 @@ async function seed(): Promise<void> {
       ...event,
       timestamp: event.timestamp + shift,
     }));
-    await saveReport({ ...report, events }, identity, sentAtMs);
+    await saveReport({ ...report, events }, sentAtMs);
   }
   console.log(
     `Seeded ${String(planned.length)} reports; waiting for triage, ALVAO and IRIS`,

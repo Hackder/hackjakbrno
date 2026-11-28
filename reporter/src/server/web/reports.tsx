@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from "hono/jsx";
-import { patientLabel } from "../../shared/report.ts";
+import { patientLabel, reporterLabel } from "../../shared/report.ts";
 import { ticketTag } from "../alvao.tsx";
 import { deviceLabel } from "../auth/devices.ts";
 import type {
@@ -796,12 +796,7 @@ export function ReportPage({
                     {report.pageUrl}
                   </a>
                 </Fact>
-                <Fact label="Uživatel NIS">
-                  {report.nisUser === "" ? "neznámý" : report.nisUser}
-                  {report.nisDepartment === ""
-                    ? ""
-                    : `, oddělení ${report.nisDepartment}`}
-                </Fact>
+                <Fact label="Nahlásil(a)">{reporterLabel(report)}</Fact>
                 {patientLabel(report) !== "" && (
                   <Fact label="Pacient">{patientLabel(report)}</Fact>
                 )}
@@ -810,20 +805,6 @@ export function ReportPage({
                     {deviceLabel(report.userAgent)}
                   </span>
                 </Fact>
-                {report.reporterName !== null && (
-                  <>
-                    <Fact label="Nahlásil(a)">
-                      {`${report.reporterName} (${report.reporterLogin ?? ""}), ${report.reporterRole ?? ""}`}
-                    </Fact>
-                    <Fact label="Pracoviště">
-                      {report.reporterDepartment ?? ""}
-                    </Fact>
-                    <Fact label="Stanice">
-                      {report.reporterWorkstation ?? ""}
-                    </Fact>
-                    <Fact label="Verze NIS">{report.nisVersion ?? ""}</Fact>
-                  </>
-                )}
               </dl>
             </Panel>
             <PriorityPanel report={report} alvaoPriority={alvaoPriority} />

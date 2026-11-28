@@ -15,12 +15,23 @@ RUN PYTHONPATH=/usr/irissys/mgr/python python3 -c "from sentence_transformers im
 # 850 MB), so the web gateway keeps at most two of them.
 RUN sed -i 's/^Minimum_Server_Connections=.*/Minimum_Server_Connections=1\nMaximum_Server_Connections=2/' /usr/irissys/csp/bin/CSP.ini
 
-COPY --chown=irisowner:irisowner setup.sql /tmp/setup.sql
+# Unexpired at build, so the default login _SYSTEM / SYS works; IRIS copies
+# this state into the durable directory on its first start.
 RUN iris start IRIS \
- && printf '%s\n' \
-      'do ##class(Security.Users).UnExpireUserPasswords("*")' \
-      'zn "USER"' \
-      'do $SYSTEM.SQL.Schema.ImportDDL("/tmp/setup.sql",,"IRIS")' \
-      'halt' \
+ && echo 'do ##class(Security.Users).UnExpireUserPasswords("*") halt' \
     | iris session IRIS -U %SYS \
  && iris stop IRIS quietly
+
+# Durable %SYS: IRIS keeps its databases (the index, Storage.Object) and
+# settings in /durable/iris, the volume start.sh mounts. Docker gives a new
+# empty volume this directory's owner, irisowner.
+USER root
+RUN mkdir /durable && chown irisowner:irisowner /durable
+USER irisowner
+ENV ISC_DATA_DIRECTORY=/durable/iris
+
+# Creates what setup.sql defines and is missing, at every start, so a volume
+# from an older image gets new tables too. IRIS has no CREATE INDEX IF NOT
+# EXISTS: an index that exists logs SQLCODE -324 and the import goes on.
+COPY --chown=irisowner:irisowner setup.sql /home/irisowner/setup.sql
+CMD ["--after", "iris session IRIS -U USER '##class(%SYSTEM.SQL.Schema).ImportDDL(\"/home/irisowner/setup.sql\",,\"IRIS\")'"]

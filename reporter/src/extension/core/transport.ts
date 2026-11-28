@@ -33,7 +33,6 @@ import {
 /** The recorder's buffer and what the report form tells the user about it. */
 export interface Recording {
   events: ReportInput["events"];
-  seconds: number;
   failedRequests: number;
   consoleErrors: number;
 }
@@ -63,18 +62,8 @@ export async function collectRecording(): Promise<Recording> {
     window.addEventListener("message", onMessage);
     window.postMessage(collectRequest(requestId));
   });
-  // The segments' spans added up (a held buffer may have dropped some
-  // between them); each starts with rrweb's Meta event (type 4).
-  let ms = 0;
-  for (const [index, event] of events.entries()) {
-    const previous = events[index - 1];
-    if (previous !== undefined && event.type !== 4) {
-      ms += event.timestamp - previous.timestamp;
-    }
-  }
   return {
     events,
-    seconds: Math.round(ms / 1000),
     failedRequests: events.filter(
       (event) => FailedRequestSchema.safeParse(event).success,
     ).length,
@@ -88,6 +77,10 @@ export async function collectRecording(): Promise<Recording> {
 export function holdRecording(on: boolean): void {
   window.postMessage(holdRequest(on));
 }
+
+/** What the user is told when the background or the server gives no answer. */
+export const NOT_RESPONDING =
+  "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.";
 
 // Asks the background worker, which calls the server; undefined when it does
 // not answer or answers something else than `schema`.
@@ -107,7 +100,7 @@ export async function sendReport(input: ReportInput): Promise<SubmitResult> {
   return (
     (await ask({ kind: "report", report: input }, SubmitResultSchema)) ?? {
       ok: false,
-      message: "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.",
+      message: NOT_RESPONDING,
     }
   );
 }
@@ -137,7 +130,7 @@ export async function transcribe(audio: Blob): Promise<TranscribeResult> {
       TranscribeResultSchema,
     )) ?? {
       ok: false,
-      message: "Rozšíření neodpovídá. Obnovte stránku a zkuste to znovu.",
+      message: NOT_RESPONDING,
     }
   );
 }

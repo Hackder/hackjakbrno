@@ -13,6 +13,7 @@ import { show } from "../core/store.ts";
 import {
   loadManualHtml,
   loadManuals,
+  NOT_RESPONDING,
   searchManuals,
 } from "../core/transport.ts";
 import { Icon } from "./icons.tsx";
@@ -147,6 +148,33 @@ export function Docs({ active, screen, audiences, search }: DocsProps) {
       next.scrollIntoView({ block: "nearest" });
     }
   }
+
+  // The search's results, else the manuals for the screen and by section;
+  // a list or search that got no answer says so instead.
+  const unanswered = results !== undefined && results.list === undefined;
+  const searchFailed = searching && unanswered;
+  let listing;
+  if (manuals === "failed" || searchFailed) {
+    listing = (
+      <div class="empty">
+        <Icon name="bang" size={32} />
+        <span>{NOT_RESPONDING}</span>
+      </div>
+    );
+  } else if (searching) {
+    listing = (
+      <SearchResults
+        manuals={list}
+        results={results}
+        current={current}
+        onOpen={open}
+      />
+    );
+  } else {
+    listing = (
+      <Browse manuals={list} screen={screen} current={current} onOpen={open} />
+    );
+  }
   return (
     <>
       <div class="pane" hidden={inReader}>
@@ -185,21 +213,7 @@ export function Docs({ active, screen, audiences, search }: DocsProps) {
           </div>
         </div>
         <div ref={body} id="docs-list" class="body docs-body">
-          {searching ? (
-            <SearchResults
-              manuals={list}
-              results={results}
-              current={current}
-              onOpen={open}
-            />
-          ) : (
-            <Browse
-              manuals={list}
-              screen={screen}
-              current={current}
-              onOpen={open}
-            />
-          )}
+          {listing}
         </div>
       </div>
       <div ref={reader} class="pane" hidden={!inReader}>
@@ -249,7 +263,7 @@ function statusLabel(
     return "Načítám návody…";
   }
   if (manuals === "failed") {
-    return "Návody se nepodařilo načíst. Zkuste okno zavřít a otevřít.";
+    return "Návody se nepodařilo načíst.";
   }
   if (!searching) {
     return `${plural(manuals.length, ["návod", "návody", "návodů"])} · hledá se v názvech i v textu`;
@@ -259,7 +273,7 @@ function statusLabel(
     return "";
   }
   if (results.list === undefined) {
-    return "Hledání se nepodařilo, zkuste to znovu.";
+    return "Hledání se nepodařilo.";
   }
   const found = results.list.reduce(
     (sum, result) => sum + result.hits.length + Number(result.titleMatch),

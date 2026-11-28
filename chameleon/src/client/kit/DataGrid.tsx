@@ -49,7 +49,8 @@ function normalize(text: string): string {
  * The Chameleon grid: sortable headers with sort order numbers (shift+click
  * adds a level), row selection (click, arrows), activation (double-click,
  * Enter), and type-to-search while focused, shown in the faint
- * "vyhledávání (n)" box. Rows alternate unless rowClass colors them.
+ * "vyhledávání: text (n)" box only while searching. Rows alternate unless
+ * rowClass colors them.
  */
 export function DataGrid<Row extends { id: number }>({
   label,
@@ -202,9 +203,11 @@ export function DataGrid<Row extends { id: number }>({
           </tbody>
         </table>
       </div>
-      <div className="grid__search" aria-live="polite">
-        vyhledávání{search === "" ? "" : `: ${search}`} ({sorted.length})
-      </div>
+      {search !== "" && (
+        <div className="grid__search" aria-live="polite">
+          vyhledávání: {search} ({sorted.length})
+        </div>
+      )}
     </div>
   );
 }

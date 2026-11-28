@@ -384,43 +384,6 @@ textarea:disabled {
   background: #f7f7fa;
 }
 
-.attach h3 {
-  margin: 0 0 8px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--muted);
-}
-.attach ul {
-  display: grid;
-  gap: 4px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 13px;
-}
-.attach li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.attach li > .icon {
-  color: #2f8a3a;
-}
-.attach .meta {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--muted);
-}
-.chip {
-  padding: 0 6px;
-  border-radius: 9px;
-  font-size: 12px;
-  line-height: 18px;
-  color: #7a1f22;
-  background: #f3d3d4;
-}
-
 /* Footer bar with Chameleon's dialog button colours. */
 .actions {
   display: flex;

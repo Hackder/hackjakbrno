@@ -12,11 +12,11 @@ import type { Backend, Kind } from "./kinds.ts";
 // backend; nothing here knows where the items come from.
 
 /**
- * The kinds IRIS holds; the others stay in the built-in backend whatever
- * the setting. IRIS for manuals = "document_chunk" here, its case in
- * iris.ts, and a second indexed flag on documents (state.ts).
+ * The kinds IRIS holds (each a case in iris.ts and a table in
+ * iris/setup.sql); others would stay in the built-in backend whatever the
+ * setting.
  */
-const IRIS_KINDS = new Set<Kind>(["report"]);
+const IRIS_KINDS = new Set<Kind>(["report", "document_chunk"]);
 
 /** The backend that holds `kind` under these settings (built in: `client`). */
 export function searchBackend(

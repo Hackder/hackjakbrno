@@ -14,7 +14,7 @@ if [ "$(docker container inspect -f '{{.Image}}' reporter-iris 2>/dev/null)" = "
 else
   docker rm -f reporter-iris >/dev/null 2>&1 || true
   docker run -d --name reporter-iris -p 127.0.0.1:52790:52773 reporter-iris
-  echo "New IRIS container, empty index: run UPDATE reports SET similarity_indexed = 0 on the reporter's database."
+  echo "New IRIS container, empty index: run UPDATE reports SET similarity_indexed = 0; UPDATE documents SET iris_indexed = 0; on the reporter's database."
 fi
 until curl -sf -o /dev/null -u _SYSTEM:SYS http://127.0.0.1:52790/api/atelier/; do
   sleep 1

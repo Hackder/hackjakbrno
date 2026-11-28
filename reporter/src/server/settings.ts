@@ -397,7 +397,7 @@ export const SYSTEMS = {
   search: {
     title: "Vyhledávání",
     description:
-      "Podobná hlášení na detailu hlášení a hledání v návodech. Vestavěné vyhledávání běží v databázi portálu: hledá podle slov a s adresou embeddingů i podle významu. InterSystems IRIS hledá podobná hlášení podle významu ve vlastní databázi; návody hledá dál vestavěné. Hlášení se uloží vždy hned; co se nezaindexuje, doplní se později.",
+      "Podobná hlášení na detailu hlášení a hledání v návodech. Vestavěné vyhledávání běží v databázi portálu: hledá podle slov a s adresou embeddingů i podle významu. InterSystems IRIS hledá podobná hlášení i návody podle významu ve vlastní databázi. Hlášení se uloží vždy hned; co se nezaindexuje, doplní se později.",
     groups: {
       backend: {
         fields: {

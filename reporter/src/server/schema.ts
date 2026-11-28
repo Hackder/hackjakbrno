@@ -206,10 +206,14 @@ export const documents = sqliteTable("documents", {
   createdAtMs: integer("created_at_ms").notNull(),
   updatedAtMs: integer("updated_at_ms").notNull(),
   /**
-   * An indexer (IRIS, later) has this version (`updatedAtMs`) of its
-   * chunks and facts; every change resets it.
+   * The built-in search (src/server/search/builtin.ts) has this version
+   * (`updatedAtMs`) of its chunks; every change resets it.
    */
   indexed: integer("indexed", { mode: "boolean" }).notNull().default(false),
+  /** The same for IRIS's search (src/server/search/iris.ts). */
+  irisIndexed: integer("iris_indexed", { mode: "boolean" })
+    .notNull()
+    .default(false),
 });
 
 /** A manual's text in chunks (src/shared/manuals.ts `ChunkText`). */
@@ -228,8 +232,17 @@ export const documentChunks = sqliteTable(
   (table) => [index("document_chunks_document_id").on(table.documentId)],
 );
 
-/** Deleted manuals an indexer has yet to remove; it clears them. */
+/**
+ * Deleted manuals, for the search backends to remove their chunks; each
+ * sets its own flag once it has.
+ */
 export const documentDeletions = sqliteTable("document_deletions", {
   documentId: integer("document_id").primaryKey(),
   deletedAtMs: integer("deleted_at_ms").notNull(),
+  /** The built-in search removed them. */
+  removed: integer("removed", { mode: "boolean" }).notNull().default(false),
+  /** IRIS's search removed them. */
+  irisRemoved: integer("iris_removed", { mode: "boolean" })
+    .notNull()
+    .default(false),
 });

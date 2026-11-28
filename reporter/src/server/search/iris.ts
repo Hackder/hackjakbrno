@@ -10,12 +10,14 @@ import {
   SAME_BOOST,
 } from "./kinds.ts";
 
-// The search in InterSystems IRIS (reporter/iris/), for reports: each is
-// stored as its error signature, its user's words and its error text; IRIS
-// turns the two texts into vectors itself (EMBEDDING columns, a
-// multilingual sentence model), and one SQL query ranks the other reports
-// against one of them. IRIS is reached over HTTP: one SQL statement per
-// call through the Atelier REST API
+// The search in InterSystems IRIS (reporter/iris/), tables made by
+// iris/setup.sql: reports (Similarity.Report), each stored as its error
+// signature, its user's words and its error text, and manuals' chunks
+// (Similarity.DocumentChunk), each its text and manual. IRIS turns the
+// texts into vectors itself (EMBEDDING columns, a multilingual sentence
+// model, also EMBEDDING() of typed text), and one SQL query ranks the
+// items against an indexed report or typed text. IRIS is reached over
+// HTTP: one SQL statement per call through the Atelier REST API
 // (`/api/atelier/v1/<namespace>/action/query`, the API the VS Code
 // ObjectScript extension uses), so no driver and no ObjectScript.
 
@@ -80,7 +82,7 @@ export async function irisQuery<T>(
   return z.array(row).parse(answer.data.result.content ?? []);
 }
 
-const HitSchema = z.object({
+const ReportHitSchema = z.object({
   ReportId: z.coerce.number(),
   Reason: z.enum(["sameError", "words", "errors"]),
   Score: z.coerce.number(),
@@ -93,88 +95,154 @@ const REASONS = {
   errors: "errors",
 } as const;
 
+const ChunkHitSchema = z.object({
+  ChunkId: z.coerce.number(),
+  Score: z.coerce.number(),
+});
+
 /**
- * The IRIS backend: reports only (table Similarity.Report, iris/setup.sql;
- * search.ts sends it no other kind, see IRIS_KINDS), searched only `like`
- * an indexed report, by its stored vectors (no model call).
+ * The IRIS backend: reports, searched `like` an indexed report by its
+ * stored vectors (no model call), and manuals' chunks, searched by typed
+ * text (embedded by IRIS per query), ranked by meaning alone.
  */
 export function irisBackend(connection: IrisConnection): Backend {
   return {
-    async index<K extends Kind>(_kind: K, id: number, fields: Fields<K>) {
-      // SAFETY: IRIS holds reports only, so K is "report".
-      const report = fields as Fields<"report">;
-      // "" is stored as NULL: no signature, no text to compare.
-      await irisQuery(
-        connection,
-        z.unknown(),
-        `INSERT OR UPDATE INTO Similarity.Report
-           (ReportId, Screen, Signature, Description, Errors) VALUES (?, ?, ?, ?, ?)`,
-        [
-          id,
-          report.screen,
-          report.signature,
-          report.description,
-          report.errors,
-        ],
-      );
-    },
-
-    async remove(_kind, which) {
-      if (!("id" in which)) {
-        throw new Error("IRIS: reports have no groups");
+    async index<K extends Kind>(kind: K, id: number, fields: Fields<K>) {
+      switch (kind) {
+        case "report": {
+          // SAFETY: the kind is "report".
+          const report = fields as Fields<"report">;
+          // "" is stored as NULL: no signature, no text to compare.
+          await irisQuery(
+            connection,
+            z.unknown(),
+            `INSERT OR UPDATE INTO Similarity.Report
+               (ReportId, Screen, Signature, Description, Errors) VALUES (?, ?, ?, ?, ?)`,
+            [
+              id,
+              report.screen,
+              report.signature,
+              report.description,
+              report.errors,
+            ],
+          );
+          return;
+        }
+        case "document_chunk": {
+          // SAFETY: the kind is "document_chunk".
+          const chunk = fields as Fields<"document_chunk">;
+          await irisQuery(
+            connection,
+            z.unknown(),
+            `INSERT OR UPDATE INTO Similarity.DocumentChunk
+               (ChunkId, DocumentId, Text) VALUES (?, ?, ?)`,
+            [id, chunk.document, chunk.text],
+          );
+          return;
+        }
       }
-      await irisQuery(
-        connection,
-        z.unknown(),
-        "DELETE FROM Similarity.Report WHERE ReportId = ?",
-        [which.id],
-      );
     },
 
-    // The same signature first; then by the closer of words-to-words and
-    // errors-to-errors, plus a bonus for the same screen, from KINDS.report.minScore.
+    async remove(kind, which) {
+      switch (kind) {
+        case "report":
+          if (!("id" in which)) {
+            throw new Error("IRIS: reports have no groups");
+          }
+          await irisQuery(
+            connection,
+            z.unknown(),
+            "DELETE FROM Similarity.Report WHERE ReportId = ?",
+            [which.id],
+          );
+          return;
+        case "document_chunk":
+          await irisQuery(
+            connection,
+            z.unknown(),
+            `DELETE FROM Similarity.DocumentChunk WHERE ${"id" in which ? "ChunkId" : "DocumentId"} = ?`,
+            ["id" in which ? which.id : which.group],
+          );
+          return;
+      }
+    },
+
     async search<K extends Kind>(
-      _kind: K,
+      kind: K,
       query: Query<K>,
       { limit }: { limit: number },
     ): Promise<Hit<K>[]> {
-      if (!("like" in query)) {
-        throw new Error("IRIS: search by given text is not built yet");
+      switch (kind) {
+        // The same signature first; then by the closer of words-to-words and
+        // errors-to-errors, plus a bonus for the same screen, from minScore.
+        case "report": {
+          if (!("like" in query)) {
+            throw new Error("IRIS: reports are searched only like a report");
+          }
+          // A NULL text still has a vector (of ""), so a missing side counts 0;
+          // NULL = NULL is not true, so reports without errors share no signature.
+          const rows = await irisQuery(
+            connection,
+            ReportHitSchema,
+            `SELECT TOP ${String(limit)} ReportId,
+                 CASE WHEN SameError = 1 THEN 'sameError'
+                   WHEN Words >= Errors THEN 'words' ELSE 'errors' END AS Reason,
+                 SameError + CASE WHEN Words >= Errors THEN Words ELSE Errors END
+                   + ${String(SAME_BOOST)} * SameScreen AS Score
+               FROM (SELECT r.ReportId,
+                   CASE WHEN r.Signature = t.Signature THEN 1 ELSE 0 END AS SameError,
+                   CASE WHEN r.Description IS NULL OR t.Description IS NULL THEN 0
+                     ELSE VECTOR_COSINE(r.DescEmb, t.DescEmb) END AS Words,
+                   CASE WHEN r.Errors IS NULL OR t.Errors IS NULL THEN 0
+                     ELSE VECTOR_COSINE(r.ErrorEmb, t.ErrorEmb) END AS Errors,
+                   CASE WHEN r.Screen = t.Screen THEN 1 ELSE 0 END AS SameScreen
+                 FROM Similarity.Report r, Similarity.Report t
+                 WHERE t.ReportId = ? AND r.ReportId <> t.ReportId)
+               ORDER BY Score DESC`,
+            [query.like],
+          );
+          const hits = rows
+            .filter(
+              (row) =>
+                row.Reason === "sameError" ||
+                row.Score >= KINDS.report.minScore,
+            )
+            .map((row): Hit<"report"> => ({
+              id: row.ReportId,
+              reason: REASONS[row.Reason],
+              score: Math.min(row.Score, 1),
+            }));
+          // SAFETY: the kind is "report".
+          return hits as Hit<K>[];
+        }
+        // The chunks closest in meaning to the typed text, from minScore.
+        case "document_chunk": {
+          if ("like" in query) {
+            throw new Error("IRIS: chunks are searched only by typed text");
+          }
+          // SAFETY: the kind is "document_chunk".
+          const { text = "" } = query.fields as Partial<
+            Fields<"document_chunk">
+          >;
+          const rows = await irisQuery(
+            connection,
+            ChunkHitSchema,
+            `SELECT TOP ${String(limit)} ChunkId,
+                 VECTOR_COSINE(TextEmb, EMBEDDING(?, 'minilm')) AS Score
+               FROM Similarity.DocumentChunk ORDER BY Score DESC`,
+            [text],
+          );
+          const hits = rows
+            .filter((row) => row.Score >= KINDS.document_chunk.minScore)
+            .map((row): Hit<"document_chunk"> => ({
+              id: row.ChunkId,
+              reason: "text",
+              score: Math.min(row.Score, 1),
+            }));
+          // SAFETY: the kind is "document_chunk".
+          return hits as Hit<K>[];
+        }
       }
-      // A NULL text still has a vector (of ""), so a missing side counts 0;
-      // NULL = NULL is not true, so reports without errors share no signature.
-      const rows = await irisQuery(
-        connection,
-        HitSchema,
-        `SELECT TOP ${String(limit)} ReportId,
-             CASE WHEN SameError = 1 THEN 'sameError'
-               WHEN Words >= Errors THEN 'words' ELSE 'errors' END AS Reason,
-             SameError + CASE WHEN Words >= Errors THEN Words ELSE Errors END
-               + ${String(SAME_BOOST)} * SameScreen AS Score
-           FROM (SELECT r.ReportId,
-               CASE WHEN r.Signature = t.Signature THEN 1 ELSE 0 END AS SameError,
-               CASE WHEN r.Description IS NULL OR t.Description IS NULL THEN 0
-                 ELSE VECTOR_COSINE(r.DescEmb, t.DescEmb) END AS Words,
-               CASE WHEN r.Errors IS NULL OR t.Errors IS NULL THEN 0
-                 ELSE VECTOR_COSINE(r.ErrorEmb, t.ErrorEmb) END AS Errors,
-               CASE WHEN r.Screen = t.Screen THEN 1 ELSE 0 END AS SameScreen
-             FROM Similarity.Report r, Similarity.Report t
-             WHERE t.ReportId = ? AND r.ReportId <> t.ReportId)
-           ORDER BY Score DESC`,
-        [query.like],
-      );
-      const hits = rows
-        .filter(
-          (row) =>
-            row.Reason === "sameError" || row.Score >= KINDS.report.minScore,
-        )
-        .map((row): Hit<"report"> => ({
-          id: row.ReportId,
-          reason: REASONS[row.Reason],
-          score: Math.min(row.Score, 1),
-        }));
-      // SAFETY: IRIS holds reports only, so K is "report".
-      return hits as Hit<K>[];
     },
 
     // IRIS embeds on the write: nothing is left for later.

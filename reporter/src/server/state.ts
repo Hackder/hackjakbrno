@@ -461,19 +461,29 @@ async function retryTicketsLogged(): Promise<void> {
   }
 }
 
-// Each search backend's own indexed flag on reports, so switching back
-// and forth indexes in each only what it misses.
+// Each search backend's own flags: reports and manuals indexed, deleted
+// manuals removed; so switching back and forth does in each only what it
+// misses.
 const INDEXED = {
-  builtin: "searchIndexed",
-  iris: "similarityIndexed",
+  builtin: {
+    report: "searchIndexed",
+    document: "indexed",
+    deletion: "removed",
+  },
+  iris: {
+    report: "similarityIndexed",
+    document: "irisIndexed",
+    deletion: "irisRemoved",
+  },
 } as const;
+type SearchBackend = keyof typeof INDEXED;
 
 // Indexes report `id` in the chosen search backend unless it is indexed
 // there already. Throws when the backend fails (IRIS down); the report
 // then waits for a retry pass. Indexing twice only replaces the same item.
 async function indexReport(id: number): Promise<void> {
   const { search } = await settings();
-  const flag = INDEXED[search.backend];
+  const flag = INDEXED[search.backend].report;
   const [row] = await db.select().from(reports).where(eq(reports.id, id));
   if (row === undefined || row[flag]) {
     return;
@@ -522,24 +532,20 @@ async function catchUpLogged(): Promise<void> {
 // `documentsToIndex`), each manual marked once all its chunks are in.
 // One pass at a time (a pass replaces a manual's chunks: two at once
 // could leave half), each started after a manual changes and by the retry
-// pass. `documents.indexed` is the built-in backend's: IRIS does not hold
-// chunks yet (IRIS_KINDS in search/search.ts).
+// pass. The flags and deletions are the chosen backend's (INDEXED).
 let documentIndexing = Promise.resolve();
 
 function indexDocumentsLogged(): Promise<void> {
   documentIndexing = documentIndexing.then(async () => {
     try {
-      const backend = searchBackend(
-        (await settings()).search,
-        db.$client,
-        "document_chunk",
-      );
-      const deleted = await documentDeletionsToIndex();
+      const { search } = await settings();
+      const backend = searchBackend(search, db.$client, "document_chunk");
+      const deleted = await documentDeletionsToIndex(search.backend);
       for (const id of deleted) {
         await backend.remove("document_chunk", { group: String(id) });
       }
-      await clearDocumentDeletions(deleted);
-      for (const version of await documentsToIndex()) {
+      await clearDocumentDeletions(search.backend, deleted);
+      for (const version of await documentsToIndex(search.backend)) {
         await backend.remove("document_chunk", {
           group: String(version.id),
         });
@@ -549,7 +555,7 @@ function indexDocumentsLogged(): Promise<void> {
             document: String(chunk.documentId),
           });
         }
-        await markDocumentIndexed(version);
+        await markDocumentIndexed(search.backend, version);
       }
     } catch (error) {
       console.warn(`Manuals not in the search yet: ${String(error)}`);
@@ -565,7 +571,7 @@ function indexDocumentsLogged(): Promise<void> {
 // probably down); then the manuals and what the backends left for later.
 async function retryIndexing(): Promise<void> {
   const { search } = await settings();
-  const flag = INDEXED[search.backend];
+  const flag = INDEXED[search.backend].report;
   const pending = await db
     .select({ id: reports.id })
     .from(reports)
@@ -1331,9 +1337,9 @@ export async function documentChunks(
     );
 }
 
-// The change feed for an indexer (IRIS, later), like reports'
-// `similarityIndexed`: manuals whose current version it lacks, and
-// deleted ones it has yet to remove.
+// The change feed for each search backend, like reports' indexed flags:
+// manuals whose current version it lacks, and deleted ones it has yet to
+// remove.
 
 /** A manual to (re)index: read its `documentChunks`, then mark it. */
 export interface DocumentVersion {
@@ -1341,37 +1347,46 @@ export interface DocumentVersion {
   updatedAtMs: number;
 }
 
-export async function documentsToIndex(): Promise<DocumentVersion[]> {
+export async function documentsToIndex(
+  backend: SearchBackend,
+): Promise<DocumentVersion[]> {
   return db
     .select({ id: documents.id, updatedAtMs: documents.updatedAtMs })
     .from(documents)
-    .where(eq(documents.indexed, false))
+    .where(eq(documents[INDEXED[backend].document], false))
     .orderBy(asc(documents.id));
 }
 
 /** Marks that version indexed; a newer one (changed meanwhile) stays due. */
-export async function markDocumentIndexed({
-  id,
-  updatedAtMs,
-}: DocumentVersion): Promise<void> {
+export async function markDocumentIndexed(
+  backend: SearchBackend,
+  { id, updatedAtMs }: DocumentVersion,
+): Promise<void> {
   await db
     .update(documents)
-    .set({ indexed: true })
+    .set({ [INDEXED[backend].document]: true })
     .where(and(eq(documents.id, id), eq(documents.updatedAtMs, updatedAtMs)));
 }
 
-/** Ids of deleted manuals an indexer has yet to remove. */
-export async function documentDeletionsToIndex(): Promise<number[]> {
+/** Ids of deleted manuals the backend has yet to remove. */
+export async function documentDeletionsToIndex(
+  backend: SearchBackend,
+): Promise<number[]> {
   const rows = await db
     .select({ id: documentDeletions.documentId })
-    .from(documentDeletions);
+    .from(documentDeletions)
+    .where(eq(documentDeletions[INDEXED[backend].deletion], false));
   return rows.map((row) => row.id);
 }
 
-/** The indexer removed these. */
-export async function clearDocumentDeletions(ids: number[]): Promise<void> {
+/** The backend removed these. */
+export async function clearDocumentDeletions(
+  backend: SearchBackend,
+  ids: number[],
+): Promise<void> {
   await db
-    .delete(documentDeletions)
+    .update(documentDeletions)
+    .set({ [INDEXED[backend].deletion]: true })
     .where(inArray(documentDeletions.documentId, ids));
 }
 
@@ -1521,6 +1536,7 @@ export async function updateDocument(
       ...meta,
       updatedAtMs: Temporal.Now.instant().epochMilliseconds,
       indexed: false,
+      irisIndexed: false,
     })
     .where(eq(documents.id, id));
   notify();
@@ -1551,6 +1567,7 @@ export async function replaceDocumentFile(
         ...stored.value.columns,
         updatedAtMs: Temporal.Now.instant().epochMilliseconds,
         indexed: false,
+        irisIndexed: false,
       })
       .where(eq(documents.id, id));
     await writeChunks(tx, id, stored.value.chunks);

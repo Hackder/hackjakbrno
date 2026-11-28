@@ -504,6 +504,238 @@ a.btn {
   letter-spacing: 0.02em;
 }
 
+/* The help suggestion (Hint.tsx) under the form, separated by a rule, not
+   boxed: part of the same page, below what the user writes. */
+.suggest {
+  display: grid;
+  flex: none;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.suggest__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--header);
+}
+.suggest__head small {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.btn--small {
+  height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+/* Looking: what is being read, then the answer's shape, breathing. */
+.seek {
+  display: grid;
+  gap: 10px;
+}
+.seek__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+.seek__steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+.seek__steps li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.seek__steps li > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.seek__steps .icon--check {
+  color: #2f8a3a;
+}
+.seek__steps li[data-now] {
+  color: var(--ink);
+}
+.seek__ghost {
+  display: grid;
+  gap: 8px;
+  padding: 4px 0 0 24px;
+}
+.seek__ghost i {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #dcdfe8 0 40%, #eceef3 50%, #dcdfe8 60%) 0
+    0 / 300% 100%;
+  animation: ghost 1.8s ease-in-out infinite;
+}
+.seek__ghost i:nth-child(2) {
+  width: 86%;
+  animation-delay: 120ms;
+}
+.seek__ghost i:nth-child(3) {
+  width: 58%;
+  animation-delay: 240ms;
+}
+@keyframes ghost {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+/* The answer fades in where the shape was; no movement, no size change. */
+.answer {
+  display: grid;
+  gap: 12px;
+  animation: answer-in 200ms ease-out both;
+}
+@keyframes answer-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .seek .icon--spinner,
+  .seek__ghost i,
+  .answer {
+    animation: none;
+  }
+}
+.answer__lead {
+  margin: 0;
+  font-size: 14px;
+}
+.answer__steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.answer__steps li {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 8px;
+  counter-increment: step;
+}
+.answer__steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--header);
+  background: var(--lavender);
+}
+.refs {
+  display: grid;
+  gap: 6px;
+}
+.refs h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.refs ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: #fff;
+}
+.refs li + li {
+  border-top: 1px solid #e6e7ee;
+}
+.ref {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 5px 8px;
+  border: 0;
+  font-size: 13px;
+  text-align: left;
+  background: none;
+}
+.ref:hover {
+  background: #e4e6f4;
+}
+.ref:focus-visible {
+  outline: 2px solid var(--header);
+  outline-offset: -2px;
+}
+.ref > .icon {
+  color: var(--header);
+}
+.ref__title {
+  min-width: 0;
+  font-weight: 500;
+}
+.ref__title small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.ref__kind {
+  font-size: 11px;
+  color: var(--muted);
+}
+/* Did it help: a quiet question, the report goes on either way. */
+.helped {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+  font-size: 13px;
+}
+.helped__q {
+  margin-right: auto;
+  color: var(--muted);
+}
+.helped__done,
+.quiet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.helped__done .icon {
+  color: #2f8a3a;
+}
+
 /* Návody: search box over the list or the results. */
 .search-box {
   display: grid;
@@ -853,6 +1085,19 @@ mark {
 .reader-md hr {
   border: 0;
   border-top: 1px solid var(--line);
+}
+/* The section opened at (a suggestion's or a search hit's): one soft band
+   over its heading and the blocks under it. */
+.reader-md .cited {
+  margin-bottom: 0;
+  padding-bottom: 12px;
+  background: #fff4c2;
+  box-shadow:
+    -12px 0 #fff4c2,
+    -15px 0 #e3b700;
+}
+.reader-md :is(h1, h2, h3, h4, h5, h6).cited {
+  padding-top: 8px;
 }
 
 /* Resize grips: 6px edges, 12px corners, and a visible grip in the

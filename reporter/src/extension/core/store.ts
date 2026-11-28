@@ -1,7 +1,10 @@
 import { browser } from "wxt/browser";
 
+import type { ClientConfig } from "../../shared/config.ts";
+import type { HintResponse } from "../../shared/hint.ts";
 import {
   AttachmentTypeSchema,
+  type HintRequest,
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENTS,
   type ReportInput,
@@ -18,6 +21,7 @@ import {
   holdRecording,
   loadConfig,
   type Recording,
+  requestHint,
   sendReport,
 } from "./transport.ts";
 
@@ -29,8 +33,11 @@ const EMPTY_FIELDS = {
 } satisfies Partial<ReportInput>;
 export type DraftFields = Pick<ReportInput, keyof typeof EMPTY_FIELDS>;
 
-/** The report being written: everything but the events, which the recording holds. */
-export interface Draft extends Omit<ReportInput, "events"> {
+/**
+ * The report being written: everything but the events, which the
+ * recording holds, and the hint, which is the suggestion shown.
+ */
+export interface Draft extends Omit<ReportInput, "events" | "hint"> {
   /** The recorder's held buffer, as last collected. */
   recording: Recording;
   /** performance.now() when the report was opened. */
@@ -46,6 +53,17 @@ export type ReportState =
   | { status: "failed"; draft: Draft; error: string };
 
 export type Tab = "report" | "docs";
+
+/**
+ * The help suggestion of the report being written (or just sent): being
+ * asked for, the server's answer (`solved` once the user says whether it
+ * helped), or no answer at all.
+ */
+export type Suggestion =
+  | { status: "off" }
+  | { status: "loading" }
+  | { status: "done"; response: HintResponse; solved: boolean | undefined }
+  | { status: "failed" };
 
 /**
  * Speech being dictated into the report's text: `since` is performance.now()
@@ -77,6 +95,9 @@ export interface State {
   engines: EngineName[];
   /** Whether the server's settings let reports take images. */
   attachments: boolean;
+  /** When the report asks for a help suggestion (the server's settings). */
+  hintMode: ClientConfig["hint"];
+  suggestion: Suggestion;
   dictation: DictationState;
 }
 
@@ -89,6 +110,8 @@ let state: State = {
   // The server's default, until it tells otherwise.
   engines: ["google"],
   attachments: true,
+  hintMode: "off",
+  suggestion: { status: "off" },
   dictation: { status: "off" },
 };
 const listeners = new Set<() => void>();
@@ -124,6 +147,9 @@ export function show(tab: Tab) {
  * running dictation. A sent report's confirmation is done with.
  */
 export function minimize() {
+  if (state.report.status === "sent") {
+    stopHint();
+  }
   setState({
     shown: false,
     report: state.report.status === "sent" ? { status: "idle" } : state.report,
@@ -145,6 +171,7 @@ export function discard() {
       dictation.take.cancel();
     }
     holdRecording(false);
+    stopHint();
     setState({
       shown: false,
       report: { status: "idle" },
@@ -156,10 +183,12 @@ export function discard() {
 // The recorder holds its buffer from the click on: the problem happened just
 // before it, and the user may go on showing it in the NIS while writing. The
 // server's config comes meanwhile, so the form shows the allowed dictation
-// and attachments at once. Discarding while the recording is collected cancels the report.
+// and attachments at once; with the hint setting on "open", the help
+// suggestion is asked for right away, from the recording alone. Discarding
+// while the recording is collected cancels the report.
 async function startReport() {
   const opening: ReportState = { status: "opening" };
-  setState({ report: opening });
+  setState({ report: opening, suggestion: { status: "off" } });
   holdRecording(true);
   // Everything attached automatically, captured with the recording.
   const page = {
@@ -180,11 +209,15 @@ async function startReport() {
           ? state.engines
           : EngineNameSchema.options.filter((name) => allowed[name]),
       attachments: config?.attachments ?? state.attachments,
+      hintMode: config?.hint ?? state.hintMode,
       report: {
         status: "editing",
         draft: { ...EMPTY_FIELDS, ...page, recording, opened },
       },
     });
+    if (state.hintMode === "open") {
+      void askHint({ ...page, message: "" });
+    }
   }
 }
 
@@ -216,6 +249,9 @@ export function setDraft(patch: Partial<DraftFields>) {
     setState({
       report: { ...report, draft: { ...report.draft, ...patch } },
     });
+    if (patch.message !== undefined && state.hintMode === "open") {
+      scheduleHint();
+    }
   }
 }
 
@@ -273,15 +309,23 @@ export async function submit() {
   if (dictating) {
     return;
   }
+  // The suggestion shown goes with the report; one still coming is dropped.
+  stopHint();
+  const { suggestion } = state;
+  if (suggestion.status === "loading") {
+    setState({ suggestion: { status: "off" } });
+  }
   // The recording up to now; once the report is in, the recorder lets go.
   const sending: ReportState = { status: "sending", draft: report.draft };
   setState({ report: sending });
   const draft = { ...report.draft, recording: await collectRecording() };
   const { recording, opened: _, ...fields } = draft;
+  const message = fields.message.trim();
   const result = await sendReport({
     ...fields,
-    message: fields.message.trim(),
+    message,
     events: recording.events,
+    hint: suggestion.status === "done" ? suggestion.response : undefined,
   });
   if (result.ok) {
     holdRecording(false);
@@ -292,6 +336,79 @@ export async function submit() {
         ? { status: "sent", id: result.id }
         : { status: "failed", draft, error: result.message },
     });
+    // The confirmation shows a suggestion only with the setting on "sent".
+    if (result.ok) {
+      setState({ suggestion: { status: "off" } });
+      if (state.hintMode === "sent") {
+        const { pageUrl, pageTitle } = fields;
+        void askHint({ pageUrl, pageTitle, message });
+      }
+    }
+  }
+}
+
+// Help suggestion (shared/hint.ts)
+
+/** A pause in typing this long asks again, with the text. */
+const HINT_PAUSE_MS = 1800;
+let hintTimer: ReturnType<typeof setTimeout> | undefined;
+/** The one request in flight. */
+let hintController: AbortController | undefined;
+/** The text the last suggestion was asked for. */
+let hintMessage: string | undefined;
+
+/** Cancels a suggestion due or in flight; what is shown stays. */
+function stopHint() {
+  clearTimeout(hintTimer);
+  hintController?.abort();
+  hintController = undefined;
+  hintMessage = undefined;
+}
+
+// Asks once the user stops typing, unless the text is what was asked for.
+function scheduleHint() {
+  clearTimeout(hintTimer);
+  hintTimer = setTimeout(() => {
+    const { report } = state;
+    if (
+      report.status === "editing" &&
+      report.draft.message.trim() !== hintMessage
+    ) {
+      const { pageUrl, pageTitle, message } = report.draft;
+      void askHint({ pageUrl, pageTitle, message: message.trim() });
+    }
+  }, HINT_PAUSE_MS);
+}
+
+// Asks for a suggestion with the recording as it is now; the previous
+// request is aborted, and only the latest one's answer is shown.
+async function askHint(request: Omit<HintRequest, "events">) {
+  stopHint();
+  const controller = new AbortController();
+  hintController = controller;
+  hintMessage = request.message;
+  setState({ suggestion: { status: "loading" } });
+  const { events } = await collectRecording();
+  if (hintController !== controller) {
+    return;
+  }
+  const response = await requestHint({ ...request, events }, controller.signal);
+  if (hintController === controller) {
+    hintController = undefined;
+    setState({
+      suggestion:
+        response === undefined
+          ? { status: "failed" }
+          : { status: "done", response, solved: undefined },
+    });
+  }
+}
+
+/** The answer to "Pomohlo to?"; solved, closing does not ask first. */
+export function setSolved(solved: boolean) {
+  const { suggestion } = state;
+  if (suggestion.status === "done") {
+    setState({ suggestion: { ...suggestion, solved } });
   }
 }
 

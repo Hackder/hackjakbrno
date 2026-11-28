@@ -7,6 +7,7 @@ import { z } from "zod/v4";
 import { ReportInputSchema } from "../shared/report.ts";
 import { listManuals, manualPdf, searchManuals } from "./manuals.ts";
 import { saveReport } from "./state.ts";
+import { transcribe } from "./transcribe.ts";
 
 // The extension's API, called from its background service worker through
 // the typed client (`hc<Api>(serverUrl)`). Mounted before the portal's
@@ -15,6 +16,8 @@ import { saveReport } from "./state.ts";
 
 /** A report is under 1 MB of JSON (10-20 s of replay); ample headroom. */
 const REPORT_BODY_LIMIT = 50 * 1024 * 1024;
+/** 60 s of dictation is ~250 KB of webm/opus. */
+const AUDIO_LIMIT = 5 * 1024 * 1024;
 
 /** What a validator hook gets: the issues of a failed validation. */
 type Validation =
@@ -63,6 +66,25 @@ export const api = new Hono()
       const id = await saveReport(context.req.valid("json"));
       return context.json({ id }, 201);
     },
+  )
+  // Dictation's Whisper engine: a recording in, its text out.
+  .post(
+    "/api/transcribe",
+    bodyLimit({
+      maxSize: AUDIO_LIMIT,
+      onError: (context) =>
+        context.json(
+          { error: "too_large", message: "Nahrávka je příliš dlouhá." },
+          413,
+        ),
+    }),
+    sValidator(
+      "form",
+      z.object({ audio: z.file().max(AUDIO_LIMIT) }),
+      rejectInvalid("Neplatná nahrávka"),
+    ),
+    async (context) =>
+      context.json({ text: await transcribe(context.req.valid("form").audio) }),
   )
   // The Návody tab: the list, full-text search, and a manual's PDF (shown
   // in an iframe on the NIS page, so it may be framed).

@@ -54,6 +54,11 @@ export const envSchema = z.object({
     .describe(
       "Reverse proxies in front of the app that append to X-Forwarded-For; 0 uses the connection's address as the client IP",
     ),
+
+  WHISPER_URL: z
+    .url()
+    .default("http://127.0.0.1:5191/inference")
+    .describe("Dictation: inference URL of whisper.cpp's whisper-server"),
 });
 
 export type AppEnvOutput = Readonly<z.output<typeof envSchema>>;

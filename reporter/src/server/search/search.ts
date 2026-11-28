@@ -1,7 +1,7 @@
 import type { Client } from "@libsql/client";
 import type { Settings } from "../settings.ts";
 import { builtinBackend, openAiEmbedder } from "./builtin.ts";
-import { irisBackend } from "./iris.ts";
+import { irisBackend, irisConnection } from "./iris.ts";
 import type { Backend, Kind } from "./kinds.ts";
 
 // Search: one interface (kinds.ts), two backends (Nastavení → Vyhledávání,
@@ -25,12 +25,7 @@ export function searchBackend(
   kind: Kind,
 ): Backend {
   if (settings.backend === "iris" && IRIS_KINDS.has(kind)) {
-    return irisBackend({
-      url: settings.irisUrl,
-      user: settings.irisUser,
-      password: settings.irisPassword,
-      timeoutMs: settings.irisTimeoutMs,
-    });
+    return irisBackend(irisConnection(settings));
   }
   return builtinBackend(client, openAiEmbedder(settings));
 }

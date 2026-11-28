@@ -47,13 +47,13 @@ await test("signV4 matches AWS's examples", () => {
   );
 });
 
-const DEFAULTS = settingsFrom(new Map()).storage;
+const { storage: DEFAULTS, search } = settingsFrom(new Map());
 const IMAGE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]);
 
 await test("the folder store keeps objects under their keys", async () => {
   const folder = await mkdtemp(join(tmpdir(), "reporter-objects-"));
   try {
-    const store = objectStore({ ...DEFAULTS, folder });
+    const store = objectStore({ storage: { ...DEFAULTS, folder }, search });
     const keys = newReportKeys();
     const key = keys.attachment(0, "Snímek obrazovky (1).png");
     assert.match(
@@ -123,13 +123,16 @@ await test("the S3 store sends signed path-style requests", async () => {
   try {
     const { port } = z.object({ port: z.number() }).parse(server.address());
     const store = objectStore({
-      ...DEFAULTS,
-      backend: "s3",
-      endpoint: `http://127.0.0.1:${String(port)}`,
-      bucket: "nemocnice",
-      prefix: "/reporter/",
-      accessKeyId: "AKIDTEST",
-      secretAccessKey: "secret",
+      storage: {
+        ...DEFAULTS,
+        backend: "s3",
+        endpoint: `http://127.0.0.1:${String(port)}`,
+        bucket: "nemocnice",
+        prefix: "/reporter/",
+        accessKeyId: "AKIDTEST",
+        secretAccessKey: "secret",
+      },
+      search,
     });
     const key = "reports/abc/attachments/1-chyba (1).png";
     await store.put(key, IMAGE);

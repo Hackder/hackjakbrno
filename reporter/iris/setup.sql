@@ -22,3 +22,10 @@ CREATE TABLE Similarity.DocumentChunk (
 go
 CREATE INDEX DocumentIdx ON Similarity.DocumentChunk (DocumentId)
 go
+CREATE TABLE Storage.Object (
+  ObjectKey VARCHAR(400) COLLATE %EXACT NOT NULL,
+  Part INTEGER NOT NULL,
+  Data LONGVARBINARY,
+  CONSTRAINT ObjectPart PRIMARY KEY (ObjectKey, Part)
+)
+go

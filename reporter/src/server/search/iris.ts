@@ -1,5 +1,6 @@
 import { z } from "zod/v4";
 import { jsonParse } from "../../shared/std.ts";
+import type { Settings } from "../settings.ts";
 import {
   type Backend,
   type Fields,
@@ -31,6 +32,19 @@ export interface IrisConnection {
   user: string;
   password: string;
   timeoutMs: number;
+}
+
+/**
+ * The connection Nastavení → Vyhledávání → IRIS sets, which the object
+ * store's IRIS option uses as well (src/server/storage.ts).
+ */
+export function irisConnection(search: Settings["search"]): IrisConnection {
+  return {
+    url: search.irisUrl,
+    user: search.irisUser,
+    password: search.irisPassword,
+    timeoutMs: search.irisTimeoutMs,
+  };
 }
 
 const AnswerSchema = z.object({

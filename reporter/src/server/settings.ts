@@ -441,20 +441,25 @@ export const SYSTEMS = {
       },
     },
   },
-  // A local folder by default; S3 where the hospital runs one.
+  // A local folder by default; S3 where the hospital runs one; IRIS on the
+  // search's connection.
   storage: {
     title: "Úložiště záznamů a příloh",
     navTitle: "Úložiště",
     description:
-      "Kam se ukládají záznamy hlášení a přiložené obrázky; databáze drží jen jejich klíče. Přepnutí úložiště existující soubory nepřesune: nejdřív zkopírujte složku do bucketu (klíče jsou v obou stejné, např. aws s3 sync data/objects s3://bucket/prefix), pak přepněte.",
+      "Kam se ukládají záznamy hlášení a přiložené obrázky; databáze drží jen jejich klíče. Přepnutí úložiště existující soubory nepřesune: nejdřív je zkopírujte do nového úložiště (klíče jsou ve všech stejné, např. aws s3 sync data/objects s3://bucket/prefix), pak přepněte.",
     groups: {
       backend: {
         fields: {
           backend: {
             kind: "choice",
             label: "Kam ukládat",
-            hint: "Místní složka, nebo bucket kompatibilní s S3 (AWS, MinIO, Ceph).",
-            options: { folder: "Složka na serveru", s3: "S3" },
+            hint: "Místní složka, bucket kompatibilní s S3 (AWS, MinIO, Ceph), nebo databáze InterSystems IRIS: ta se připojí podle Vyhledávání → IRIS a musí běžet (reporter/iris/start.sh).",
+            options: {
+              folder: "Složka na serveru",
+              s3: "S3",
+              iris: "InterSystems IRIS",
+            },
             default: "folder",
           },
           folder: {

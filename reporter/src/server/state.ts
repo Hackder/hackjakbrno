@@ -109,7 +109,7 @@ function notify(): void {
 
 /** The object store the settings choose (src/server/storage.ts). */
 async function objects(): Promise<ObjectStore> {
-  return objectStore((await settings()).storage);
+  return objectStore(await settings());
 }
 
 /**

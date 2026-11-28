@@ -63,7 +63,7 @@ if (withImages) {
     sql`delete from report_attachments where report_id not in (select id from reports)`,
   );
 }
-const store = objectStore((await settings()).storage);
+const store = objectStore(await settings());
 const pending = z
   .array(z.object({ id: z.number() }))
   .parse(

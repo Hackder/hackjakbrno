@@ -1,15 +1,22 @@
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { z } from "zod/v4";
 import { env } from "./env.ts";
+import {
+  type IrisConnection,
+  irisConnection,
+  irisQuery,
+} from "./search/iris.ts";
 import type { Settings } from "./settings.ts";
+import { exhaustiveCheck } from "./utils.ts";
 
 // Where the reports' recordings and images and the manuals' files live:
-// objects by key, in a local
-// folder (the default) or an S3-compatible bucket (settings: storage). The
-// database holds only the keys. A key is the object's path in the folder and
-// in the bucket (after the prefix) alike, so moving between them is a copy:
-// `aws s3 sync data/objects s3://<bucket>/<prefix>`.
+// objects by key, in a local folder (the default), an S3-compatible bucket
+// or InterSystems IRIS (settings: storage). The database holds only the
+// keys. A key is the object's path in the folder, in the bucket (after the
+// prefix) and its ObjectKey in IRIS alike, so moving between them is a
+// copy: `aws s3 sync data/objects s3://<bucket>/<prefix>`.
 
 export interface ObjectStore {
   put(key: string, data: Buffer): Promise<void>;
@@ -72,11 +79,26 @@ const DEFAULT_FOLDER = join(
   "objects",
 );
 
-/** The store the settings choose; read the settings at use time. */
-export function objectStore(storage: Settings["storage"]): ObjectStore {
-  return storage.backend === "s3"
-    ? s3Store(storage)
-    : folderStore(storage.folder === "" ? DEFAULT_FOLDER : storage.folder);
+/**
+ * The store the settings choose; read the settings at use time. IRIS is
+ * reached on the search's connection (Vyhledávání → IRIS).
+ */
+export function objectStore({
+  storage,
+  search,
+}: Pick<Settings, "storage" | "search">): ObjectStore {
+  switch (storage.backend) {
+    case "folder":
+      return folderStore(
+        storage.folder === "" ? DEFAULT_FOLDER : storage.folder,
+      );
+    case "s3":
+      return s3Store(storage);
+    case "iris":
+      return irisStore(irisConnection(search));
+    default:
+      return exhaustiveCheck(storage.backend);
+  }
 }
 
 function folderStore(folder: string): ObjectStore {
@@ -157,6 +179,65 @@ function s3Store(storage: Settings["storage"]): ObjectStore {
     },
     async delete(key) {
       await send("DELETE", key);
+    },
+  };
+}
+
+/**
+ * The bytes of one row of Storage.Object: one SQL value is at most IRIS's
+ * longest string, 3,641,144 characters.
+ */
+const PART_BYTES = 3_000_000;
+
+// Objects in InterSystems IRIS (iris/setup.sql: Storage.Object), each in
+// binary streams of up to PART_BYTES, one row per part, over the SQL calls
+// search makes (search/iris.ts). The bytes travel as Latin-1 text, one
+// character per byte, with a space in front both ways: the Atelier API
+// turns a value that starts like JSON ("[", "{") into JSON.
+function irisStore(connection: IrisConnection): ObjectStore {
+  return {
+    async put(key, data) {
+      await irisQuery(
+        connection,
+        z.unknown(),
+        "DELETE FROM Storage.Object WHERE ObjectKey = ?",
+        [key],
+      );
+      // One part even when empty: a row says the object is there.
+      const parts = Math.max(1, Math.ceil(data.length / PART_BYTES));
+      for (let part = 0; part < parts; part += 1) {
+        const bytes = data.subarray(part * PART_BYTES, (part + 1) * PART_BYTES);
+        await irisQuery(
+          connection,
+          z.unknown(),
+          "INSERT INTO Storage.Object (ObjectKey, Part, Data) VALUES (?, ?, SUBSTRING(?, 2))",
+          [key, part, ` ${bytes.toString("latin1")}`],
+        );
+      }
+    },
+    async get(key) {
+      const rows = await irisQuery(
+        connection,
+        z.object({ Data: z.string().nullable() }),
+        `SELECT ' ' || SUBSTRING(Data, 1, ${String(PART_BYTES)}) AS Data
+           FROM Storage.Object WHERE ObjectKey = ? ORDER BY Part`,
+        [key],
+      );
+      if (rows.length === 0) {
+        return null;
+      }
+      // An empty stream reads as NULL.
+      return Buffer.concat(
+        rows.map((row) => Buffer.from((row.Data ?? " ").slice(1), "latin1")),
+      );
+    },
+    async delete(key) {
+      await irisQuery(
+        connection,
+        z.unknown(),
+        "DELETE FROM Storage.Object WHERE ObjectKey = ?",
+        [key],
+      );
     },
   };
 }

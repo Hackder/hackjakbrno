@@ -65,6 +65,12 @@ every `dev`/`start`; there are no migrations and no backwards
 compatibility. `tsx watch` does not re-push, so restart `dev` after
 editing `schema.ts`.
 
+The database is in WAL mode (db.ts sets it on open; the server opens it
+before anything writes), so it is three files: `reporter.db`, `-wal` and
+`-shm`. Delete all three together (a stale `-wal` next to a new database
+corrupts it), and copy it only with the server stopped or by
+`VACUUM INTO`.
+
 The push must never lose teammates' data, so:
 
 - `db:push` (src/server/db-push.ts) runs `drizzle-kit push` without
@@ -81,7 +87,7 @@ The push must never lose teammates' data, so:
   `.default("")`): drizzle-kit's `!column.default` takes it for no default.
   Use `zero` from schema.ts for numbers and booleans, `` sql`''` `` for text.
 - If the push fails on your own database and the data does not matter:
-  `rm -r data/reporter.db data/objects && pnpm db:push && pnpm seed`.
+  `rm -rf data/reporter.db data/reporter.db-wal data/reporter.db-shm data/objects && pnpm db:push && pnpm seed`.
 
 ## Demo data
 
@@ -103,7 +109,7 @@ extension, so each is a real report with a real replay. Then:
   the search indexing (IRIS when chosen; what fails is retried by the
   server's retry pass, except the triage). Stop the server first, so
   tickets are not filed twice. To start over:
-  `rm -r data/reporter.db data/objects && pnpm db:push && pnpm seed` (this also drops the
+  `rm -rf data/reporter.db data/reporter.db-wal data/reporter.db-shm data/objects && pnpm db:push && pnpm seed` (this also drops the
   settings and portal users).
 
 ## Object storage

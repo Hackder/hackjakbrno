@@ -42,7 +42,7 @@ export const RuntimeMessageSchema = z.discriminatedUnion("kind", [
   // Runtime messages carry JSON only: the dictation's audio as base64.
   z.object({
     kind: z.literal("transcribe"),
-    audio: z.string().max(7_000_000),
+    audio: z.string(),
     mimeType: z.string(),
   }),
 ]);

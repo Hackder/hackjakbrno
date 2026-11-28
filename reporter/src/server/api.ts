@@ -16,8 +16,8 @@ import { transcribe } from "./transcribe.ts";
 
 /** A report is under 1 MB of JSON (10-20 s of replay); ample headroom. */
 const REPORT_BODY_LIMIT = 50 * 1024 * 1024;
-/** 60 s of dictation is ~250 KB of webm/opus. */
-const AUDIO_LIMIT = 5 * 1024 * 1024;
+/** A dictation part (at most 20 s of webm/opus) is under 400 KB. */
+const AUDIO_LIMIT = 1024 * 1024;
 
 /** What a validator hook gets: the issues of a failed validation. */
 type Validation =
@@ -67,7 +67,7 @@ export const api = new Hono()
       return context.json({ id }, 201);
     },
   )
-  // Dictation's Whisper engine: a recording in, its text out.
+  // Dictation's Whisper engine: one part of a recording in, its text out.
   .post(
     "/api/transcribe",
     bodyLimit({
@@ -80,7 +80,7 @@ export const api = new Hono()
     }),
     sValidator(
       "form",
-      z.object({ audio: z.file().max(AUDIO_LIMIT) }),
+      z.object({ audio: z.file() }),
       rejectInvalid("Neplatná nahrávka"),
     ),
     async (context) =>

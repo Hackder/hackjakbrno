@@ -41,21 +41,12 @@ export const ConsoleErrorSchema = z.object({
   }),
 });
 
-export const JPEG_DATA_URL_PREFIX = "data:image/jpeg;base64,";
-
-/** The visible tab as a JPEG data URL; empty when it could not be taken. */
-export const ScreenshotSchema = z.union([
-  z.literal(""),
-  z.string().max(20_000_000).startsWith(JPEG_DATA_URL_PREFIX),
-]);
-
 export const ReportInputSchema = z.object({
   /** What the user wrote; may be empty. */
   message: z.string().max(10_000),
   pageUrl: z.url().max(4_000),
   pageTitle: z.string().max(1_000),
   userAgent: z.string().max(1_000),
-  screenshot: ScreenshotSchema,
   /** The recorded session replay, oldest first; empty if the recorder failed. */
   events: z.array(RrwebEventSchema),
 });

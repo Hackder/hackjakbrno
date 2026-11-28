@@ -11,7 +11,6 @@ import {
   ConsoleErrorSchema,
   FailedRequestSchema,
   type ReportInput,
-  ScreenshotSchema,
 } from "../../shared/report.ts";
 import {
   CollectResponseSchema,
@@ -80,11 +79,6 @@ async function ask<T>(
   } catch {
     return undefined;
   }
-}
-
-/** The visible tab as a JPEG data URL; empty when the capture failed. */
-export async function captureScreenshot(): Promise<ReportInput["screenshot"]> {
-  return (await ask({ kind: "screenshot" }, ScreenshotSchema)) ?? "";
 }
 
 export async function sendReport(input: ReportInput): Promise<SubmitResult> {

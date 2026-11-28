@@ -62,7 +62,7 @@ async function fileTicket(id: number, report: ReportInput): Promise<void> {
   }
 }
 
-type ReportRow = Omit<typeof reports.$inferSelect, "eventsGzip" | "screenshot">;
+type ReportRow = Omit<typeof reports.$inferSelect, "eventsGzip">;
 
 /** A stored report without its events: the row, `createdAtMs` as an instant. */
 export interface Report extends Omit<ReportRow, "createdAtMs"> {
@@ -76,13 +76,8 @@ function toReport({ createdAtMs, ...rest }: ReportRow): Report {
   };
 }
 
-// Every column but the events and the screenshot, which go to the replay
-// and the ticket.
-const {
-  eventsGzip: _events,
-  screenshot: _screenshot,
-  ...reportColumns
-} = getTableColumns(reports);
+// Every column but the events, which only the replay reads.
+const { eventsGzip: _events, ...reportColumns } = getTableColumns(reports);
 
 /** Every report, newest first. */
 export async function listReports(): Promise<Report[]> {

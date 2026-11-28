@@ -1,11 +1,6 @@
 import type { ReportInput } from "../../shared/report.ts";
 import { screenTitle } from "./config.ts";
-import {
-  captureScreenshot,
-  collectRecording,
-  type Recording,
-  sendReport,
-} from "./transport.ts";
+import { collectRecording, type Recording, sendReport } from "./transport.ts";
 
 // The fields the user edits in the form, with their initial values. A new
 // form field: add it to ReportInput, here, and to the form.
@@ -62,11 +57,10 @@ export function subscribe(listener: () => void): () => void {
 
 /** Shows the window on `tab`; the report tab starts a report if there is none. */
 export function show(tab: Tab) {
+  setState({ shown: true, tab, screen: screenTitle() });
   if (tab === "report" && state.report.status === "idle") {
     void startReport();
-    return;
   }
-  setState({ shown: true, tab, screen: screenTitle() });
 }
 
 /**
@@ -80,10 +74,8 @@ export function hide() {
 }
 
 // The recording and the page are taken right away: the problem happened just
-// before the click, and typing must not push it out of the buffer. The
-// window opens once the screenshot is taken, so it covers only the page
-// (unless it was already open on the other tab). Hiding while the recording
-// is collected cancels the report.
+// before the click, and typing must not push it out of the buffer. Hiding
+// while the recording is collected cancels the report.
 async function startReport() {
   const opening: ReportState = { status: "opening" };
   setState({ report: opening });
@@ -93,20 +85,14 @@ async function startReport() {
     pageTitle: document.title,
     userAgent: navigator.userAgent,
   };
-  const recording = collectRecording();
-  const screenshot = await captureScreenshot();
-  if (state.report !== opening) {
-    return;
-  }
-  setState({ shown: true, tab: "report", screen: screenTitle() });
-  const draft = {
-    ...EMPTY_FIELDS,
-    ...page,
-    screenshot,
-    recording: await recording,
-  };
+  const recording = await collectRecording();
   if (state.report === opening) {
-    setState({ report: { status: "editing", draft } });
+    setState({
+      report: {
+        status: "editing",
+        draft: { ...EMPTY_FIELDS, ...page, recording },
+      },
+    });
   }
 }
 

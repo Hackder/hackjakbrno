@@ -61,8 +61,8 @@ plan changes. Move items to "Done" (or delete them) once they land.
 ## Done
 
 - **Tickets in ALVAO.** Each saved report creates a ticket in ALVAO Service
-  Desk (REST API v1.4) with the text, page, errors, a screenshot and a link
-  to the replay; `alvao/` is a fake ALVAO for the demo.
+  Desk (REST API v1.4) with the text, page, errors and a link to the
+  replay; `alvao/` is a fake ALVAO for the demo.
 
 - **Windows keep their state.** Closing the window only hides it; one
   user-set size, resizable, top-left anchored.

@@ -287,13 +287,6 @@ function Attachments({ draft }: AttachmentsProps) {
         </li>
         <li>
           <Icon name="check" size={16} />
-          Snímek obrazovky
-          {draft.screenshot === "" ? (
-            <span class="meta">není k dispozici</span>
-          ) : null}
-        </li>
-        <li>
-          <Icon name="check" size={16} />
           Stránka
           <span class="meta">
             {draft.pageTitle === "" ? draft.pageUrl : draft.pageTitle}

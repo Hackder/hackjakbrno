@@ -2,7 +2,6 @@ import { z } from "zod/v4";
 import {
   ConsoleErrorSchema,
   FailedRequestSchema,
-  JPEG_DATA_URL_PREFIX,
   type ReportInput,
 } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
@@ -11,7 +10,7 @@ import { env } from "./env.ts";
 // ALVAO Service Desk, the hospital's helpdesk: every report becomes a
 // ticket there, created through its REST API v1.4 by an application
 // account (HTTP Basic). The ticket carries the user's text, the page, the
-// errors and the screenshot, and links to the replay in this portal.
+// errors, and links to the replay in this portal.
 
 const AUTHORIZATION = `Basic ${Buffer.from(`${env.ALVAO_USER}:${env.ALVAO_PASSWORD}`).toString("base64")}`;
 const TIMEOUT_MS = 10_000;
@@ -27,7 +26,6 @@ interface CreateTicketRequest {
   serviceId: number;
   name: string;
   descriptionHtml: string;
-  attachments: { name: string; contentType: string; contentBytes: string }[];
 }
 
 /** GET `path`, or POST `body` to it; throws on a failed call or an unexpected answer. */
@@ -160,18 +158,6 @@ export async function createTicket(
     serviceId: env.ALVAO_SERVICE_ID,
     name: ticketName(report),
     descriptionHtml: String(await (<Description id={id} report={report} />)),
-    attachments:
-      report.screenshot === ""
-        ? []
-        : [
-            {
-              name: `hlaseni-${String(id)}.jpg`,
-              contentType: "image/jpeg",
-              contentBytes: report.screenshot.slice(
-                JPEG_DATA_URL_PREFIX.length,
-              ),
-            },
-          ],
   });
   return ticket.id;
 }

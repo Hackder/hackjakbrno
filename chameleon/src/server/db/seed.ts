@@ -468,7 +468,18 @@ function seed(): void {
       }
     }
   }
+  // The approved plan of the demo (edit a dose, save, Verifikovat → "Plán
+  // není schválen"): all three days in the future, none verified yet.
+  const approvedFrom = seedDay.add({ days: 2 });
   const plans = [
+    [
+      374_631,
+      approvedFrom.toString(),
+      approvedFrom.add({ days: 20 }).toString(),
+      "Abraxane á 3 týdny",
+      "abrax1",
+      "schvaleny",
+    ],
     [374_626, "2026-09-22", "2026-09-22", null, "", "ukonceny"],
     [
       374_627,
@@ -503,7 +514,10 @@ function seed(): void {
       diagnosis: "C509",
       approved_by_id: 1,
       status,
-      created_at: `${from}T08:00`,
+      created_at:
+        status === "schvaleny"
+          ? `${seedDay.subtract({ days: 1 }).toString()}T10:15`
+          : `${from}T08:00`,
     });
     for (const day of regimen === null ? [] : [1, 8, 15]) {
       insert("chemo_plan_items", {
@@ -520,7 +534,7 @@ function seed(): void {
         unit_dose1: regimen === "CMF21" ? "600.00 mg/m2" : "100.00 mg/m2",
         reduction1: 100,
         total_dose1: regimen === "CMF21" ? "1038.00 mg" : "173.00 mg",
-        administered: 1,
+        administered: status === "ukonceny" ? 1 : 0,
       });
     }
   }

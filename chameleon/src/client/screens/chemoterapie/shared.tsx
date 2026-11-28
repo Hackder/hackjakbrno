@@ -218,7 +218,7 @@ export function PlanText({
 }: {
   approver: StaffRef | null;
   alerts: readonly PatientAlert[];
-  /** The plan details block (plan editor only). */
+  /** The plan details block, ending with "stav plánu:". */
   plan?: PlanDraft & { createdAt: string };
 }) {
   const approverName = approver === null ? "?" : staffFormalName(approver);

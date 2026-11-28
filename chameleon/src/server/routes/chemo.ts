@@ -45,7 +45,19 @@ function savePlan(
         planId,
       ).map((row) => row.date),
     );
-    const approvedBy = body.status === "schvaleny" ? loggedUser.staffId : null;
+    // Only an explicit status change (Schválit, Ukončit plán) survives a save:
+    // any other save of an existing plan returns it to návrh, approved or not.
+    const [stored] = select(
+      z.object({ status: z.string() }),
+      "SELECT status FROM chemo_plans WHERE id = ? AND patient_id = ?",
+      planId,
+      patientId,
+    );
+    const status =
+      stored === undefined || stored.status !== body.status
+        ? body.status
+        : "navrh";
+    const approvedBy = status === "schvaleny" ? loggedUser.staffId : null;
     let id = planId;
     if (id === null) {
       id = execute(
@@ -63,14 +75,14 @@ function savePlan(
         body.line,
         body.diagnosis,
         approvedBy,
-        body.status,
+        status,
         now().toString().slice(0, 16),
       ).lastId;
     } else {
       const { changes } = execute(
         `UPDATE chemo_plans SET regimen_id = ?, name = ?, code = ?, kind = ?, date_from = ?,
            date_to = ?, cycle = ?, line = ?, diagnosis = ?, status = ?,
-           approved_by_id = COALESCE(approved_by_id, ?)
+           approved_by_id = COALESCE(?, approved_by_id)
          WHERE id = ? AND patient_id = ?`,
         body.regimenId,
         body.name,
@@ -81,7 +93,7 @@ function savePlan(
         body.cycle,
         body.line,
         body.diagnosis,
-        body.status,
+        status,
         approvedBy,
         id,
         patientId,

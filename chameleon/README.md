@@ -21,6 +21,10 @@ fnm exec --using=26.13.0 pnpm --filter @hack/chameleon dev     # API :5180 + Vit
 
 The demo patient with the full history is **Hukill Jesus** (Čekárna row
 12:41, card 61).
+His newest chemo plan (#374631, Abraxane á 3 týdny, starting two days after
+the seed) is **schválený**. Any save of a plan opened with F3-Opravit returns
+it to návrh (only Schválit / Ukončit plán change the state), so editing a dose
+and saving makes the next Verifikovat fail with "Plán není schválen".
 
 ## Screens
 

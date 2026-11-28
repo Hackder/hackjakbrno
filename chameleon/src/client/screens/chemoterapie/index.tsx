@@ -134,7 +134,19 @@ export function Screen() {
             : ` | ${planPeriod(selected.dateFrom, selected.dateTo)}`}{" "}
           |
         </div>
-        <PlanText approver={selected?.approvedBy ?? null} alerts={alerts} />
+        <PlanText
+          approver={selected?.approvedBy ?? null}
+          alerts={alerts}
+          plan={
+            selected === undefined
+              ? undefined
+              : {
+                  ...selected,
+                  planId: selected.id,
+                  diagnosis: selected.diagnosis ?? "",
+                }
+          }
+        />
       </section>
 
       <ActionPanel caption="Plánované léky">

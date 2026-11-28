@@ -77,6 +77,7 @@ import {
 } from "./storage.ts";
 import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
+import { digest, digestText } from "./triage/digest.ts";
 import { titleWith } from "./triage/title.ts";
 import { exhaustiveCheck } from "./utils.ts";
 import { type Probabilities, ProbabilitiesSchema } from "./triage/decision.ts";
@@ -647,17 +648,16 @@ export function startRetries(): void {
  * The report's triage, started by `saveReport` once the report is stored
  * and not awaited: the extension has its answer before the model runs, and
  * a failure only leaves the priority to ONIS (D9). Never throws. The model
- * sees the text and the technical context, never who sent the report
+ * sees the text and the recording's digest, never who sent the report
  * (D11). Logs the probabilities (D7): they are the eval's raw material.
  */
 async function triage(id: number, input: ReportInput): Promise<void> {
   try {
     const endpoint = await savedEndpoint();
-    const result = await classifyWith(
-      endpoint,
-      input.message,
-      extractContext(input),
-    );
+    const result = await classifyWith(endpoint, {
+      text: input.message,
+      recording: digestText(digest(input)),
+    });
     if (result.ok) {
       const { probabilities, outsideMass, priority, model, latencyMs } =
         result.value;

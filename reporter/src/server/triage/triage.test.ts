@@ -8,7 +8,6 @@ import { VARIANTS, calibrate } from "./calibration.ts";
 import { type FirstToken, classifyWith, labelLogprobs } from "./classify.ts";
 import { extractContext } from "./context.ts";
 import { decide } from "./decision.ts";
-import { userMessage } from "./prompt.ts";
 import { cleanTitle, titleWith } from "./title.ts";
 
 await test("decide: a 25 % chance of Kritická is enough to escalate (section 7)", () => {
@@ -122,7 +121,7 @@ async function fakeModel(answer: ChatAnswer): Promise<{
   };
 }
 
-const NO_CONTEXT = { screen: "", url: "", recording: null };
+const NO_RECORDING = "Záznam z prohlížeče není k dispozici.";
 
 await test("classifyWith: reads the first token's top_logprobs of a Chat Completions answer", async () => {
   const model = await fakeModel({
@@ -151,7 +150,10 @@ await test("classifyWith: reads the first token's top_logprobs of a Chat Complet
     prompt: "P",
     timeoutMs: 5000,
   };
-  const result = await classifyWith(endpoint, "Nejde nic", NO_CONTEXT);
+  const result = await classifyWith(endpoint, {
+    text: "Nejde nic",
+    recording: NO_RECORDING,
+  });
   model.close();
   assert.ok(result.ok);
   assert.ok(Math.abs(result.value.probabilities.Kritická - 0.6) < 1e-9);
@@ -174,9 +176,12 @@ await test("classifyWith: reads the first token's top_logprobs of a Chat Complet
     .object({ messages: z.array(z.object({ content: z.string() })) })
     .array()
     .parse(model.requests.map(({ body }) => body));
-  assert.match(sent[0]?.messages.at(-1)?.content ?? "", /Nejde nic/u);
+  assert.equal(
+    sent[0]?.messages.at(-1)?.content,
+    `<hlaseni>\nNejde nic\n</hlaseni>\n<zaznam>\n${NO_RECORDING}\n</zaznam>`,
+  );
   // The variants differ in the examples' order.
-  assert.notDeepEqual(sent[0]?.messages, sent[1]?.messages);
+  assert.notDeepEqual(sent[0].messages, sent[1]?.messages);
 });
 
 await test("classifyWith: an answer without logprobs is its own failure", async () => {
@@ -190,7 +195,10 @@ await test("classifyWith: an answer without logprobs is its own failure", async 
     prompt: "P",
     timeoutMs: 5000,
   };
-  const result = await classifyWith(endpoint, "Nejde nic", NO_CONTEXT);
+  const result = await classifyWith(endpoint, {
+    text: "Nejde nic",
+    recording: NO_RECORDING,
+  });
   model.close();
   assert.ok(!result.ok);
   assert.match(result.error, /nemá logprobs/u);
@@ -265,14 +273,6 @@ await test("extractContext: failed or slow requests and console errors from the 
   assert.equal(errors.length, 2);
   assert.equal(errors[0], "Uncaught TypeError: x is undefined");
   assert.match(errors[1] ?? "", /^Save failed x{188}…$/u);
-
-  const message = userMessage(input.message, context);
-  assert.match(message, /<hlaseni>\nNejde uložit chemoterapii\n<\/hlaseni>/u);
-  assert.match(
-    message,
-    /POST http:\/\/nis\.local\/api\/save → HTTP 500, 80 ms/u,
-  );
-  assert.match(message, /api\/offline → bez odpovědi/u);
 });
 
 await test("cleanTitle: first line, no wrapping quotes or trailing period, capped at 100", () => {

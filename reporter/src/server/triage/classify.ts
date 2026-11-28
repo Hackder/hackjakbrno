@@ -7,7 +7,6 @@ import {
   calibrate,
   temperatureFor,
 } from "./calibration.ts";
-import type { TechnicalContext } from "./context.ts";
 import { type Priority, type Probabilities, decide } from "./decision.ts";
 import { exampleTurns } from "./examples.ts";
 import { userMessage } from "./prompt.ts";
@@ -116,7 +115,8 @@ export function labelLogprobs(
 }
 
 /**
- * Asks the model at `endpoint` for the report's priority, `variants` times
+ * Asks the model at `endpoint` for the report's priority from its text and
+ * its recording's digest (./digest.ts), `variants` times
  * (one example order each, one after another: a local server answers one
  * at a time anyway) and calibrated with `temperature`; the eval overrides
  * both. A failed variant is left out of the average. Never throws: when
@@ -126,8 +126,7 @@ export function labelLogprobs(
  */
 export async function classifyWith(
   endpoint: ModelEndpoint,
-  text: string,
-  context: TechnicalContext,
+  { text, recording }: { text: string; recording: string },
   {
     variants = VARIANTS,
     temperature = temperatureFor(endpoint.model),
@@ -139,8 +138,9 @@ export async function classifyWith(
   const signal = AbortSignal.timeout(endpoint.timeoutMs);
   const answers: { logprobs: LabelLogprobs; outsideMass: number }[] = [];
   let failure = "";
+  const report = userMessage(text, recording);
   for (let variant = 0; variant < variants; variant++) {
-    const answer = await askVariant(endpoint, text, context, variant, signal);
+    const answer = await askVariant(endpoint, report, variant, signal);
     if (answer.ok) {
       answers.push(answer.value);
     } else {
@@ -167,8 +167,8 @@ export async function classifyWith(
 /** One Chat Completions call: the examples in `variant`'s order, then the report. */
 async function askVariant(
   endpoint: ModelEndpoint,
-  text: string,
-  context: TechnicalContext,
+  /** The report as `userMessage` renders it. */
+  report: string,
   variant: number,
   signal: AbortSignal,
 ): Promise<Result<{ logprobs: LabelLogprobs; outsideMass: number }, string>> {
@@ -178,7 +178,7 @@ async function askVariant(
       messages: [
         { role: "system", content: endpoint.prompt },
         ...exampleTurns(variant),
-        { role: "user", content: userMessage(text, context) },
+        { role: "user", content: report },
       ],
       max_tokens: 1,
       logprobs: true,
@@ -269,25 +269,15 @@ export async function chatCompletion(
 export async function classifySample(
   endpoint: ModelEndpoint,
 ): Promise<Result<Classification, string>> {
-  return await classifyWith(
-    endpoint,
-    "Při ukládání preskripce chemoterapie se objeví chyba a nic se neuloží. Pacientka čeká na chemostacionáři.",
-    {
-      screen: "Chemoterapie",
-      url: "http://nis.local/chemoterapie/preskripce",
-      recording: {
-        consoleErrors: [
-          "Uncaught TypeError: Cannot read properties of undefined (reading 'davka')",
-        ],
-        requests: [
-          {
-            method: "POST",
-            url: "http://nis.local/api/preskripce",
-            status: 500,
-            durationMs: 412,
-          },
-        ],
-      },
-    },
-  );
+  return await classifyWith(endpoint, {
+    text: "Při ukládání preskripce chemoterapie se objeví chyba a nic se neuloží. Pacientka čeká na chemostacionáři.",
+    recording: `OBRAZOVKA: Chemoterapie
+KROKY (čas před otevřením hlášení):
+-3 s  klik „Uložit“ [Preskripce] → POST /api/preskripce HTTP 500
+STAV PŘI HLÁŠENÍ:
+Aktivní okno: „Chemoterapie“
+CHYBY:
+Požadavky: POST /api/preskripce HTTP 500 (1×)
+Konzole: Uncaught TypeError: Cannot read properties of undefined (reading 'davka')`,
+  });
 }

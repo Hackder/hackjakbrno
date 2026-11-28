@@ -16,6 +16,18 @@ live report list, report detail with the replay). Follow the root
   commented out. Without `AUTH_PASSWORD_HASH` the portal is open;
   `pnpm auth:hash` prints the line that sets one shared password.
 - `pnpm start`: production (schema push, minified CSS, no watch).
+- Dictation's Whisper engine needs whisper.cpp's `whisper-server` on
+  `WHISPER_URL` (default `http://127.0.0.1:5191/inference`); everything else,
+  the Google engine included, works without it. Once (`data/` is gitignored):
+  ```
+  brew install whisper.cpp ffmpeg
+  curl -L -o data/ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+  curl -L -o data/ggml-silero-v6.2.0.bin https://huggingface.co/ggml-org/whisper-vad/resolve/main/ggml-silero-v6.2.0.bin
+  ```
+  Then, next to `dev`:
+  `whisper-server -m data/ggml-large-v3-turbo-q5_0.bin --vad -vm data/ggml-silero-v6.2.0.bin --convert --port 5191`.
+  `--vad` skips silence (otherwise Whisper makes up text for it);
+  `--convert` turns the browser's webm/opus into WAV with ffmpeg.
 
 ## Database
 
@@ -37,6 +49,9 @@ stripping does not do JSX.
 extension --POST /api/report--> api.ts --saveReport--> state.ts --> SQLite
                                                           | notify
 portal tab <--SSE /updates (whole page, morphed)-- updates.ts
+
+extension --POST /api/transcribe (audio)--> api.ts --transcribe.ts--> whisper-server
+          <--{ text }-- (the audio is forwarded, never stored)
 ```
 
 - `src/shared/report.ts` (`ReportInputSchema`) is the contract; `api.ts`
@@ -57,6 +72,7 @@ src/server/main.ts       process start: .env, devices, serve, shutdown
 src/server/env.ts        the only process.env reader; generates .env
 src/server/api.ts        the extension's API (CORS for chrome-extension://)
 src/server/state.ts      reports: the only writer (saveReport), the reads
+src/server/transcribe.ts dictation: audio to whisper-server, text back
 src/server/manuals.ts    manuals: CSV list + PDF text (unpdf) loaded once,
                          search; src/shared/manuals.ts is their contract
 src/server/db.ts, schema.ts   libSQL + Drizzle; reports and devices tables
@@ -101,13 +117,19 @@ core/messages.ts    zod schemas of both channels: window.postMessage
                     (recorder <-> UI script), runtime messages by `kind`
                     (UI script -> background)
 core/fonts.ts       registers the bundled Fira Sans on the page
+core/dictation.ts   the dictation engines behind the form's switch (Take,
+                    Engine, ENGINES): dictation-whisper.ts records in the
+                    page and has the server transcribe it, dictation-google.ts
+                    is Chrome's Web Speech API (Google's servers); both use
+                    the NIS page's microphone permission
 ui/                 Preact only: reads the store, calls its actions.
                     Window.tsx is Chameleon's window frame (tabs, drag,
                     resize, maximize, close, Esc; top-left anchored, only
                     the user moves or resizes it, no transitions), App.tsx
                     the two dock entries, the tabs, F1 and the report tab,
                     Docs.tsx the Návody tab (stays mounted while hidden, so
-                    it keeps its state), icons.tsx, styles.css
+                    it keeps its state), Dictation.tsx the dictation under
+                    the text box, useStoreState.ts, icons.tsx, styles.css
 entrypoints/recorder.content.ts    MAIN world, document_start: rrweb +
                     console plugin, fetch/XHR logged as `network` custom
                     events (logRequest), rolling buffer of two segments

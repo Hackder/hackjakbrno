@@ -10,6 +10,7 @@ import {
   eq,
   getTableColumns,
   gte,
+  inArray,
   isNotNull,
   isNull,
   sql,
@@ -19,6 +20,7 @@ import {
   ConsoleErrorSchema,
   FailedRequestSchema,
   type ReportInput,
+  type RrwebEvent,
   RrwebEventSchema,
 } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
@@ -40,6 +42,7 @@ import {
   type Settings,
   settingsFrom,
 } from "./settings.ts";
+import { type Hit, index, reportText, search } from "./similarity.ts";
 import { type ModelEndpoint, classifyWith } from "./triage/classify.ts";
 import { extractContext } from "./triage/context.ts";
 import {
@@ -112,7 +115,15 @@ export async function saveReport(
   assert(row !== undefined, "an insert of one row returns that row");
   notify();
   void triageAndFile(row.id, input);
+  void indexReportLogged(row.id);
   return row.id;
+}
+
+// The stored events (gzipped JSON) as the contract's events.
+async function readEvents(eventsGzip: Buffer): Promise<RrwebEvent[]> {
+  const json = jsonParse((await gunzipAsync(eventsGzip)).toString());
+  assert(json.ok, "stored events are the JSON we wrote");
+  return z.array(RrwebEventSchema).parse(json.value);
 }
 
 // Starts the triage and files the ticket once the suggestion is stored or
@@ -147,12 +158,9 @@ async function fileTicket(id: number): Promise<void> {
       return;
     }
     const { eventsGzip, ...fields } = row;
-    const json = jsonParse((await gunzipAsync(eventsGzip)).toString());
-    assert(json.ok, "stored events are the JSON we wrote");
-    const events = z.array(RrwebEventSchema).parse(json.value);
     const ticketId = await createTicket(await settings(), id, {
       ...fields,
-      events,
+      events: await readEvents(eventsGzip),
     });
     await db
       .update(reports)
@@ -283,14 +291,80 @@ async function retryTicketsLogged(): Promise<void> {
   }
 }
 
+// Indexes report `id` for the similar-report search unless it is indexed
+// already or the search is off. Throws when IRIS fails; the report then
+// waits for a retry pass. Indexing twice only replaces the same item.
+async function indexReport(id: number): Promise<void> {
+  const { iris } = await settings();
+  if (!iris.enabled) {
+    return;
+  }
+  const [row] = await db.select().from(reports).where(eq(reports.id, id));
+  if (row === undefined || row.similarityIndexed) {
+    return;
+  }
+  const text = reportText({
+    ...row,
+    events: await readEvents(row.eventsGzip),
+  });
+  await index(iris, "report", {
+    id: String(id),
+    text,
+    screen: row.pageTitle,
+  });
+  await db
+    .update(reports)
+    .set({ similarityIndexed: true })
+    .where(eq(reports.id, id));
+  notify();
+}
+
+async function indexReportLogged(id: number): Promise<void> {
+  try {
+    await indexReport(id);
+  } catch (error) {
+    // IRIS may be down (it is optional): one quiet line, no stack.
+    console.warn(`Report ${String(id)}: not in IRIS yet: ${String(error)}`);
+  }
+}
+
+// Indexes the reports not indexed yet, oldest first, one at a time; ends
+// at the first failure: IRIS is probably down.
+async function retryIndexing(): Promise<void> {
+  if (!(await settings()).iris.enabled) {
+    return;
+  }
+  const pending = await db
+    .select({ id: reports.id })
+    .from(reports)
+    .where(eq(reports.similarityIndexed, false))
+    .orderBy(asc(reports.id));
+  for (const { id } of pending) {
+    try {
+      await indexReport(id);
+    } catch (error) {
+      console.warn(
+        `Report ${String(id)}: not in IRIS, retrying later: ${String(error)}`,
+      );
+      return;
+    }
+  }
+}
+
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-// One retry pass, then the next one after the interval, read each time. A
-// save of ALVAO's settings starts a pass at once (`saveSettings`); the one
-// timer left is the last pass's.
-async function retryTicketsForever(): Promise<void> {
+// One retry pass (tickets, then the similar-report index), then the next
+// one after the interval, read each time. A save of ALVAO's or IRIS's
+// settings starts a pass at once (`saveSettings`); the one timer left is
+// the last pass's.
+async function retryForever(): Promise<void> {
   clearTimeout(retryTimer);
   await retryTicketsLogged();
+  try {
+    await retryIndexing();
+  } catch (error) {
+    console.error("Indexing retry failed", error);
+  }
   // A failed settings read must not end the retries: fall back to the default.
   let interval: number = SECTIONS.alvao.fields.retryIntervalMs.default;
   try {
@@ -299,12 +373,15 @@ async function retryTicketsForever(): Promise<void> {
     console.error("Reading the retry interval failed", error);
   }
   clearTimeout(retryTimer);
-  retryTimer = setTimeout(() => void retryTicketsForever(), interval).unref();
+  retryTimer = setTimeout(() => void retryForever(), interval).unref();
 }
 
-/** Retries the missing tickets now and then every retry interval. */
-export function startTicketRetries(): void {
-  void retryTicketsForever();
+/**
+ * Retries the missing tickets and the reports missing in IRIS now and then
+ * every retry interval.
+ */
+export function startRetries(): void {
+  void retryForever();
 }
 
 /**
@@ -447,6 +524,51 @@ export async function findReport(id: number): Promise<Report | null> {
   return row === undefined ? null : toReport(row);
 }
 
+/** A report like another one, and how alike (cosine similarity, 0-1). */
+export interface SimilarReport {
+  report: Report;
+  score: number;
+}
+
+/** Similar reports the report detail lists. */
+const SIMILAR_LIMIT = 5;
+
+/**
+ * The reports most like report `id` by meaning (IRIS), most similar first;
+ * null when the search is off or IRIS does not answer in time, and empty
+ * while the report is not indexed yet.
+ */
+export async function similarReports(
+  id: number,
+): Promise<SimilarReport[] | null> {
+  const { iris } = await settings();
+  if (!iris.enabled) {
+    return null;
+  }
+  let hits: Hit[];
+  try {
+    hits = await search(iris, "report", { like: String(id) }, SIMILAR_LIMIT);
+  } catch (error) {
+    console.warn(`Report ${String(id)}: no similar reports: ${String(error)}`);
+    return null;
+  }
+  const rows = await db
+    .select(reportColumns)
+    .from(reports)
+    .where(
+      inArray(
+        reports.id,
+        hits.map((hit) => Number(hit.id)),
+      ),
+    );
+  return hits.flatMap((hit) => {
+    const row = rows.find((each) => String(each.id) === hit.id);
+    return row === undefined
+      ? []
+      : [{ report: toReport(row), score: hit.score }];
+  });
+}
+
 /**
  * The report's rrweb events as stored: a gzipped JSON array, served as is
  * (`Content-Encoding: gzip`) to the replay player. Null: no such report.
@@ -580,8 +702,8 @@ export async function saveSettings(
   });
   cachedSettings = null;
   notify();
-  if (section === "alvao" || section === "tickets") {
-    void retryTicketsForever();
+  if (section === "alvao" || section === "tickets" || section === "iris") {
+    void retryForever();
   }
 }
 

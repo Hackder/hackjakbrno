@@ -180,7 +180,7 @@ export const SECTIONS = {
         kind: "duration",
         unit: "min",
         label: "Opakování po výpadku",
-        hint: "Jak často znovu zkusit tikety a priority, které ALVAO nepřijalo.",
+        hint: "Jak často znovu zkusit tikety a priority, které ALVAO nepřijalo, a hlášení, která nepřijalo IRIS (podobná hlášení).",
         default: 5 * 60_000,
         min: 1,
         max: 1440,
@@ -237,6 +237,49 @@ export const SECTIONS = {
         hint: "Inference URL whisper.cpp serveru.",
         default: "http://127.0.0.1:8178/inference",
         toggle: "whisper",
+      },
+    },
+  },
+  // Off by default: IRIS runs only where someone started it (reporter/iris/).
+  iris: {
+    title: "Podobná hlášení (InterSystems IRIS)",
+    description:
+      "Vyhledávání podobných hlášení podle významu textu v InterSystems IRIS. Hlášení se uloží vždy hned; když IRIS neodpovídá, podobná hlášení se jen nezobrazí a doplní se později.",
+    fields: {
+      enabled: {
+        kind: "toggle",
+        label: "Zapnuto",
+        hint: "Hledat podobná hlášení v IRIS.",
+        default: false,
+      },
+      url: {
+        kind: "url",
+        label: "Adresa IRIS",
+        hint: "Webový port IRIS, např. http://127.0.0.1:52790.",
+        default: "http://127.0.0.1:52790",
+        toggle: "enabled",
+      },
+      user: {
+        kind: "text",
+        label: "Uživatel",
+        hint: "Účet IRIS (HTTP Basic).",
+        default: "_SYSTEM",
+        toggle: "enabled",
+      },
+      password: {
+        kind: "secret",
+        label: "Heslo",
+        hint: "Heslo toho účtu.",
+        default: "SYS",
+      },
+      timeoutMs: {
+        kind: "duration",
+        unit: "s",
+        label: "Časový limit volání",
+        hint: "Jak dlouho čekat na IRIS; déle se podobná hlášení nezobrazí. První výpočet po startu IRIS model teprve načítá (pár sekund).",
+        default: 5000,
+        min: 1,
+        max: 60,
       },
     },
   },

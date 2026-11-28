@@ -60,6 +60,11 @@ export const reports = sqliteTable(
 
     /** The priority ONIS set; null until they do. */
     finalPriority: text("final_priority", { enum: PRIORITIES }),
+
+    /** In IRIS's similar-report search (src/server/similarity.ts) yet. */
+    similarityIndexed: integer("similarity_indexed", { mode: "boolean" })
+      .notNull()
+      .default(false),
   },
   (table) => [index("reports_created_at_ms").on(table.createdAtMs)],
 );

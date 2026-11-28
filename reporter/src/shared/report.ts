@@ -76,6 +76,14 @@ export const ReportInputSchema = z.object({
   /** The recorded session replay, oldest first; empty if the recorder failed. */
   events: z.array(RrwebEventSchema),
   attachments: z.array(AttachmentInputSchema).max(MAX_ATTACHMENTS),
+  /**
+   * The logged-in NIS user as the page shows it (where: ./config.ts), e.g.
+   * "U5092"; "" or left out when it was not found. The ALVAO ticket's
+   * requester.
+   */
+  nisUser: z.string().max(200).optional(),
+  /** The NIS department the page showed with the user, e.g. "A-ONK2"; "" or left out: unknown. */
+  nisDepartment: z.string().max(200).optional(),
   /** The help suggestion the user saw in the report window (./hint.ts), if any. */
   hint: HintResponseSchema.optional(),
 });

@@ -14,7 +14,7 @@
     "storage:migrate": "tsx --env-file-if-exists=.env src/server/storage-migrate.ts",
     "auth:hash": "node src/server/auth-hash.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.static.json && tsc -p src/extension",
-    "test": "node --test 'src/**/*.test.ts'",
+    "test": "node --import tsx --test 'src/**/*.test.ts'",
     "seed:export": "tsx --env-file-if-exists=.env src/server/seed.ts export",
     "seed": "tsx --env-file-if-exists=.env src/server/seed.ts import",
     "eval:triage": "tsx --env-file-if-exists=.env src/server/triage/eval.ts",

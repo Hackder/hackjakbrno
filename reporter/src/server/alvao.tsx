@@ -30,7 +30,11 @@ const ALVAO_PRIORITY = {
 /** A ticket created without a priority gets ALVAO's Medium. */
 const DEFAULT_PRIORITY = "Střední" satisfies Priority;
 
-const PersonSchema = z.object({ id: z.number().int() });
+/** A person; `login` (the NIS login) only where ALVAO gives it. */
+const PersonSchema = z.object({
+  id: z.number().int(),
+  login: z.string().optional(),
+});
 const TicketSchema = z.object({ id: z.number().int(), priority: z.string() });
 
 /** SD.CreateTicketRequest, the fields we fill. */
@@ -161,6 +165,17 @@ function Description({ id, report, portalUrl }: DescriptionProps) {
           <td>{report.pageUrl}</td>
         </tr>
         <tr>
+          <th>Uživatel NIS</th>
+          <td>
+            {report.nisUser === undefined || report.nisUser === ""
+              ? "neznámý"
+              : report.nisUser}
+            {report.nisDepartment === undefined || report.nisDepartment === ""
+              ? ""
+              : `, oddělení ${report.nisDepartment}`}
+          </td>
+        </tr>
+        <tr>
           <th>Prohlížeč</th>
           <td>{report.userAgent}</td>
         </tr>
@@ -200,13 +215,27 @@ export async function createTicket(
     suggestedPriority: Priority | null;
   },
 ): Promise<number> {
-  // OData string literal: a quote is doubled.
-  const query = encodeURIComponent(alvao.requester.replaceAll("'", "''"));
-  const [requester] = await call(
-    alvao,
-    `/users/suggestRequesters(query='${query}')`,
-    z.array(PersonSchema),
-  );
+  // The requester: the person whose login is the NIS user who sent the
+  // report (exactly: a login is a code, never a fuzzy first hit), else (none
+  // sent, or ALVAO knows no such login) the default requester of the
+  // settings, its search's first hit. Only a default unknown to ALVAO fails
+  // (all reports alike), and the report waits for the retry pass.
+  async function suggestRequesters(query: string) {
+    // OData string literal: a quote is doubled.
+    const literal = encodeURIComponent(query.replaceAll("'", "''"));
+    return call(
+      alvao,
+      `/users/suggestRequesters(query='${literal}')`,
+      z.array(PersonSchema),
+    );
+  }
+  const nisUser = report.nisUser ?? "";
+  const requester =
+    (nisUser === ""
+      ? undefined
+      : (await suggestRequesters(nisUser)).find(
+          (person) => person.login?.toLowerCase() === nisUser.toLowerCase(),
+        )) ?? (await suggestRequesters(alvao.requester))[0];
   if (requester === undefined) {
     throw new Error(`ALVAO finds no requester "${alvao.requester}"`);
   }

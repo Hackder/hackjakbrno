@@ -1,6 +1,6 @@
 import "./admin.css";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 
 import {
@@ -129,8 +129,18 @@ const presets: readonly FaultInput[] = [
   },
 ];
 
+type Users = Awaited<ReturnType<typeof loadUsers>>;
+
+async function loadUsers() {
+  return call(adminApi.users.$get());
+}
+
 function Admin() {
   const faults = useFaults();
+  const [users, setUsers] = useState<Users | undefined>();
+  useEffect(() => {
+    void loadUsers().then(setUsers);
+  }, []);
   const [draft, setDraft] = useState<FaultInput>(
     defaultFaultInput("http_error"),
   );
@@ -178,6 +188,29 @@ function Admin() {
       <p className="status" aria-live="polite">
         {status}
       </p>
+
+      <section>
+        <h2>Přihlášený uživatel (hlavička aplikace)</h2>
+        <select
+          aria-label="Přihlášený uživatel"
+          value={users?.loggedUserId ?? ""}
+          onChange={(event) => {
+            const id = Number(event.target.value);
+            void run(
+              "Uživatel",
+              call(adminApi["logged-user"].$put({ json: { id } })).then(
+                async () => setUsers(await loadUsers()),
+              ),
+            );
+          }}
+        >
+          {users?.users.map((user) => (
+            <option key={user.id} value={user.id}>
+              {`${user.login} (${user.role}, ${user.departmentCode})${user.doctor === null ? "" : ` – ${user.doctor.title ?? ""} ${user.doctor.firstName} ${user.doctor.surname}`}`}
+            </option>
+          ))}
+        </select>
+      </section>
 
       <section>
         <h2>Trigger now (všechny otevřené záložky aplikace)</h2>

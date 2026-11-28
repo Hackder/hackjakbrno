@@ -9,7 +9,7 @@ import {
   MAX_ATTACHMENTS,
   type ReportInput,
 } from "../../shared/report.ts";
-import { screenTitle } from "./config.ts";
+import { nisSession, screenTitle } from "./config.ts";
 import {
   ENGINES,
   type EngineName,
@@ -191,7 +191,8 @@ async function startReport() {
   const opening: ReportState = { status: "opening" };
   setState({ report: opening, suggestion: { status: "off" } });
   holdRecording(true);
-  // Everything attached automatically, captured with the recording.
+  // Everything attached automatically, captured with the recording; the NIS
+  // user once the server's config says where the page shows it.
   const page = {
     pageUrl: location.href,
     pageTitle: screenTitle(),
@@ -213,7 +214,13 @@ async function startReport() {
       hintMode: config?.hint ?? state.hintMode,
       report: {
         status: "editing",
-        draft: { ...EMPTY_FIELDS, ...page, recording, opened },
+        draft: {
+          ...EMPTY_FIELDS,
+          ...page,
+          ...nisSession(config?.nisUser),
+          recording,
+          opened,
+        },
       },
     });
     if (state.hintMode === "open") {

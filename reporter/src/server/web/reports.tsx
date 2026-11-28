@@ -779,6 +779,12 @@ export function ReportPage({
                     {report.pageUrl}
                   </a>
                 </Fact>
+                <Fact label="Uživatel NIS">
+                  {report.nisUser === "" ? "neznámý" : report.nisUser}
+                  {report.nisDepartment === ""
+                    ? ""
+                    : `, oddělení ${report.nisDepartment}`}
+                </Fact>
                 <Fact label="Prohlížeč">
                   <span title={report.userAgent}>
                     {deviceLabel(report.userAgent)}

@@ -129,6 +129,7 @@ export const FaultStreamEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("faults"), faults: z.array(FaultSchema) }),
   z.object({ type: z.literal("trigger"), trigger: TriggerBodySchema }),
   z.object({ type: z.literal("db_reset") }),
+  z.object({ type: z.literal("user_changed") }),
 ]);
 export type FaultStreamEvent = z.infer<typeof FaultStreamEventSchema>;
 

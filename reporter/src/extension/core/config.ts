@@ -1,3 +1,6 @@
+import type { ClientConfig } from "../../shared/config.ts";
+import type { ReportInput } from "../../shared/report.ts";
+
 // Origins of the NIS the extension runs on. Add the real NIS here.
 export const NIS_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"];
 
@@ -57,4 +60,36 @@ export function screenTitle(): string {
     active?.getAttribute("aria-label")?.split(" | ")[0] ??
     document.title;
   return title.trim();
+}
+
+/**
+ * The logged-in NIS user and their department, read off the page where the
+ * server's settings say (shared/config.ts): the element's text, cut by the
+ * pattern when there is one. The user is its group `user`, else its first
+ * group, else the whole match; the department its group `department`. ""
+ * for what the settings, the element or a match miss, or when the selector
+ * or pattern is invalid: the report then goes without them.
+ */
+export function nisSession(
+  where: ClientConfig["nisUser"],
+): Required<Pick<ReportInput, "nisUser" | "nisDepartment">> {
+  const none = { nisUser: "", nisDepartment: "" };
+  if (where === undefined || where.selector === "") {
+    return none;
+  }
+  try {
+    const text = (
+      document.querySelector(where.selector)?.textContent ?? ""
+    ).trim();
+    if (where.pattern === "") {
+      return { nisUser: text, nisDepartment: "" };
+    }
+    const match = new RegExp(where.pattern, "u").exec(text);
+    return {
+      nisUser: (match?.groups?.user ?? match?.[1] ?? match?.[0] ?? "").trim(),
+      nisDepartment: (match?.groups?.department ?? "").trim(),
+    };
+  } catch {
+    return none;
+  }
 }

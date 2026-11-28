@@ -242,7 +242,7 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   ticket per 30 s, so live re-renders do not call ALVAO; the page waits
   300 ms at most and re-renders when the answer comes; "ALVAO nedostupné"
   when it fails). Reading it back for the eval is not built.
-  `pnpm test` runs the unit tests (`node --test`); `pnpm eval:triage
+  `pnpm test` runs the unit tests (`node --test` through tsx, for JSX); `pnpm eval:triage
   <tickets.csv> [--split dev|test|all] [--base-url] [--model]
   [--api-key-env VAR] [--variants K] [--temperature T] [--fit]` scores the
   same code (the saved model unless overridden) against ONIS's priorities;
@@ -376,7 +376,7 @@ src/server/triage/       priority suggestion: context.ts (from the rrweb
 src/server/state.ts      shared state's only writer and its reads: reports
                          (and their triage, started there), metrics, the
                          settings, users
-src/server/alvao.tsx     ALVAO REST client: requester lookup, the ticket
+src/server/alvao.tsx     ALVAO REST client: requester (NIS login, else the default), the ticket
                          (description, link to the replay), the priority update
 src/server/transcribe.ts dictation: audio to whisper-server, text back
 src/server/search/       search (Data flow): kinds.ts the contract,

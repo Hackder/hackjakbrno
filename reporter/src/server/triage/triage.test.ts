@@ -9,7 +9,7 @@ import { type FirstToken, classifyWith, labelLogprobs } from "./classify.ts";
 import { extractContext } from "./context.ts";
 import { decide } from "./decision.ts";
 import { userMessage } from "./prompt.ts";
-import { cleanTitle } from "./title.ts";
+import { cleanTitle, titleWith } from "./title.ts";
 
 await test("decide: a 25 % chance of Kritická is enough to escalate (section 7)", () => {
   assert.equal(
@@ -283,8 +283,41 @@ await test("cleanTitle: first line, no wrapping quotes or trailing period, cappe
     "Uložení preskripce chemoterapie selže (HTTP 500)",
   );
   assert.equal(cleanTitle('"Nejde tisk"'), "Nejde tisk");
+  assert.equal(cleanTitle("Nelze číst 'davka'"), "Nelze číst 'davka'");
   assert.equal(cleanTitle("  \n"), "");
   const long = cleanTitle("a".repeat(150));
   assert.equal(long.length, 100);
   assert.ok(long.endsWith("…"));
+});
+
+await test("titleWith: empty text skips the model, its marker gets the fixed title", async () => {
+  const model = await fakeModel({
+    choices: [{ message: { content: "BEZ POPISU." }, logprobs: null }],
+  });
+  const endpoint = {
+    baseUrl: model.baseUrl,
+    apiKey: "",
+    model: "m",
+    prompt: "",
+    timeoutMs: 5000,
+  };
+  try {
+    assert.deepEqual(await titleWith(endpoint, { text: "  ", screen: "" }), {
+      ok: true,
+      value: "Hlášení bez popisu: NIS",
+    });
+    assert.equal(model.requests.length, 0);
+    assert.deepEqual(
+      await titleWith(endpoint, {
+        text: "sdlbrlibeigb",
+        screen: "Čekárna",
+      }),
+      {
+        ok: true,
+        value: "Hlášení bez popisu: Čekárna",
+      },
+    );
+  } finally {
+    model.close();
+  }
 });

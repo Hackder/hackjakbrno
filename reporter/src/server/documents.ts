@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { micromark } from "micromark";
@@ -312,7 +313,13 @@ export async function startingManuals(): Promise<StartingManual[]> {
   const filled = new Map<
     number,
     { file: string } & Partial<Omit<StartingManual, "file">>
-  >([[53, { file: "sonis-radioterapie-lekar.pdf" }]]);
+  >(
+    // The official RT manual is hospital material: only in the private
+    // repository, so the public copy seeds it without a file.
+    existsSync(new URL("manuals/sonis-radioterapie-lekar.pdf", ROOT))
+      ? [[53, { file: "sonis-radioterapie-lekar.pdf" }]]
+      : [],
+  );
   for (const { csvId, file, screens, ...meta } of demos) {
     filled.set(csvId, {
       file: `demo/${file}`,

@@ -4,8 +4,11 @@ import type { Classification, ModelEndpoint } from "./classify.ts";
 import { PRIORITIES, type Probabilities, decide } from "./decision.ts";
 import { userMessage } from "./prompt.ts";
 
-// The TypeSafe System One protocol (https://docs.typesafe.ai/api/system-one.md),
-// the decision model's: a model (e.g. TypeSafe's jev-latest) that answers
+// The System One protocol (https://docs.typesafe.ai/api/system-one.md),
+// the decision model's: served by TypeSafe's cloud (jev-latest) or locally
+// by vLLM for a generation model (POST /v1/systemone, no key by default;
+// https://docs.vllm.ai/en/latest/models/structured_decisions_models/). A
+// model that answers
 // typed questions about a state with calibrated probabilities. So one
 // call, and its four numbers go to `decide()` as they are: no digit, no
 // logprobs, no variants and no `calibrate()` (./calibration.ts is for the
@@ -17,8 +20,9 @@ import { userMessage } from "./prompt.ts";
 /** The Score levels: a level's position in the array is its score, lowest first. */
 const LEVELS = PRIORITIES.toReversed();
 
-// The part of the answer we read: the versioned model id and the Score
-// answer's probability per level, keyed by its position as a string.
+// The part of the answer we read: the versioned model id, the Score
+// answer's probability per level, keyed by its position as a string, and
+// vLLM's own measure of the mass outside the levels.
 const SystemOneResponseSchema = z.object({
   model: z.string(),
   answers: z.object({
@@ -27,6 +31,10 @@ const SystemOneResponseSchema = z.object({
       probabilities: z.record(z.string(), z.number()),
     }),
   }),
+  diagnostics: z
+    .object({ label_mass: z.number().min(0).max(1) })
+    .optional()
+    .catch(undefined),
 });
 
 /**
@@ -40,8 +48,10 @@ export async function classifySystemOne(
   prompt: string,
   { text, recording }: { text: string; recording: string },
 ): Promise<Result<Classification, string>> {
-  if (endpoint.apiKey === "") {
-    return err("Rozhodovací model nemá API klíč.");
+  // Only TypeSafe needs a key; a local vLLM runs without.
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (endpoint.apiKey !== "") {
+    headers.set("Authorization", `Bearer ${endpoint.apiKey}`);
   }
   const started = performance.now();
   let response: Response;
@@ -50,10 +60,7 @@ export async function classifySystemOne(
       `${endpoint.baseUrl.replace(/\/+$/u, "")}/systemone`,
       {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${endpoint.apiKey}`,
-        },
+        headers,
         signal: AbortSignal.timeout(endpoint.timeoutMs),
         body: JSON.stringify({
           model: endpoint.model,
@@ -91,8 +98,10 @@ export async function classifySystemOne(
       "Rozhodovací model nedal žádnému stupni priority nenulovou pravděpodobnost.",
     );
   }
+  const labelMass = parsed.data.diagnostics?.label_mass;
   return ok({
     ...shares,
+    outsideMass: labelMass === undefined ? shares.outsideMass : 1 - labelMass,
     priority: decide(shares.probabilities),
     model: `${parsed.data.model} @ ${URL.parse(endpoint.baseUrl)?.host ?? endpoint.baseUrl}`,
     latencyMs: Math.round(performance.now() - started),

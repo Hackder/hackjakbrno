@@ -11,10 +11,9 @@ import type {
 } from "../state.ts";
 import type { Classification } from "../triage/classify.ts";
 import { PRIORITIES } from "../triage/decision.ts";
-import { exhaustiveCheck } from "../utils.ts";
 import { Badge } from "./components/badge.tsx";
 import { Button } from "./components/form.tsx";
-import { Icon } from "./components/icon.tsx";
+import { Icon, type IconKind } from "./components/icon.tsx";
 import {
   EmptyState,
   List,
@@ -200,46 +199,46 @@ function ReportBadges({ report }: { report: Report }) {
 }
 
 /**
- * The model's priority suggestion (outlined, quiet on purpose) or where it
- * stands. Nothing for a report from before triage.
+ * The model's priority suggestion or where it stands, worded the same in
+ * the list and on the detail: what it is (`label`) and why (`why`). Null
+ * for a report from before triage.
  */
-function PriorityBadge({ report }: { report: Report }) {
-  switch (report.triageStatus) {
-    case null:
-      return null;
-    case "pending":
-      return (
-        <Badge
-          variant="outline"
-          icon="hourglass"
-          title="Model hlášení posuzuje"
-        >
-          Posuzuje se
-        </Badge>
-      );
-    case "unavailable":
-      return (
-        <Badge
-          variant="outline"
-          icon="prohibit"
-          title="Model nebyl dostupný; prioritu stanoví ONIS v ALVAO."
-        >
-          Bez návrhu
-        </Badge>
-      );
-    case "done":
-      return report.suggestedPriority === null ? null : (
-        <Badge
-          variant="outline"
-          icon="sparkle"
-          title="Návrh modelu; konečnou prioritu stanoví ONIS v ALVAO."
-        >
-          {`${report.suggestedPriority} · návrh`}
-        </Badge>
-      );
-    default:
-      return exhaustiveCheck(report.triageStatus);
+function priorityStatus(
+  report: Report,
+): { label: string; why: string; icon: IconKind } | null {
+  const onis = "Konečnou prioritu stanoví ONIS v ALVAO.";
+  if (report.triageStatus === null) {
+    return null;
   }
+  if (report.triageStatus === "pending") {
+    return {
+      label: "Priorita: odhaduje se",
+      why: `Model prioritu právě odhaduje. ${onis}`,
+      icon: "hourglass",
+    };
+  }
+  if (report.triageStatus === "done" && report.suggestedPriority !== null) {
+    return {
+      label: `Priorita: ${report.suggestedPriority} · návrh modelu`,
+      why: `Návrh modelu. ${onis}`,
+      icon: "sparkle",
+    };
+  }
+  return {
+    label: "Priorita: bez odhadu",
+    why: "Model prioritu neodhadl: odhad je vypnutý, model není nastavený, nebo neodpověděl. Prioritu stanoví ONIS v ALVAO.",
+    icon: "prohibit",
+  };
+}
+
+/** `priorityStatus` as a badge (outlined, quiet on purpose), its why as the tooltip. */
+function PriorityBadge({ report }: { report: Report }) {
+  const status = priorityStatus(report);
+  return status === null ? null : (
+    <Badge variant="outline" icon={status.icon} title={status.why}>
+      {status.label}
+    </Badge>
+  );
 }
 
 function ReportRow({
@@ -461,20 +460,17 @@ export function ProbabilityPanel({
   );
 }
 
-/** Where the model's suggestion stands when it has none to show. */
-function triageNote(report: Report): string {
-  switch (report.triageStatus) {
-    case null:
-      return "Hlášení je starší než návrhy priority.";
-    case "pending":
-      return "Model hlášení posuzuje…";
-    case "unavailable":
-      return "Model nebyl dostupný; prioritu stanoví ONIS v ALVAO.";
-    case "done":
-      return "Model návrh nevrátil.";
-    default:
-      return exhaustiveCheck(report.triageStatus);
-  }
+/** Where the suggestion stands when there is none to show: `priorityStatus`'s words. */
+function PriorityNote({ report }: { report: Report }) {
+  const status = priorityStatus(report);
+  return status === null ? (
+    <p class="text-fg-2 text-xs">Hlášení je starší než odhady priority.</p>
+  ) : (
+    <p class="text-fg-2 flex flex-col gap-0.5 text-xs">
+      <span class="text-fg font-medium">{status.label}</span>
+      <span>{status.why}</span>
+    </p>
+  );
 }
 
 /**
@@ -525,7 +521,7 @@ function PriorityPanel({
             latencyMs={triageLatencyMs ?? 0}
           />
         ) : (
-          <p class="text-fg-2 text-xs">{triageNote(report)}</p>
+          <PriorityNote report={report} />
         )}
       </div>
     </Panel>

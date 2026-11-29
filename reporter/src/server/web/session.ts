@@ -2,10 +2,9 @@ import assert from "node:assert/strict";
 import type { HonoRequest } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod/v4";
-import type { Result } from "../../shared/std.ts";
 import { readSignalsRequired } from "../datastar.tsx";
 import type { MetricFailure } from "../state.ts";
-import type { Classification } from "../triage/classify.ts";
+import type { TaskTest } from "../model-test.ts";
 import type { MetricsRange } from "./metrics.tsx";
 import type { ReportRange } from "./reports.tsx";
 
@@ -75,8 +74,11 @@ export type Page =
   | {
       kind: "settings";
       forms: Partial<Record<string, FormState>>;
-      /** The last "Otestovat" on this tab; a save clears it (stale then). */
-      modelTest?: Result<Classification, string>;
+      /**
+       * The last "Otestovat" of each tested group on this tab, by
+       * `system.group`; a save clears them (stale then).
+       */
+      tests?: Partial<Record<string, TaskTest>>;
     };
 
 /** The manuals tree's branches opened or closed on a tab, by key. */

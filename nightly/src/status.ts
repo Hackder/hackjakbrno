@@ -201,9 +201,6 @@ export function summarize(runDirs: string[], since?: string) {
       .filter((episode) => episode.model === "deepseek")
       .reduce((sum, episode) => sum + episode.modelCalls, 0),
     recordingBytes: percentiles(timing("recordingBytes")),
-    /** The pitch's speed claims: the chemo hint, Odeslat to the ALVAO number. */
-    hintSpeed: percentiles(timing("hint1Ms")),
-    ticketSpeed: percentiles(timing("sendMs")),
   };
 }
 
@@ -234,7 +231,6 @@ export function statusText(runDir: string, since?: string): string {
     `Probe (names OK (uložit) / has 422) by delay: ${s.probes
       .map((p) => `${p.bucket} ${p.hint} / ${p.has422}`)
       .join("; ")}`,
-    `Speed ms: chemo hint ${s.hintSpeed}; Odeslat to ticket ${s.ticketSpeed}`,
     `Recording bytes: ${s.recordingBytes}`,
     `DeepSeek calls used: ${String(s.deepseekCalls)}`,
   ].join("\n");

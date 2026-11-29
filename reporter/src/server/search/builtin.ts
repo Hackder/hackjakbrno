@@ -17,13 +17,16 @@ import {
 // install. An item is a row of search_items (its kind, id, `exact`,
 // `boost` and `group` values) and one row of the FTS5 table search_texts
 // per non-empty text field; with an embeddings endpoint set, each text row also gets a
-// vector in search_vectors (F32_BLOB, libSQL's vector index), filled by
-// `catchUp`, so indexing never waits for the endpoint. None of these
-// tables is Drizzle's (drizzle.config.ts filters them out); they are made
-// here, idempotently, on first use.
+// vector in search_vectors (F32_BLOB), filled by `catchUp`, so indexing
+// never waits for the endpoint. The nearest vectors come from a full
+// scan: libSQL's vector index (DiskANN) took ~0.65 s per query and 40 MB
+// for 200 vectors of 1024 dimensions, the scan a few milliseconds. None
+// of these tables is Drizzle's (drizzle.config.ts filters them out); they
+// are made here, idempotently, on first use (and the old vector index
+// dropped).
 //
 // Ranking, the same as IRIS's (search.ts): candidates come from the same
-// `exact` value, from FTS5 (bm25 order) and from the vector index; each
+// `exact` value, from FTS5 (bm25 order) and from the nearest vectors; each
 // candidate's text fields are scored apart, each the better of two
 // similarities in 0..1: the cosine of the two embeddings and the cosine of
 // the two texts' word sets (stems in kinds.ts); for typed text instead of an item, the
@@ -33,11 +36,14 @@ import {
 // either; a rank fusion (RRF) would order the lists but give no score to
 // cut at or show.
 
-/** Turns texts into vectors, one per text, in order; throws on failure. */
+/**
+ * Turns texts into vectors, one per text, in order; throws on failure or
+ * after `timeoutMs` (at most the configured timeout).
+ */
 export interface Embedder {
   /** Stored with the vectors: another model's vectors are dropped and remade. */
   model: string;
-  embed(texts: string[]): Promise<number[][]>;
+  embed(texts: string[], timeoutMs?: number): Promise<number[][]>;
 }
 
 const EmbeddingsSchema = z.object({
@@ -61,7 +67,7 @@ export function openAiEmbedder({
   }
   return {
     model: embeddingsModel,
-    async embed(texts) {
+    async embed(texts, timeoutMs = embeddingsTimeoutMs) {
       const headers = new Headers({ "Content-Type": "application/json" });
       if (embeddingsKey !== "") {
         headers.set("Authorization", `Bearer ${embeddingsKey}`);
@@ -72,7 +78,7 @@ export function openAiEmbedder({
           method: "POST",
           headers,
           body: JSON.stringify({ model: embeddingsModel, input: texts }),
-          signal: AbortSignal.timeout(embeddingsTimeoutMs),
+          signal: AbortSignal.timeout(Math.min(timeoutMs, embeddingsTimeoutMs)),
         },
       );
       if (!response.ok) {
@@ -95,6 +101,12 @@ export function openAiEmbedder({
 const CANDIDATES = 50;
 /** Texts embedded per endpoint call. */
 const BATCH = 32;
+/**
+ * How long typed text (a search as the user types) waits for its
+ * embedding before it searches by words only: the endpoint can take
+ * seconds while it loads its model.
+ */
+const TYPED_EMBED_MS = 1000;
 
 /** A kind's `exact`, `boost` and `group` field names; "" for one it has not. */
 interface MetaNames {
@@ -162,6 +174,7 @@ export function builtinBackend(
         CREATE VIRTUAL TABLE IF NOT EXISTS search_texts USING fts5(
           text, item UNINDEXED, field UNINDEXED,
           tokenize = "unicode61 remove_diacritics 2");
+        DROP INDEX IF EXISTS search_vectors_idx;
         CREATE TABLE IF NOT EXISTS search_model (
           id INTEGER PRIMARY KEY CHECK (id = 1), model TEXT NOT NULL, dim INTEGER NOT NULL);
       `);
@@ -327,6 +340,7 @@ export function builtinBackend(
           try {
             const vectors = await embedder.embed(
               asked.map((field) => given[field] ?? ""),
+              TYPED_EMBED_MS,
             );
             for (const [at, field] of asked.entries()) {
               target.vectors.set(field, vectors[at] ?? []);
@@ -368,10 +382,12 @@ export function builtinBackend(
         if (vector !== undefined) {
           await collect({
             sql: `SELECT i.item_id
-              FROM vector_top_k('search_vectors_idx', vector32(?), ${String(CANDIDATES)}) k
-              JOIN search_texts t ON t.rowid = k.id JOIN search_items i ON i.id = t.item
-              WHERE t.field = ? AND i.kind = ?`,
-            args: [JSON.stringify(vector), field, kind],
+              FROM search_vectors v
+              JOIN search_texts t ON t.rowid = v.id JOIN search_items i ON i.id = t.item
+              WHERE t.field = ? AND i.kind = ?
+              ORDER BY vector_distance_cos(v.embedding, vector32(?))
+              LIMIT ${String(CANDIDATES)}`,
+            args: [field, kind, JSON.stringify(vector)],
           });
         }
       }
@@ -430,11 +446,7 @@ export function builtinBackend(
         let stored = await storedModel();
         if (stored !== null && stored.model !== embedder.model) {
           await client.batch(
-            [
-              "DROP INDEX IF EXISTS search_vectors_idx",
-              "DROP TABLE IF EXISTS search_vectors",
-              "DELETE FROM search_model",
-            ],
+            ["DROP TABLE IF EXISTS search_vectors", "DELETE FROM search_model"],
             "write",
           );
           stored = null;
@@ -466,7 +478,6 @@ export function builtinBackend(
             await client.batch(
               [
                 `CREATE TABLE IF NOT EXISTS search_vectors (id INTEGER PRIMARY KEY, embedding F32_BLOB(${String(dim)}) NOT NULL)`,
-                "CREATE INDEX IF NOT EXISTS search_vectors_idx ON search_vectors (libsql_vector_idx(embedding))",
                 {
                   sql: "INSERT INTO search_model (id, model, dim) VALUES (1, ?, ?)",
                   args: [stored.model, dim],

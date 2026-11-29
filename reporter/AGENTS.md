@@ -239,11 +239,14 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 - Models (Nastavení → Modely, system `model`): two optional models, each
   a choice of protocol led by "Nepoužívat": the language model (LLM,
   "OpenAI-kompatibilní": Chat Completions, local Ollama by default) and
-  the decision model ("TypeSafe System One", off by default; its default
+  the decision model ("System One": TypeSafe's cloud or a local vLLM's
+  `/v1/systemone`, off by default; the key only for TypeSafe; its default
   model name is `jev-latest`). One adapter per protocol: `classify.ts`
   (`llmEndpoint`, `chatCompletion`, `classifyWith`) and
-  `triage/system-one.ts` (`classifySystemOne`). Each task picks its model
-  in its own group, with its prompt there: priority (LLM | decision model
+  `triage/system-one.ts` (`classifySystemOne`). The tasks are their own
+  section (Úlohy modelů, system `tasks`; `savedEndpoint()` gives both as
+  one `ModelSettings`): each task picks its model in its own group, with
+  its prompt and its "Otestovat" there: priority (LLM | decision model
   | off, `classifyPriority`), title (LLM | off) and hint (open | sent |
   off: only the LLM writes it, so the hint's one choice is also its
   on/off; `/api/config` says "off" without an LLM). A task that is off or
@@ -349,10 +352,12 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   entry in `LEGACY_KEYS` (old key -> new key, optionally old value -> new
   value): read as the new key while that is not stored, written under it
   and the old key deleted by the next save of the new key's system, in
-  one transaction; nothing to run after a pull. "Otestovat" in the model's
-  card (`/actions/settings/test-model`) runs the priority task's saved
-  model on a fixed sample report and shows the result or the failure reason on that tab
-  only (view state, not stored). The default prompt is ONIS's digit
+  one transaction; nothing to run after a pull. A group with `test`
+  (the tasks' three) has "Otestovat" under its fields
+  (`/actions/settings/test`, `model-test.ts`): it runs that task with the
+  saved settings on a fixed sample report and shows the result (priority
+  suggestion or text, model, latency) or the failure reason in that group
+  on that tab only (view state, not stored). The default prompt is ONIS's digit
   prompt (`triage/prompt.ts`); an edited one must still make the model
   answer one digit 1-4.
 

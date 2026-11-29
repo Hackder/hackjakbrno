@@ -38,7 +38,6 @@ import {
   readAttachment,
   readReportEventsGzip,
   saveSettings,
-  savedEndpoint,
   settings,
 } from "../state.ts";
 import {
@@ -50,7 +49,7 @@ import {
   optionFields,
   systemFormSchema,
 } from "../settings.ts";
-import { classifySample } from "../triage/classify.ts";
+import { testTask } from "../model-test.ts";
 import { exhaustiveCheck } from "../utils.ts";
 import { type AppEnv, authGate, canManageDevice, mountAuth } from "./auth.tsx";
 import { busyActions } from "./busy.ts";
@@ -221,7 +220,7 @@ async function View({
           account={account}
           forms={view.page.forms}
           settings={admin ? await settings() : null}
-          modelTest={view.page.modelTest}
+          tests={view.page.tests ?? {}}
           gate={
             deviceId === null
               ? null
@@ -682,13 +681,24 @@ export function createApp({ passwordHash }: AppOptions): Hono<AppEnv> {
     return context.body(null, 204);
   });
 
-  // Runs the saved model on a sample report; the result shows on this tab.
-  app.post("/actions/settings/test-model", async (context) => {
+  // Runs a task group's test (`?system=tasks&group=`) with the saved
+  // settings; the result shows in that group on this tab.
+  app.post("/actions/settings/test", async (context) => {
     const session = await viewSessionOf(context.req);
-    const result = await classifySample(await savedEndpoint());
+    const system = systemOf(context);
+    const group = z
+      .enum(["priority", "title", "hint"])
+      .safeParse(context.req.query("group"));
+    if (system !== "tasks" || !group.success) {
+      throw new HTTPException(400, { message: "Neznámý test." });
+    }
+    const result = await testTask(group.data);
     mutateView(session, (view) => {
       if (view.page.kind === "settings") {
-        view.page.modelTest = result;
+        view.page.tests = {
+          ...view.page.tests,
+          [`${system}.${group.data}`]: result,
+        };
       }
     });
     return context.body(null, 204);

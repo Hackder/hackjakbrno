@@ -89,6 +89,11 @@ export type FieldDefinition =
  */
 interface GroupDefinition {
   title?: string;
+  /**
+   * Has "Otestovat" under its fields: runs the group's task with the saved
+   * settings (`runTest` in web/settings-test.ts) and shows the result there.
+   */
+  test?: true;
   fields: Record<string, FieldDefinition>;
 }
 
@@ -103,14 +108,14 @@ interface SystemDefinition {
 export const UNIT_MS = { s: 1000, min: 60_000 };
 
 export const SYSTEMS = {
-  // Two optional models by protocol, and which one does each task. Local
-  // by default: the reports stay on the hospital's network
-  // (error-categorization.md, D2); the decision model is a cloud service,
-  // so it is off until chosen.
+  // Two optional models by protocol (which one does each task: `tasks`).
+  // Local by default: the reports stay on the hospital's network
+  // (error-categorization.md, D2). The decision model runs locally in vLLM
+  // or in TypeSafe's cloud; it is off until chosen.
   model: {
     title: "Modely",
     description:
-      "Jazykový model a rozhodovací model, oba volitelné, a který z nich dělá kterou úlohu. Úloha bez modelu (vypnutá, nebo její model se nepoužívá či neodpovídá) se nedělá: prioritu nastaví ONIS, hlášení zůstane bez názvu a bez nápovědy. Otestovat pošle vzorové hlášení modelu, který odhaduje prioritu, a ukáže jeho návrh. Hlášení se uloží vždy hned; model ani ALVAO ho nezdrží.",
+      "Spojení na jazykový a rozhodovací model, oba volitelné. Co který dělá, nastavují Úlohy modelů.",
     groups: {
       llm: {
         title: "Jazykový model (LLM)",
@@ -164,29 +169,32 @@ export const SYSTEMS = {
           decisionProtocol: {
             kind: "choice",
             label: "Rozhraní",
-            hint: "Vrací kalibrované pravděpodobnosti stupňů priority. TypeSafe System One posílá hlášení do cloudu TypeSafe.",
-            options: { none: "Nepoužívat", systemone: "TypeSafe System One" },
+            hint: "Vrací kalibrované pravděpodobnosti stupňů priority. Místní vLLM (--logprobs-mode raw_logprobs) nechá hlášení v nemocnici; TypeSafe je posílá do svého cloudu.",
+            options: {
+              none: "Nepoužívat",
+              systemone: "System One (TypeSafe nebo vLLM)",
+            },
             default: "none",
           },
           decisionUrl: {
             kind: "url",
             label: "Adresa API",
             option: "systemone",
-            hint: "Server přidá /systemone.",
+            hint: "Např. https://api.typesafe.ai/v1 nebo místní vLLM http://127.0.0.1:8000/v1; server přidá /systemone.",
             default: "https://api.typesafe.ai/v1",
           },
           decisionModel: {
             kind: "text",
             label: "Model",
             option: "systemone",
-            hint: "jev-latest (nejnovější vydání) nebo pevná verze, např. jev-1.14.0.",
+            hint: "U TypeSafe jev-latest nebo pevná verze (jev-1.14.0); u vLLM název modelu, jak ho server podává (např. Qwen/Qwen3-8B).",
             default: "jev-latest",
           },
           decisionKey: {
             kind: "secret",
             label: "API klíč",
             option: "systemone",
-            hint: "Z konzole TypeSafe (console.typesafe.ai).",
+            hint: "Jen pro TypeSafe (console.typesafe.ai); místní vLLM ho nepotřebuje.",
             default: "",
           },
           decisionTimeoutMs: {
@@ -201,10 +209,20 @@ export const SYSTEMS = {
           },
         },
       },
-      // A task's fields without an option (its prompt) show whatever it is
-      // set to.
+    },
+  },
+  // Which model does each task, and how. A task's fields without an option
+  // (its prompt) show whatever it is set to; each group's test runs the
+  // task on a sample report with the saved settings.
+  tasks: {
+    title: "Úlohy modelů",
+    navTitle: "Úlohy",
+    description:
+      "Který model dělá kterou úlohu a podle jakého promptu. Úloha bez modelu (vypnutá, nebo její model se nepoužívá či neodpovídá) se nedělá: prioritu nastaví ONIS, hlášení zůstane bez názvu a bez nápovědy. Hlášení se uloží vždy hned; model ani ALVAO ho nezdrží. Otestovat pustí úlohu na vzorovém hlášení s uloženým nastavením.",
+    groups: {
       priority: {
         title: "Odhad priority",
+        test: true,
         fields: {
           priority: {
             kind: "choice",
@@ -239,6 +257,7 @@ export const SYSTEMS = {
       },
       title: {
         title: "Název hlášení",
+        test: true,
         fields: {
           title: {
             kind: "choice",
@@ -259,6 +278,7 @@ export const SYSTEMS = {
       // the hint, so "off" is one of its options, not a second setting.
       hint: {
         title: "Nápověda při hlášení",
+        test: true,
         fields: {
           hint: {
             kind: "choice",
@@ -635,6 +655,9 @@ export type Settings = {
   };
 };
 
+/** The models and their tasks, as the triage, title and hint read them. */
+export type ModelSettings = Settings["model"] & Settings["tasks"];
+
 export type SettingValue = string | number | boolean;
 
 // SAFETY: the keys of SYSTEMS.
@@ -752,7 +775,7 @@ export const LEGACY_KEYS: {
   { from: "model.jevTimeoutMs", to: "model.decisionTimeoutMs" },
   {
     from: "model.priorityModel",
-    to: "model.priority",
+    to: "tasks.priority",
     values: { '"main"': '"llm"', '"jev"': '"decision"' },
   },
   // Jev chosen for the priority was the only way to use it.
@@ -761,9 +784,18 @@ export const LEGACY_KEYS: {
     to: "model.decisionProtocol",
     values: { '"jev"': '"systemone"' },
   },
-  { from: "model.prompt", to: "model.priorityPrompt" },
-  // The hint's choice moved from Hlášení to its model's card.
-  { from: "reports.hint", to: "model.hint" },
+  { from: "model.prompt", to: "tasks.priorityPrompt" },
+  // The hint's choice moved from Hlášení to the models' tasks.
+  { from: "reports.hint", to: "tasks.hint" },
+  // The tasks were on the models' card. Later than the keys above, so of
+  // two old keys for one new key this one wins.
+  { from: "model.priority", to: "tasks.priority" },
+  { from: "model.priorityPrompt", to: "tasks.priorityPrompt" },
+  { from: "model.graceMs", to: "tasks.graceMs" },
+  { from: "model.title", to: "tasks.title" },
+  { from: "model.titlePrompt", to: "tasks.titlePrompt" },
+  { from: "model.hint", to: "tasks.hint" },
+  { from: "model.hintPrompt", to: "tasks.hintPrompt" },
 ];
 
 for (const { from } of LEGACY_KEYS) {

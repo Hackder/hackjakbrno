@@ -141,12 +141,12 @@ export const api = new Hono()
   )
   // What the extension follows of the settings; public, read-only.
   .get("/api/config", async (context) => {
-    const { dictation, reports, model } = await settings();
+    const { dictation, reports, model, tasks } = await settings();
     return context.json({
       dictation: { google: dictation.google, whisper: dictation.whisper },
       attachments: reports.attachments,
       // Only the language model writes it.
-      hint: llmEndpoint(model) === null ? "off" : model.hint,
+      hint: llmEndpoint(model) === null ? "off" : tasks.hint,
     } satisfies ClientConfig);
   })
   // Dictation's Whisper engine: one part of a recording in, its text out.

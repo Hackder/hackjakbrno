@@ -58,7 +58,9 @@ import {
   users,
 } from "./schema.ts";
 import {
+  type ModelSettings,
   SYSTEMS,
+  SYSTEM_IDS,
   type SettingValue,
   type Settings,
   type SystemId,
@@ -225,7 +227,7 @@ async function triageAndFile(
 ): Promise<void> {
   const judged = Promise.all([triage(id, input), generateTitle(id, input)]);
   try {
-    const { graceMs } = (await settings()).model;
+    const { graceMs } = (await settings()).tasks;
     await Promise.race([judged, sleep(graceMs)]);
   } catch (error) {
     console.error(`Report ${String(id)}: reading the settings failed`, error);
@@ -1447,41 +1449,58 @@ export async function saveSettings(
   system: SystemId,
   values: Record<string, SettingValue>,
 ): Promise<void> {
-  const fields = new Map(fieldsOf(system));
-  // The system's current values, given ones replaced, all written: what is
-  // read from an old key is stored under its field's before the key goes.
-  const merged = { ...(await settings())[system], ...values };
+  // The old keys read as this system's (LEGACY_KEYS, e.g. `storage.s3` or
+  // `model.apiKey`) go, now stored under their new keys; one also read as
+  // another system's (`model.priorityModel`) has that system written too.
+  const oldKeys = new Set(
+    LEGACY_KEYS.filter(({ to }) => to.startsWith(`${system}.`)).map(
+      ({ from }) => from,
+    ),
+  );
+  const written = SYSTEM_IDS.filter(
+    (id) =>
+      id === system ||
+      LEGACY_KEYS.some(
+        ({ from, to }) => oldKeys.has(from) && to.startsWith(`${id}.`),
+      ),
+  );
+  const current = await settings();
   await db.transaction(async (tx) => {
-    for (const [name, value] of Object.entries(merged)) {
-      const key = `${system}.${name}`;
-      if (value === fields.get(name)?.default) {
-        await tx.delete(settingsTable).where(eq(settingsTable.key, key));
-      } else {
-        const row = { key, value: JSON.stringify(value) };
-        await tx
-          .insert(settingsTable)
-          .values(row)
-          .onConflictDoUpdate({ target: settingsTable.key, set: row });
+    // Each system's current values, given ones replaced, all written: what
+    // is read from an old key is stored under its field's before the key goes.
+    for (const each of written) {
+      const fields = new Map(fieldsOf(each));
+      const merged =
+        each === system ? { ...current[each], ...values } : current[each];
+      for (const [name, value] of Object.entries(merged)) {
+        const key = `${each}.${name}`;
+        if (value === fields.get(name)?.default) {
+          await tx.delete(settingsTable).where(eq(settingsTable.key, key));
+        } else {
+          const row = { key, value: JSON.stringify(value) };
+          await tx
+            .insert(settingsTable)
+            .values(row)
+            .onConflictDoUpdate({ target: settingsTable.key, set: row });
+        }
       }
     }
-    // Keys no field has any more go (but not an old key another system
-    // still reads, e.g. `reports.hint`), and old keys read as this
-    // system's (LEGACY_KEYS, e.g. `storage.s3` or `model.apiKey`), now
-    // stored under their new keys.
+    // Keys no field has any more go too (but not an old key another
+    // system still reads, e.g. `reports.hint`).
     await tx.delete(settingsTable).where(
       or(
         and(
           like(settingsTable.key, `${system}.%`),
           notInArray(settingsTable.key, [
-            ...[...fields.keys()].map((name) => `${system}.${name}`),
+            ...fieldsOf(system).map(([name]) => `${system}.${name}`),
             ...LEGACY_KEYS.map(({ from }) => from),
           ]),
         ),
         inArray(
           settingsTable.key,
-          LEGACY_KEYS.filter(({ to }) => to.startsWith(`${system}.`)).map(
-            ({ from }) => from,
-          ),
+          LEGACY_KEYS.filter(({ to }) =>
+            written.some((each) => to.startsWith(`${each}.`)),
+          ).map(({ from }) => from),
         ),
       ),
     );
@@ -1508,8 +1527,9 @@ export async function saveSettings(
  * imports this module: this module runs the triage (`saveReport`), and
  * classify.ts stays a plain function of its endpoint, with no import cycle.
  */
-export async function savedEndpoint(): Promise<Settings["model"]> {
-  return (await settings()).model;
+export async function savedEndpoint(): Promise<ModelSettings> {
+  const { model, tasks } = await settings();
+  return { ...model, ...tasks };
 }
 
 export type Role = "viewer" | "admin";

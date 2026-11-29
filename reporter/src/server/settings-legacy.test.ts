@@ -3,7 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { settingsFrom } from "./settings.ts";
+import { like } from "drizzle-orm";
+import { type SystemId, settingsFrom } from "./settings.ts";
 
 // The model card before the two models and their tasks, as a database
 // saved it (only values that differ from the defaults), with both keys.
@@ -27,44 +28,94 @@ const OLD = {
 
 // Every old value under its new key.
 const MIGRATED = {
-  llmProtocol: "openai",
-  llmUrl: "https://llm.example/v1",
-  llmModel: "gpt-x",
-  llmKey: "sk-llm-secret-cca5",
-  llmTimeoutMs: 90_000,
-  decisionProtocol: "systemone",
-  decisionUrl: "https://decision.example/v1",
-  decisionModel: "jev-1.14.0",
-  decisionKey: "ts-decision-secret-7b57",
-  decisionTimeoutMs: 20_000,
-  priority: "decision",
-  priorityPrompt: "Priorita?",
-  graceMs: 7000,
-  title: "llm",
-  titlePrompt: "Název?",
-  hint: "sent",
-  hintPrompt: "Rada?",
+  model: {
+    llmProtocol: "openai",
+    llmUrl: "https://llm.example/v1",
+    llmModel: "gpt-x",
+    llmKey: "sk-llm-secret-cca5",
+    llmTimeoutMs: 90_000,
+    decisionProtocol: "systemone",
+    decisionUrl: "https://decision.example/v1",
+    decisionModel: "jev-1.14.0",
+    decisionKey: "ts-decision-secret-7b57",
+    decisionTimeoutMs: 20_000,
+  },
+  tasks: {
+    priority: "decision",
+    priorityPrompt: "Priorita?",
+    graceMs: 7000,
+    title: "llm",
+    titlePrompt: "Název?",
+    hint: "sent",
+    hintPrompt: "Rada?",
+  },
+};
+
+// What a save of the models (or of their tasks) stores for OLD: both
+// cards, as `model.priorityModel` is read as a key of each.
+const SAVED = {
+  "model.llmUrl": '"https://llm.example/v1"',
+  "model.llmModel": '"gpt-x"',
+  "model.llmKey": '"sk-llm-secret-cca5"',
+  "model.llmTimeoutMs": "90000",
+  "model.decisionProtocol": '"systemone"',
+  "model.decisionUrl": '"https://decision.example/v1"',
+  "model.decisionModel": '"jev-1.14.0"',
+  "model.decisionKey": '"ts-decision-secret-7b57"',
+  "model.decisionTimeoutMs": "20000",
+  "tasks.priority": '"decision"',
+  "tasks.priorityPrompt": '"Priorita?"',
+  "tasks.graceMs": "7000",
+  "tasks.titlePrompt": '"Název?"',
+  "tasks.hint": '"sent"',
+  "tasks.hintPrompt": '"Rada?"',
+  "reports.attachments": "false",
 };
 
 await test("the old model keys are read under the new ones", () => {
   const read = settingsFrom(new Map(Object.entries(OLD)));
-  assert.deepEqual(read.model, MIGRATED);
+  assert.deepEqual({ model: read.model, tasks: read.tasks }, MIGRATED);
   assert.equal(read.reports.attachments, false);
   // The main model chosen (stored only if its default ever changed).
   const main = settingsFrom(new Map([["model.priorityModel", '"main"']]));
-  assert.equal(main.model.priority, "llm");
+  assert.equal(main.tasks.priority, "llm");
   assert.equal(main.model.decisionProtocol, "none");
   // A new key already stored wins over its old one.
   const both = settingsFrom(
     new Map([
       ...Object.entries(OLD),
       ["model.llmKey", '"new-key"'],
-      ["model.priority", '"off"'],
+      ["tasks.priority", '"off"'],
     ]),
   );
   assert.equal(both.model.llmKey, "new-key");
-  assert.equal(both.model.priority, "off");
+  assert.equal(both.tasks.priority, "off");
   assert.equal(both.model.decisionKey, "ts-decision-secret-7b57");
+});
+
+await test("the tasks saved on the models' card are read as the tasks'", () => {
+  const read = settingsFrom(
+    new Map([
+      // An older key for the same field loses to the card's.
+      ["model.priorityModel", '"main"'],
+      ["model.priority", '"decision"'],
+      ["model.priorityPrompt", '"P"'],
+      ["model.graceMs", "9000"],
+      ["model.title", '"off"'],
+      ["model.titlePrompt", '"T"'],
+      ["model.hint", '"sent"'],
+      ["model.hintPrompt", '"H"'],
+    ]),
+  );
+  assert.deepEqual(read.tasks, {
+    priority: "decision",
+    priorityPrompt: "P",
+    graceMs: 9000,
+    title: "off",
+    titlePrompt: "T",
+    hint: "sent",
+    hintPrompt: "H",
+  });
 });
 
 await test("a save moves the old keys to the new ones once, keeping every value", async () => {
@@ -78,47 +129,41 @@ await test("a save moves the old keys to the new ones once, keeping every value"
     await db.run(
       "CREATE TABLE settings (key text PRIMARY KEY NOT NULL, value text NOT NULL)",
     );
-    await db
-      .insert(table)
-      .values(Object.entries(OLD).map(([key, value]) => ({ key, value })));
+    async function reset(): Promise<void> {
+      await db.delete(table).where(like(table.key, "%"));
+      await db
+        .insert(table)
+        .values(Object.entries(OLD).map(([key, value]) => ({ key, value })));
+    }
     async function rows(): Promise<Record<string, string>> {
       const all = await db.select().from(table);
       return Object.fromEntries(all.map(({ key, value }) => [key, value]));
     }
-    assert.deepEqual((await settings()).model, MIGRATED);
+    async function read(): Promise<Pick<typeof MIGRATED, "model" | "tasks">> {
+      const { model, tasks } = await settings();
+      return { model, tasks };
+    }
+    await reset();
+    assert.deepEqual(await read(), MIGRATED);
 
     // Another system's save keeps the old keys it does not own.
     await saveSettings("reports", {});
     assert.equal((await rows())["reports.hint"], '"sent"');
-    assert.deepEqual((await settings()).model, MIGRATED);
+    assert.deepEqual(await read(), MIGRATED);
 
-    // The model's save stores the new keys and drops the old ones.
-    await saveSettings("model", {});
-    const saved = await rows();
-    assert.deepEqual(saved, {
-      "model.llmUrl": '"https://llm.example/v1"',
-      "model.llmModel": '"gpt-x"',
-      "model.llmKey": '"sk-llm-secret-cca5"',
-      "model.llmTimeoutMs": "90000",
-      "model.decisionProtocol": '"systemone"',
-      "model.decisionUrl": '"https://decision.example/v1"',
-      "model.decisionModel": '"jev-1.14.0"',
-      "model.decisionKey": '"ts-decision-secret-7b57"',
-      "model.decisionTimeoutMs": "20000",
-      "model.priority": '"decision"',
-      "model.priorityPrompt": '"Priorita?"',
-      "model.graceMs": "7000",
-      "model.titlePrompt": '"Název?"',
-      "model.hint": '"sent"',
-      "model.hintPrompt": '"Rada?"',
-      "reports.attachments": "false",
-    });
-    assert.deepEqual((await settings()).model, MIGRATED);
+    // Either card's save stores the new keys and drops the old ones.
+    for (const system of ["model", "tasks"] satisfies SystemId[]) {
+      await reset();
+      await saveSettings(system, {});
+      assert.deepEqual(await rows(), SAVED, system);
+      assert.deepEqual(await read(), MIGRATED);
+    }
 
     // Again: nothing changes.
     await saveSettings("model", {});
+    await saveSettings("tasks", {});
     await saveSettings("reports", {});
-    assert.deepEqual(await rows(), saved);
+    assert.deepEqual(await rows(), SAVED);
   } finally {
     closeDb();
     await rm(folder, { recursive: true, force: true });

@@ -9,6 +9,7 @@ export const processEnv = env;
 
 /** Ollama's OpenAI-compatible API: the one place the model host is set. */
 const ollamaUrl = env.OLLAMA_URL ?? "http://127.0.0.1:11434/v1";
+const jevKey = env.JEV_API_KEY ?? "";
 
 export const config = {
   chameleonUrl: "http://localhost:5173",
@@ -33,8 +34,17 @@ export const config = {
     llm: env.DEEPSEEK_MODEL ?? "deepseek-flash",
     key: env.DEEPSEEK_API_KEY ?? "",
   },
-  /** LLM calls a sent report makes besides its hints: the title, 3 priority variants. */
-  callsPerReport: 4,
+  /**
+   * The decision model (System One, Jev) that sets the priority, as on the
+   * demo portal; without a key, the LLM does (3 variants). Never logged.
+   */
+  jev: {
+    url: "https://api.typesafe.ai/v1",
+    model: "jev-latest",
+    key: jevKey,
+  },
+  /** LLM calls a sent report makes besides its hints: the title, and the priority's 3 variants without Jev. */
+  callsPerReport: jevKey === "" ? 4 : 1,
   headed: env.HEADED === "1",
   // Generous: a model swap between qwen3 and bge-m3 takes tens of seconds.
   timeouts: {

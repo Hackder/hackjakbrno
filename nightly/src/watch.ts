@@ -25,13 +25,16 @@ import { statusText, summarize } from "./status.ts";
 // At the end: the report, then one Opus call with morning.md.
 //
 //   node src/watch.ts [--hours 8] [--run-dir DIR] [--deepseek-budget 100]
-//     [--claude-calls 20] [--claude-bin claude] [--fix-every 15]
+//     [--model qwen|deepseek] [--claude-calls 20] [--claude-bin claude]
+//     [--fix-every 15]
 
 const { values } = parseArgs({
   options: {
     hours: { type: "string", default: "8" },
     "run-dir": { type: "string" },
     "deepseek-budget": { type: "string", default: "100" },
+    /** The runner's --model: one model for every episode instead of the mix. */
+    model: { type: "string" },
     "claude-calls": { type: "string", default: "20" },
     "claude-bin": { type: "string", default: "claude" },
     /** Minutes between looks at new signatures. */
@@ -99,6 +102,7 @@ function startRunner() {
       String(seed),
       "--deepseek-budget",
       values["deepseek-budget"],
+      ...(values.model === undefined ? [] : ["--model", values.model]),
     ],
     { cwd: root, env: childEnv, stdio: ["ignore", output, output] },
   );

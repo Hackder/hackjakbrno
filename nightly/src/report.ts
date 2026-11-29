@@ -1,6 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { config } from "./config.ts";
 import { summarize } from "./status.ts";
 
 // The morning report: <first run dir>/summary.md and report.html (a
@@ -11,7 +12,11 @@ import { summarize } from "./status.ts";
 /** What this stack cannot show, whatever the numbers say. */
 const LIMITS = [
   "No InterSystems IRIS on this stack: nothing here says how good the hint is with IRIS search, or anything about „podobná hlášení“.",
-  "Priority comes from the LLM (3 variants), not the decision model (System One / Jev).",
+  ...(config.jev.key === ""
+    ? [
+        "Priority comes from the LLM (3 variants), not the decision model (System One / Jev).",
+      ]
+    : []),
   "Scene 2 is text only (no patient, no attachment) by Juraj's decision.",
 ];
 

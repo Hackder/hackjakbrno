@@ -37,7 +37,9 @@ import { type EpisodeLine, EpisodeSchema, readLines } from "./status.ts";
 // a failed episode keeps a screenshot and a trace. While <run>/PAUSE
 // exists, between episodes, the stack is down (the ports are free for a
 // replay) and <run>/PAUSED says so. A restart with --run-dir continues the
-// run: its episodes, its DeepSeek calls.
+// run: its episodes, its DeepSeek calls. With --model deepseek every
+// episode and the portal between them use DeepSeek (nothing local: search
+// by words only), and the run stops once the budget is spent.
 //
 //   node src/run.ts [--run-dir DIR] [--hours H] [--episodes N] [--seed S]
 //     [--deepseek-budget CALLS] [--model qwen|deepseek]
@@ -80,6 +82,8 @@ const forcedModel =
 if (forcedModel === "deepseek" && config.deepseek.key === "") {
   throw new Error("--model deepseek needs DEEPSEEK_API_KEY");
 }
+/** The portal's model between episodes: the forced one, else qwen (nothing local with deepseek). */
+const homeModel: ModelName = forcedModel ?? "qwen";
 
 const stamp = Temporal.Now.plainDateTimeISO()
   .round("second")
@@ -115,8 +119,12 @@ process.once("exit", () => rmSync(profile, { recursive: true, force: true }));
 // durations and DeepSeek calls.
 const done: EpisodeLine[] = readLines(files.episodes, EpisodeSchema);
 console.log(
-  `Run ${out}: first seed ${String(firstSeed)}, ${String(done.length)} episodes before, DeepSeek ${config.deepseek.key === "" ? "off (no DEEPSEEK_API_KEY)" : `budget ${String(budget)} calls`}`,
+  `Run ${out}: first seed ${String(firstSeed)}, ${String(done.length)} episodes before, DeepSeek ${config.deepseek.key === "" ? "off (no DEEPSEEK_API_KEY)" : `${forcedModel === "deepseek" ? "every episode, " : ""}budget ${String(budget)} calls`}, priority by ${config.jev.key === "" ? "the LLM (no JEV_API_KEY)" : "Jev"}`,
 );
+if (budgetSpent()) {
+  console.log("DeepSeek budget spent: nothing to run");
+  process.exit(0);
+}
 
 process.once("SIGINT", () => process.exit(130));
 process.once("SIGTERM", () => process.exit(143));
@@ -142,6 +150,10 @@ for (
     rmSync(files.paused, { force: true });
     session = await startSession();
   }
+  if (budgetSpent()) {
+    console.log("DeepSeek budget spent: the run stops");
+    break;
+  }
   const seed = firstSeed + index;
   const model = chooseModel();
   console.log(
@@ -153,6 +165,18 @@ for (
 }
 await session.context.close();
 process.exit(0);
+
+/** DeepSeek calls the run's episodes made. */
+function deepseekCalls(): number {
+  return done
+    .filter((episode) => episode.model === "deepseek")
+    .reduce((sum, episode) => sum + episode.modelCalls, 0);
+}
+
+/** Only for a forced deepseek: the mixed run falls back to qwen instead. */
+function budgetSpent(): boolean {
+  return forcedModel === "deepseek" && deepseekCalls() >= budget;
+}
 
 /**
  * DeepSeek with about the chance that spends its remaining calls evenly
@@ -171,8 +195,7 @@ function chooseModel(): ModelName {
       : numbers.reduce((sum, value) => sum + value, 0) / numbers.length;
   }
   const deepseek = done.filter((episode) => episode.model === "deepseek");
-  const left =
-    budget - deepseek.reduce((sum, episode) => sum + episode.modelCalls, 0);
+  const left = budget - deepseekCalls();
   const perEpisode = mean(
     deepseek.map((episode) => episode.modelCalls),
     2 + config.callsPerReport,
@@ -195,7 +218,7 @@ function chooseModel(): ModelName {
     : "qwen";
 }
 
-/** The stack, a browser with the extension, and the portal set up (qwen). */
+/** The stack, a browser with the extension, and the portal set up (`homeModel`). */
 async function startSession(): Promise<{
   stack: Stack;
   context: BrowserContext;
@@ -213,23 +236,35 @@ async function startSession(): Promise<{
   await saveSettings(context, {
     model: {
       llmProtocol: "openai",
-      ...MODEL_SETTINGS.qwen,
       // Seconds; generous for a model swap.
       llmTimeoutMs: "180",
+      // An empty key keeps the stored one (none on a new run).
+      decisionProtocol: config.jev.key === "" ? "none" : "systemone",
+      decisionUrl: config.jev.url,
+      decisionModel: config.jev.model,
+      decisionKey: config.jev.key,
     },
-    tasks: { priority: "llm", title: "llm", hint: "open" },
+    tasks: {
+      priority: config.jev.key === "" ? "llm" : "decision",
+      title: "llm",
+      hint: "open",
+    },
     alvao: {
       url: `${config.alvaoUrl}/AlvaoRestApi/v1`,
       webUrl: config.alvaoUrl,
       portalUrl: config.portalUrl,
     },
-    search: {
-      embeddingsUrl: config.model.url,
-      embeddingsModel: config.model.embeddings,
-      embeddingsTimeoutMs: "60",
-    },
+    // Without the local model, the built-in search goes by words only.
+    search:
+      homeModel === "qwen"
+        ? {
+            embeddingsUrl: config.model.url,
+            embeddingsModel: config.model.embeddings,
+            embeddingsTimeoutMs: "60",
+          }
+        : { embeddingsUrl: "" },
   });
-  await switchModel(context, "qwen");
+  await switchModel(context, homeModel);
   return { stack, context };
 }
 
@@ -256,8 +291,8 @@ async function runEpisode(
   // Fresh data: plan #374631 exists (schválený) only after a reset.
   await deleteFaults();
   await fetch(`${config.chameleonApi}/admin-api/reset-db`, { method: "POST" });
-  if (model === "deepseek") {
-    await switchModel(context, "deepseek");
+  if (model !== homeModel) {
+    await switchModel(context, model);
   }
   const logStart = existsSync(files.reporterLog)
     ? statSync(files.reporterLog).size
@@ -340,8 +375,8 @@ async function runEpisode(
     await context.tracing.stop({ path: trace });
   }
   await page.close();
-  if (model === "deepseek") {
-    await switchModel(context, "qwen");
+  if (model !== homeModel) {
+    await switchModel(context, homeModel);
   }
   for (const check of failed) {
     const finding = {

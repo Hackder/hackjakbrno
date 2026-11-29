@@ -19,8 +19,8 @@ For each new signature below:
    - **test-script bug**: the nightly script itself is wrong (a selector, a wait, a wrong
      expectation);
    - **model quality**: the model's hint or title said the wrong thing (count it, don't fix it);
-   - **known limit**: no IRIS on this stack, priority by the LLM not the decision model, scene 2 is
-     text only.
+   - **known limit**: no IRIS on this stack, priority by the LLM not the decision model (when the
+     run has no `JEV_API_KEY`), scene 2 is text only.
 4. Real bugs only: make the smallest fix in your cwd (the `nightly-fixes` worktree, branched from
    origin/main). If `node_modules` is missing there, run `pnpm install --offline` first. One commit
    per fix; the message says what broke, the repro and the seed. Plain message, no co-authored or

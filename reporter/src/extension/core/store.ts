@@ -523,15 +523,21 @@ const ENGINE_KEY = "dictationEngine";
 
 // A missing or unknown stored value is the default.
 const StoredEngineSchema = EngineNameSchema.catch("whisper");
-void browser.storage.local.get(ENGINE_KEY).then((items) => {
-  setState({ engine: StoredEngineSchema.parse(items[ENGINE_KEY]) });
-});
-browser.storage.local.onChanged.addListener((changes) => {
-  const change = changes[ENGINE_KEY];
-  if (change !== undefined) {
-    setState({ engine: StoredEngineSchema.parse(change.newValue) });
-  }
-});
+// A page whose extension was reloaded keeps the default engine.
+if (extensionAlive()) {
+  browser.storage.local
+    .get(ENGINE_KEY)
+    .then((items) => {
+      setState({ engine: StoredEngineSchema.parse(items[ENGINE_KEY]) });
+    })
+    .catch(() => undefined);
+  browser.storage.local.onChanged.addListener((changes) => {
+    const change = changes[ENGINE_KEY];
+    if (change !== undefined) {
+      setState({ engine: StoredEngineSchema.parse(change.newValue) });
+    }
+  });
+}
 
 // Once the extension is reloaded under the page its storage throws; the
 // switch then stays as it is (the window says to refresh the page).

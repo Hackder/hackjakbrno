@@ -22,3 +22,9 @@ scratch/
 
 # nightly/: run output (data, logs, traces)
 nightly/out/
+
+# Hospital material (real NIS screenshots, the official RT manual): kept locally, not in the repository
+materials/*.PNG
+manuals/sonis-radioterapie-lekar.pdf
+reporter/mockups/navod-rt-zadosti.png
+reporter/mockups/suggestions/chameleon-chemo.png

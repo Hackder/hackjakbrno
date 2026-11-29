@@ -147,7 +147,10 @@ export default defineContentScript({
     // requests still in flight (a hang the user reports while it lasts),
     // as `network` events marked pending: added to the copy only, so a
     // later collection lists them again or their real outcome, and kept
-    // out of the metrics, where they are no outcome yet.
+    // out of the metrics, where they are no outcome yet. Asked to settle,
+    // it first waits (checking every 50 ms) for them to end, up to
+    // `settleMs`: a request answering right now is then in with its
+    // outcome, not as a hang.
     window.addEventListener("message", (event) => {
       const parsed = RecorderRequestSchema.safeParse(event.data);
       if (event.source !== window || !parsed.success) {
@@ -155,18 +158,29 @@ export default defineContentScript({
       }
       const request = parsed.data;
       switch (request.kind) {
-        case "collect":
-          window.postMessage(
-            collectResponse(request.requestId, [
-              ...segments.flatMap((segment) => segment.events),
-              ...(recording ? pendingRequests() : []).map((payload) => ({
-                type: EventType.Custom,
-                timestamp: payload.atMs,
-                data: { tag: "network", payload },
-              })),
-            ]),
-          );
+        case "collect": {
+          const { requestId, settleMs = 0 } = request;
+          const until = performance.now() + settleMs;
+          function answer() {
+            const pending = recording ? pendingRequests() : [];
+            if (pending.length > 0 && performance.now() < until) {
+              setTimeout(answer, 50);
+              return;
+            }
+            window.postMessage(
+              collectResponse(requestId, [
+                ...segments.flatMap((segment) => segment.events),
+                ...pending.map((payload) => ({
+                  type: EventType.Custom,
+                  timestamp: payload.atMs,
+                  data: { tag: "network", payload },
+                })),
+              ]),
+            );
+          }
+          answer();
           return;
+        }
         case "hold":
           if (request.on) {
             if (pinned === undefined && recording) {

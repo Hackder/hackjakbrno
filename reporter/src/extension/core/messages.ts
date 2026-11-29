@@ -12,13 +12,15 @@ import {
 const SOURCE = "hack-reporter";
 
 // Content script -> recorder: "collect" asks for the buffer (answered with
-// "events"); "hold" on keeps everything from now on (a report is open), off
-// goes back to the rolling buffer.
+// "events"; with `settleMs`, once the page's requests in flight have ended,
+// at most that much later); "hold" on keeps everything from now on (a
+// report is open), off goes back to the rolling buffer.
 export const RecorderRequestSchema = z.discriminatedUnion("kind", [
   z.object({
     source: z.literal(SOURCE),
     kind: z.literal("collect"),
     requestId: z.string(),
+    settleMs: z.number().optional(),
   }),
   z.object({
     source: z.literal(SOURCE),
@@ -36,8 +38,11 @@ export const CollectResponseSchema = z.object({
 });
 export type CollectResponse = z.infer<typeof CollectResponseSchema>;
 
-export function collectRequest(requestId: string): RecorderRequest {
-  return { source: SOURCE, kind: "collect", requestId };
+export function collectRequest(
+  requestId: string,
+  settleMs?: number,
+): RecorderRequest {
+  return { source: SOURCE, kind: "collect", requestId, settleMs };
 }
 
 export function holdRequest(on: boolean): RecorderRequest {

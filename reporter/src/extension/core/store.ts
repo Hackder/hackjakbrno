@@ -461,9 +461,16 @@ function scheduleHint() {
   }, HINT_PAUSE_MS);
 }
 
-// Asks for a suggestion with the recording as it is now and the user's
-// role's audiences; the previous request is aborted, and only the latest
-// one's answer is shown.
+/**
+ * How long the hint waits for the page's requests in flight: one answering
+ * as the window opens (the error the user reports) goes in with its
+ * outcome, not as a hang, which the server takes for a fault of the system.
+ */
+const HINT_SETTLE_MS = 1500;
+
+// Asks for a suggestion with the recording as it is now (requests in
+// flight settled) and the user's role's audiences; the previous request is
+// aborted, and only the latest one's answer is shown.
 async function askHint(request: Omit<HintRequest, "events" | "audiences">) {
   stopHint();
   const controller = new AbortController();
@@ -477,7 +484,7 @@ async function askHint(request: Omit<HintRequest, "events" | "audiences">) {
     previous = suggestion.previous;
   }
   setState({ suggestion: { status: "loading", previous } });
-  const { events } = await collectRecording();
+  const { events } = await collectRecording(HINT_SETTLE_MS);
   if (hintController !== controller) {
     return;
   }

@@ -59,8 +59,10 @@ function inViewport({ x, y, w, h }: Rect): Rect {
 }
 
 // Over the left menu and calendar, just above the dock, left of the grid.
+// Tall enough for the text box and a whole help suggestion (text, three
+// steps, the manual, "Pomohlo to?") without scrolling; fits a 768 px screen.
 function initialRect(): Rect {
-  const h = 560;
+  const h = 650;
   return inViewport({
     x: 8,
     y: window.innerHeight - DOCK_H - 8 - h,

@@ -38,8 +38,9 @@ export interface Recording {
 }
 
 // Asks the page-world recorder for its buffer (a held one grows); an empty recording when it
-// does not answer (the recorder is missing on this page).
-export async function collectRecording(): Promise<Recording> {
+// does not answer (the recorder is missing on this page). `settleMs`: once
+// the page's requests in flight have ended, waiting at most that long.
+export async function collectRecording(settleMs = 0): Promise<Recording> {
   const requestId = crypto.randomUUID();
   const events = await new Promise<ReportInput["events"]>((resolve) => {
     function onMessage(event: MessageEvent) {
@@ -58,9 +59,9 @@ export async function collectRecording(): Promise<Recording> {
       clearTimeout(timeout);
       resolve(result);
     }
-    const timeout = setTimeout(() => finish([]), 3000);
+    const timeout = setTimeout(() => finish([]), 3000 + settleMs);
     window.addEventListener("message", onMessage);
-    window.postMessage(collectRequest(requestId));
+    window.postMessage(collectRequest(requestId, settleMs));
   });
   return {
     events,

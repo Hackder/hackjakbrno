@@ -341,7 +341,7 @@ kbd {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-height: 0;
   padding: 16px;
   overflow: auto;
@@ -362,11 +362,12 @@ kbd {
 }
 /* The text box's height follows the window's (resized only by the user),
    never what is under it: the suggestion coming, changing or going leaves
-   it where it is, and the body scrolls or keeps space free at the bottom. */
+   it where it is, and the body scrolls or keeps space free at the bottom.
+   Four lines at the default size (Window.tsx), so the suggestion fits under it. */
 textarea {
   flex: none;
   width: 100%;
-  height: max(96px, 30cqh);
+  height: max(96px, 15cqh);
   margin: 0;
   padding: 8px;
   border: 1px solid #a9b0c0;
@@ -517,8 +518,8 @@ a.btn {
 .suggest {
   display: grid;
   flex: none;
-  gap: 12px;
-  padding-top: 14px;
+  gap: 10px;
+  padding-top: 12px;
   border-top: 1px solid var(--line);
 }
 .suggest__head {
@@ -612,7 +613,7 @@ a.btn {
 /* The answer fades in where the shape was; no movement, no size change. */
 .answer {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   animation: answer-in 200ms ease-out both;
 }
 @keyframes answer-in {
@@ -731,7 +732,6 @@ a.btn {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding-top: 4px;
   font-size: 13px;
 }
 .helped__q {
@@ -1192,7 +1192,7 @@ mark {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-top: -8px;
+  margin-top: -4px;
 }
 .dictation__button[aria-pressed="true"] {
   color: #b3261e;

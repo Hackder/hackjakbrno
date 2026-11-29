@@ -2,6 +2,7 @@ packages:
   - alvao
   - chameleon
   - reporter
+  - nightly
 
 # Supply-chain hardening. A malicious release is usually caught and pulled
 # within days, so refuse anything published less than 14 days ago.

@@ -19,3 +19,6 @@ scratch/
 .claude/settings.local.json
 .claude/skills/phi
 .claude/worktrees/
+
+# nightly/: run output (data, logs, traces)
+nightly/out/

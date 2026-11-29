@@ -1,0 +1,45 @@
+// The run's fixed facts: where everything listens, which model, how long
+// to wait. The only module that reads the process environment.
+
+// oxlint-disable-next-line no-restricted-properties -- this is the env module
+const env = process.env;
+
+/** What the started apps inherit. */
+export const processEnv = env;
+
+/** Ollama's OpenAI-compatible API: the one place the model host is set. */
+const ollamaUrl = env.OLLAMA_URL ?? "http://100.95.134.81:11434/v1";
+
+export const config = {
+  chameleonUrl: "http://localhost:5173",
+  chameleonApi: "http://localhost:5180",
+  portalUrl: "http://127.0.0.1:5190",
+  /** The run's own fake ALVAO: tests never file into the shared one on 5191. */
+  alvaoUrl: "http://localhost:5291",
+  /** The fake ALVAO's application account (HTTP Basic). */
+  alvaoAuth: `Basic ${btoa("reporter:reporter")}`,
+  /** Fixed by the apps (the extension knows only 5173 and 5190). */
+  ports: [
+    { port: 5173, app: "Chameleon (Vite)" },
+    { port: 5180, app: "Chameleon API" },
+    { port: 5190, app: "reporter portal" },
+    { port: 5291, app: "nightly's own fake ALVAO" },
+  ],
+  model: { url: ollamaUrl, llm: "qwen3:8b", embeddings: "bge-m3" },
+  /** For later DeepSeek episodes; never logged. */
+  deepseekKey: env.DEEPSEEK_API_KEY ?? "",
+  headed: env.HEADED === "1",
+  // Generous: a model swap between qwen3 and bge-m3 takes tens of seconds.
+  timeouts: {
+    /** A server coming up (the reporter's start pushes its schema first). */
+    healthMs: 180_000,
+    /** One click or a screen appearing. */
+    stepMs: 30_000,
+    /** The automatic hint after the report window opens. */
+    hintMs: 240_000,
+    /** Odeslat until the ALVAO number shows. */
+    sendMs: 120_000,
+    /** The model's title and priority showing in the portal. */
+    triageMs: 240_000,
+  },
+};

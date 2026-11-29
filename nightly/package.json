@@ -1,0 +1,14 @@
+{
+  "name": "@hack/nightly",
+  "private": true,
+  "type": "module",
+  "description": "Overnight demo rehearsal: Playwright clicks the pitch demo many times against a run-only stack and records what broke.",
+  "scripts": {
+    "start": "node src/run.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "playwright": "1.65.1",
+    "zod": "4.6.7"
+  }
+}

@@ -481,10 +481,10 @@ rocket("report-replay", {
       const marks = moments.map((moment) => {
         const left = `${total > 0 ? (moment.at / total) * 100 : 0}%`;
         if (moment.kind === "click") {
-          // Clicks are context, not findings: a faint tick on the track.
+          // Clicks are context, not findings: a thin black tick on the track.
           const tick = document.createElement("span");
           tick.className =
-            "bg-fg-3/40 pointer-events-none absolute top-[1.125rem] h-2 w-px";
+            "pointer-events-none absolute top-[1.125rem] h-2 w-0.5 bg-[#000]";
           tick.style.left = left;
           return tick;
         }

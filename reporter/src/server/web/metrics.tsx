@@ -140,11 +140,11 @@ function clockTime(instant: Temporal.Instant): string {
 
 /** What IT calls the NIS instances (page origins); others show their host. */
 const INSTANCE_NAMES = new Map([
-  ["http://localhost:5173", "Chameleon A"],
-  ["http://127.0.0.1:5173", "Chameleon B"],
+  ["http://localhost:5173", "chameleon-a.nis.mou.cz"],
+  ["http://127.0.0.1:5173", "chameleon-b.nis.mou.cz"],
 ]);
 
-function instanceName(instance: string | null): string {
+export function instanceName(instance: string | null): string {
   return instance === null
     ? "Neznámá instance"
     : (INSTANCE_NAMES.get(instance) ?? URL.parse(instance)?.host ?? instance);

@@ -27,7 +27,7 @@ import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { percent, Shares } from "./components/shares.tsx";
 import { Thumbnails } from "./components/thumbnails.tsx";
 import { LivePage } from "./layout.tsx";
-import { metricsUrl } from "./metrics.tsx";
+import { instanceName, metricsUrl } from "./metrics.tsx";
 import { Replay } from "./replay.tsx";
 import type { ReportsFilter } from "./session.ts";
 
@@ -150,9 +150,9 @@ function duration(ms: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
-/** The NIS instance a report came from: its page's host. */
-function hostOf(url: string): string {
-  return URL.parse(url)?.host ?? url;
+/** The NIS instance a report came from, by the name IT uses for it. */
+function instanceOf(url: string): string {
+  return instanceName(URL.parse(url)?.origin ?? null);
 }
 
 function screenOf(report: Report): string {
@@ -218,8 +218,8 @@ function priorityStatus(
   }
   if (report.triageStatus === "done" && report.suggestedPriority !== null) {
     return {
-      label: `Priorita: ${report.suggestedPriority} · návrh modelu`,
-      why: `Návrh modelu. ${onis}`,
+      label: `Priorita: ${report.suggestedPriority}`,
+      why: onis,
       icon: "sparkle",
     };
   }
@@ -267,7 +267,7 @@ function ReportRow({
             <Icon icon="browser" aria-hidden="true" />
             <span class="truncate">{screenOf(report)}</span>
           </span>
-          <span class="max-md:hidden">{hostOf(report.pageUrl)}</span>
+          <span class="max-md:hidden">{instanceOf(report.pageUrl)}</span>
           <span class="max-md:hidden">{deviceLabel(report.userAgent)}</span>
           {report.ticketId !== null &&
             (alvaoWebUrl === "" ? (
@@ -770,6 +770,7 @@ export function ReportPage({
                   <span class="tabular-nums">{report.id}</span>
                 </Fact>
                 <Fact label="Obrazovka">{screenOf(report)}</Fact>
+                <Fact label="Instance">{instanceOf(report.pageUrl)}</Fact>
                 <Fact label="Adresa">
                   <a
                     href={report.pageUrl}

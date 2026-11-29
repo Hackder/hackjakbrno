@@ -1,7 +1,7 @@
 import type { Client } from "@libsql/client";
 import type { Settings } from "../settings.ts";
 import { builtinBackend, openAiEmbedder } from "./builtin.ts";
-import { irisBackend, irisConnection } from "./iris.ts";
+import { irisBackend } from "./iris.ts";
 import type { Backend, Kind } from "./kinds.ts";
 
 // Search: one interface (kinds.ts), two backends (Nastavení → Vyhledávání,
@@ -18,14 +18,17 @@ import type { Backend, Kind } from "./kinds.ts";
  */
 const IRIS_KINDS = new Set<Kind>(["report", "document_chunk"]);
 
-/** The backend that holds `kind` under these settings (built in: `client`). */
+/**
+ * The backend that holds `kind` under these settings (built in: `client`;
+ * IRIS on its own connection, Nastavení → InterSystems IRIS).
+ */
 export function searchBackend(
-  settings: Settings["search"],
+  { search, iris }: Pick<Settings, "search" | "iris">,
   client: Client,
   kind: Kind,
 ): Backend {
-  if (settings.backend === "iris" && IRIS_KINDS.has(kind)) {
-    return irisBackend(irisConnection(settings));
+  if (search.backend === "iris" && IRIS_KINDS.has(kind)) {
+    return irisBackend(iris);
   }
-  return builtinBackend(client, openAiEmbedder(settings));
+  return builtinBackend(client, openAiEmbedder(search));
 }

@@ -3,11 +3,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { z } from "zod/v4";
 import { env } from "./env.ts";
-import {
-  type IrisConnection,
-  irisConnection,
-  irisQuery,
-} from "./search/iris.ts";
+import { type IrisConnection, irisQuery } from "./search/iris.ts";
 import type { Settings } from "./settings.ts";
 import { exhaustiveCheck } from "./utils.ts";
 
@@ -81,12 +77,12 @@ const DEFAULT_FOLDER = join(
 
 /**
  * The store the settings choose; read the settings at use time. IRIS is
- * reached on the search's connection (Vyhledávání → IRIS).
+ * reached on its own connection (Nastavení → InterSystems IRIS).
  */
 export function objectStore({
   storage,
-  search,
-}: Pick<Settings, "storage" | "search">): ObjectStore {
+  iris,
+}: Pick<Settings, "storage" | "iris">): ObjectStore {
   switch (storage.backend) {
     case "folder":
       return folderStore(
@@ -95,7 +91,7 @@ export function objectStore({
     case "s3":
       return s3Store(storage);
     case "iris":
-      return irisStore(irisConnection(search));
+      return irisStore(iris);
     default:
       return exhaustiveCheck(storage.backend);
   }

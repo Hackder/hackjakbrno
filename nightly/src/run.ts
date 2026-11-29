@@ -17,10 +17,12 @@ import { type BrowserContext, chromium } from "playwright";
 import { assertKeys, config } from "./config.ts";
 import {
   type Check,
+  chemoPortalScene,
   chemoScene,
   deleteFaults,
   type Episode,
   errorScene,
+  firstOpenScene,
   portalScene,
   record,
   seededRandom,
@@ -223,6 +225,10 @@ async function runEpisode(context: BrowserContext, seed: number) {
   const extra = seededRandom(seed ^ 0x5bd1e995);
   const explore = extra() < 0.04;
   const settings = extra() < 0.2;
+  // Half the demos end scene 1 as the pitch does (Nepomohlo, Odeslat); a
+  // quarter of episodes first open the window right after a page load.
+  const chemoSend = !probe && extra() < 0.5;
+  const firstOpen = extra() < 0.25;
   let kind: Episode["kind"] = probe ? "probe" : "demo";
   if (explore) {
     kind = "explore";
@@ -236,18 +242,18 @@ async function runEpisode(context: BrowserContext, seed: number) {
     checks: [],
     timings: {},
     odd: [],
-    earlierErrorReports: done.filter((line) =>
-      line.checks.some(
-        (check) => check.name === "error.alvao-number" && check.pass,
-      ),
-    ).length,
+    earlierErrorReports: sentBefore("error"),
+    earlierChemoReports: sentBefore("chemo"),
+    chemoSend,
   };
   await page.goto(config.chameleonUrl);
   await page.locator("hack-reporter-ui").waitFor({ state: "attached" });
   const scenes = explore
     ? [exploreScene, portalScene]
     : [
+        ...(firstOpen ? [firstOpenScene] : []),
         chemoScene,
+        chemoPortalScene,
         errorScene,
         portalScene,
         ...(settings ? [settingsScene] : []),
@@ -310,11 +316,23 @@ async function runEpisode(context: BrowserContext, seed: number) {
       startedAt.until(Temporal.Now.instant()).total("milliseconds"),
     ),
     /** DeepSeek calls: each hint, then a sent report's title (Jev sets the priority). */
-    modelCalls: hints + (episode.sent === undefined ? 0 : 1),
+    modelCalls:
+      hints +
+      (episode.sent === undefined ? 0 : 1) +
+      (episode.chemoSent === undefined ? 0 : 1),
     pass: failed.length === 0,
     checks: episode.checks,
     timings: episode.timings,
   };
+}
+
+/** Reports `scene` sent with a ticket in the run's earlier episodes. */
+function sentBefore(scene: "chemo" | "error"): number {
+  return done.filter((line) =>
+    line.checks.some(
+      (check) => check.name === `${scene}.alvao-number` && check.pass,
+    ),
+  ).length;
 }
 
 /**

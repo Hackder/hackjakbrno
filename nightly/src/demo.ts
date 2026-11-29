@@ -40,20 +40,29 @@ export interface Episode {
   odd: OddKind[];
   /** Reports scene 2 sent with a ticket in this run's earlier episodes. */
   earlierErrorReports: number;
+  /** The same for scene 1's sent reports (`chemoSend`). */
+  earlierChemoReports: number;
+  /** Scene 1 ends as the pitch does: Nepomohlo, Odeslat (else Vyřešeno, close). */
+  chemoSend: boolean;
+  /** What scene 1 sent (`chemoSend`), for its portal detail. */
+  chemoSent?: Sent;
   /** What scene 2 (or exploring) sent, for the portal and ALVAO. */
-  sent?: {
-    ticket: string;
-    /** When the ticket number showed. */
-    at: Temporal.Instant;
-    message: string;
-    /** Whether Chameleon's header showed a patient when it was sent. */
-    patient: boolean;
-    /**
-     * "error": scene 2, its 500 and Varování in the recording, the report
-     * text only (no patient, no attachment).
-     */
-    scene: "error" | "explore";
-  };
+  sent?: Sent;
+}
+
+/** A sent report with its ticket. */
+export interface Sent {
+  ticket: string;
+  /** When the ticket number showed. */
+  at: Temporal.Instant;
+  message: string;
+  /** Whether Chameleon's header showed a patient when it was sent. */
+  patient: boolean;
+  /**
+   * "error": scene 2, its 500 and Varování in the recording, the report
+   * text only (no patient, no attachment). "chemo": scene 1, its 422.
+   */
+  scene: "chemo" | "error" | "explore";
 }
 
 /** A seeded generator in [0, 1) (mulberry32), so an episode can be replayed. */
@@ -448,7 +457,28 @@ export async function chemoScene(episode: Episode): Promise<void> {
   await sleep(Math.max(0, docsMs - elapsedMs(docsStart)));
   await click(episode, ui.getByRole("tab", { name: "Nahlásit problém" }));
 
-  // Pomohlo to? → Vyřešeno, then close: a solved report closes without asking.
+  // Pomohlo to? → Nepomohlo and Odeslat, as the pitch ends; or Vyřešeno,
+  // then close: a solved report closes without asking.
+  if (episode.chemoSend) {
+    await click(
+      episode,
+      ui.locator(".helped button", { hasText: "Nepomohlo" }),
+    );
+    const asked = await ui
+      .locator(".helped__done", { hasText: "Odešlete hlášení" })
+      .waitFor({ timeout: config.timeouts.stepMs })
+      .then(
+        () => true,
+        () => false,
+      );
+    record(episode, "chemo.not-helped", asked, "Nepomohlo → send asked");
+    episode.chemoSent = await sendReport(episode, "chemo");
+    await ui
+      .locator("section.window")
+      .waitFor({ state: "hidden", timeout: config.timeouts.stepMs });
+    await leavePlan(episode);
+    return;
+  }
   const solved = ui.locator(".helped button", { hasText: "Vyřešeno" });
   if ((await solved.count()) === 0) {
     record(episode, "chemo.helped", false, "no 'Pomohlo to?' under the hint");
@@ -482,8 +512,12 @@ export async function chemoScene(episode: Episode): Promise<void> {
     closed && !asked,
     asked ? "closing asked to discard" : `window hidden: ${String(closed)}`,
   );
+  await leavePlan(episode);
+}
 
-  // Leave the edit window without saving, for the next scene.
+/** Leaves scene 1's edit window without saving, for the next scene. */
+async function leavePlan(episode: Episode): Promise<void> {
+  const { page } = episode;
   await click(episode, page.locator(".warning-dialog__ok"));
   await click(
     episode,
@@ -606,29 +640,43 @@ export async function errorScene(episode: Episode): Promise<void> {
     clean && steps === 0,
     `${String(steps)} steps: ${hintText}`,
   );
-  await sendReport(episode, "error");
+  episode.sent = await sendReport(episode, "error");
 
   // Dismiss the warning, end the fault.
   await click(episode, page.locator(".warning-dialog__ok"));
   await deleteFaults();
 }
 
+const CEKARNA_MESSAGES = [
+  "Nejde změnit stav pacienta",
+  "Čekárna hlásí chybu serveru",
+  "Stav ošetření nejde uložit",
+];
+/** What the user types per scene. */
+const MESSAGES = {
+  chemo: [
+    "Nejde verifikovat plán",
+    "Verifikace chemoterapie hlásí chybu",
+    "Plán nejde verifikovat",
+  ],
+  error: CEKARNA_MESSAGES,
+  explore: CEKARNA_MESSAGES,
+} satisfies Record<Sent["scene"], string[]>;
+
 /**
  * In the open report window: a short message, Odeslat, the ALVAO number
- * (check `<scene>.alvao-number`), then Zavřít.
+ * (check `<scene>.alvao-number`), then Zavřít. Returns what was sent when
+ * a ticket number showed.
  */
 export async function sendReport(
   episode: Episode,
-  scene: "error" | "explore",
-): Promise<void> {
+  scene: Sent["scene"],
+): Promise<Sent | undefined> {
   const { page } = episode;
   const ui = reporter(page);
+  const messages = MESSAGES[scene];
   const message =
-    [
-      "Nejde změnit stav pacienta",
-      "Čekárna hlásí chybu serveru",
-      "Stav ošetření nejde uložit",
-    ][Math.floor(episode.random() * 3)] ?? "Chyba v čekárně";
+    messages[Math.floor(episode.random() * messages.length)] ?? "Chyba";
   const text = ui.locator("textarea");
   await click(episode, text, [...ODD_KINDS, "reopen"]);
   await text.pressSequentially(message, { delay: 50 });
@@ -648,20 +696,20 @@ export async function sendReport(
   const numberText = await number.innerText();
   const ticket = /T\d+SD/.exec(numberText)?.[0];
   record(episode, `${scene}.alvao-number`, ticket !== undefined, numberText);
-  if (ticket !== undefined) {
-    const patient = (await page.locator(".header__name").innerText()).trim();
-    episode.sent = {
-      ticket,
-      at: shownAt,
-      message,
-      patient: patient !== "Bez pacienta",
-      scene,
-    };
-  }
+  const patient = (await page.locator(".header__name").innerText()).trim();
   await click(
     episode,
     ui.locator(".actions button.btn--green", { hasText: "Zavřít" }),
   );
+  return ticket === undefined
+    ? undefined
+    : {
+        ticket,
+        at: shownAt,
+        message,
+        patient: patient !== "Bez pacienta",
+        scene,
+      };
 }
 
 const FaultsSchema = z.object({
@@ -700,6 +748,165 @@ async function alvao<T>(path: string, schema: z.ZodType<T>): Promise<T> {
   return schema.parse(await response.json());
 }
 
+/**
+ * Opens the portal's list, finds the report with `ticket` (check
+ * `<prefix>.in-list`), then its detail; returns its id when listed.
+ */
+async function openPortalReport(
+  episode: Episode,
+  page: Page,
+  { ticket, prefix }: { ticket: string; prefix: string },
+): Promise<string | undefined> {
+  await page.goto(config.portalUrl);
+  const row = page.locator('[id^="report-"]', { hasText: ticket });
+  const listed = await row
+    .first()
+    .waitFor({ timeout: config.timeouts.stepMs })
+    .then(
+      () => true,
+      () => false,
+    );
+  record(episode, `${prefix}.in-list`, listed, ticket);
+  if (!listed) {
+    return undefined;
+  }
+  const reportId = ((await row.first().getAttribute("id")) ?? "").replace(
+    "report-",
+    "",
+  );
+  await pause(episode);
+  await page.goto(`${config.portalUrl}/reports/${reportId}`);
+  return reportId;
+}
+
+/** Plays the detail's replay (check `<prefix>.replay-plays`); returns its moments' text. */
+async function playReplay(
+  episode: Episode,
+  page: Page,
+  { reportId, prefix }: { reportId: string; prefix: string },
+): Promise<string> {
+  await click(episode, page.locator("#replay-play"));
+  const played = await page
+    .locator("#replay-time")
+    .filter({ hasNotText: /^0:00$/ })
+    .waitFor({ timeout: 15_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  record(episode, `${prefix}.replay-plays`, played, `report ${reportId}`);
+  return page.locator("#replay-events").innerText();
+}
+
+/**
+ * Deduplication: the detail lists an earlier report of the same error as
+ * "stejná chyba" (Podobná hlášení), check `<prefix>.same-error`. Indexing is
+ * asynchronous: reload until it shows.
+ */
+async function checkSameError(
+  episode: Episode,
+  page: Page,
+  sent: Sent,
+  earlier: number,
+  prefix: string,
+): Promise<void> {
+  if (earlier === 0) {
+    console.log(`  SKIP ${prefix}.same-error: no earlier ${sent.scene} report`);
+    return;
+  }
+  const same = page.getByText("stejná chyba", { exact: true });
+  const deadline = Temporal.Now.instant().add({
+    milliseconds: config.timeouts.sameErrorMs,
+  });
+  let count = 0;
+  for (;;) {
+    count = await same.count();
+    if (
+      count > 0 ||
+      Temporal.Instant.compare(Temporal.Now.instant(), deadline) > 0
+    ) {
+      break;
+    }
+    await sleep(5000);
+    await page.reload();
+  }
+  const afterMs = elapsedMs(sent.at);
+  const badges = await page
+    .getByText(/^(stejná chyba|podobná chyba|podobný popis)/)
+    .allInnerTexts();
+  record(
+    episode,
+    `${prefix}.same-error`,
+    count > 0,
+    `${String(count)} of ${String(earlier)} earlier ${sent.scene} reports as "stejná chyba", ${String(afterMs)} ms after the ticket number; listed: ${badges.length === 0 ? "none" : badges.join(" | ")}`,
+  );
+}
+
+/**
+ * Scene 1's sent report on the portal (`chemoSend`): its detail plays the
+ * replay, lists the failed 422, has the NIS context and, once an earlier
+ * one exists, at least one "stejná chyba".
+ */
+export async function chemoPortalScene(episode: Episode): Promise<void> {
+  const sent = episode.chemoSent;
+  if (sent === undefined) {
+    return;
+  }
+  const page = await episode.context.newPage();
+  try {
+    const reportId = await openPortalReport(episode, page, {
+      ticket: sent.ticket,
+      prefix: "chemo.portal",
+    });
+    if (reportId === undefined) {
+      return;
+    }
+    const moments = await playReplay(episode, page, {
+      reportId,
+      prefix: "chemo.portal",
+    });
+    record(
+      episode,
+      "chemo.portal-failed-request",
+      /\b(GET|PUT|POST|PATCH|DELETE) 422\b/.test(moments),
+      moments.replaceAll("\n", " "),
+    );
+    const context = (
+      await page
+        .locator("h2", { hasText: "Kontext" })
+        .locator("xpath=following-sibling::dl")
+        .innerText()
+    ).replaceAll("\n", " ");
+    const facts = {
+      "NIS user": /uživatel NIS \S/,
+      role: /role \S/,
+      department: /oddělení \S/,
+      patient: /Pacient .*Hukill/i,
+      "NIS version": /Verze NIS \S/,
+    };
+    const missing = Object.entries(facts)
+      .filter(([, pattern]) => !pattern.test(context))
+      .map(([name]) => name);
+    record(
+      episode,
+      "chemo.portal-context",
+      missing.length === 0,
+      missing.length === 0
+        ? context
+        : `missing ${missing.join(", ")}: ${context}`,
+    );
+    await checkSameError(
+      episode,
+      page,
+      sent,
+      episode.earlierChemoReports,
+      "chemo.portal",
+    );
+  } finally {
+    await page.close();
+  }
+}
+
 /** Scene 3: the report in the portal, then its ticket in ALVAO (page and API). */
 export async function portalScene(episode: Episode): Promise<void> {
   const { sent } = episode;
@@ -715,38 +922,18 @@ export async function portalScene(episode: Episode): Promise<void> {
   const page = await episode.context.newPage();
   try {
     // The list, then the report's detail.
-    await page.goto(config.portalUrl);
-    const row = page.locator('[id^="report-"]', { hasText: sent.ticket });
-    const listed = await row
-      .first()
-      .waitFor({ timeout: config.timeouts.stepMs })
-      .then(
-        () => true,
-        () => false,
-      );
-    record(episode, "portal.in-list", listed, sent.ticket);
-    if (!listed) {
+    const reportId = await openPortalReport(episode, page, {
+      ticket: sent.ticket,
+      prefix: "portal",
+    });
+    if (reportId === undefined) {
       return;
     }
-    const reportId = ((await row.first().getAttribute("id")) ?? "").replace(
-      "report-",
-      "",
-    );
-    await pause(episode);
-    await page.goto(`${config.portalUrl}/reports/${reportId}`);
-
     // The replay plays; the failed request and an error are in its moments.
-    await click(episode, page.locator("#replay-play"));
-    const played = await page
-      .locator("#replay-time")
-      .filter({ hasNotText: /^0:00$/ })
-      .waitFor({ timeout: 15_000 })
-      .then(
-        () => true,
-        () => false,
-      );
-    record(episode, "portal.replay-plays", played, `report ${reportId}`);
-    const moments = await page.locator("#replay-events").innerText();
+    const moments = await playReplay(episode, page, {
+      reportId,
+      prefix: "portal",
+    });
     const events = await page.request.get(
       `${config.portalUrl}/reports/${reportId}/events`,
     );
@@ -812,37 +999,14 @@ export async function portalScene(episode: Episode): Promise<void> {
       `the model's suggestion: ${priority}`,
     );
 
-    // Deduplication: scene 2's report again lists an earlier one as
-    // "stejná chyba" (Podobná hlášení), once that one exists. Indexing is
-    // asynchronous: reload until it shows.
-    if (sent.scene === "error" && episode.earlierErrorReports === 0) {
-      console.log("  SKIP portal.same-error: no earlier scene-2 report");
-    } else if (sent.scene === "error") {
-      const same = page.getByText("stejná chyba", { exact: true });
-      const sameDeadline = Temporal.Now.instant().add({
-        milliseconds: config.timeouts.sameErrorMs,
-      });
-      let count = 0;
-      for (;;) {
-        count = await same.count();
-        if (
-          count > 0 ||
-          Temporal.Instant.compare(Temporal.Now.instant(), sameDeadline) > 0
-        ) {
-          break;
-        }
-        await sleep(5000);
-        await page.reload();
-      }
-      const afterMs = elapsedMs(sent.at);
-      const badges = await page
-        .getByText(/^(stejná chyba|podobná chyba|podobný popis)/)
-        .allInnerTexts();
-      record(
+    // Deduplication: scene 2's report lists an earlier one.
+    if (sent.scene === "error") {
+      await checkSameError(
         episode,
-        "portal.same-error",
-        count > 0,
-        `${String(count)} of ${String(episode.earlierErrorReports)} earlier scene-2 reports as "stejná chyba", ${String(afterMs)} ms after the ticket number; listed: ${badges.length === 0 ? "none" : badges.join(" | ")}`,
+        page,
+        sent,
+        episode.earlierErrorReports,
+        "portal",
       );
     }
 
@@ -983,4 +1147,48 @@ export async function settingsScene(episode: Episode): Promise<void> {
   } finally {
     await page.close();
   }
+}
+
+/**
+ * The report window opened within about a second of a page load: the
+ * form, and no "Rozšíření neodpovídá" once its hint settles.
+ */
+export async function firstOpenScene(episode: Episode): Promise<void> {
+  const { page } = episode;
+  const ui = reporter(page);
+  await page.reload();
+  const loaded = Temporal.Now.instant();
+  await ui
+    .locator("button.mark")
+    .hover({ force: true, timeout: config.timeouts.stepMs });
+  await ui
+    .locator("button.dock-entry--primary")
+    .click({ timeout: config.timeouts.stepMs });
+  const opened = Temporal.Now.instant();
+  const openedMs = Math.round(loaded.until(opened).total("milliseconds"));
+  const form = await ui
+    .locator("section.window textarea")
+    .waitFor({ timeout: config.timeouts.stepMs })
+    .then(
+      () => true,
+      () => false,
+    );
+  await settledHint(episode, opened, "hintFirstOpenMs").catch(() => "");
+  const broken = (await ui.getByText("Rozšíření neodpovídá").count()) > 0;
+  record(
+    episode,
+    "first-open.form",
+    form && !broken,
+    `opened ${String(openedMs)} ms after the load; form ${form ? "shown" : "missing"}${broken ? ', "Rozšíření neodpovídá" shown' : ""}`,
+  );
+  await ui.locator("button.titlebar__close").click({
+    timeout: config.timeouts.stepMs,
+  });
+  const discard = ui.getByRole("button", { name: "Zahodit" });
+  if (await discard.isVisible()) {
+    await discard.click();
+  }
+  await ui
+    .locator("section.window")
+    .waitFor({ state: "hidden", timeout: config.timeouts.stepMs });
 }

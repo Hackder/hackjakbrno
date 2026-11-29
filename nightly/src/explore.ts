@@ -101,7 +101,7 @@ export async function exploreScene(episode: Episode): Promise<void> {
   }
   const opened = await openReport(episode);
   await settledHint(episode, opened, "hint3Ms");
-  await sendReport(episode, "explore");
+  episode.sent = await sendReport(episode, "explore");
   page.off("pageerror", onError);
   page.off("response", onResponse);
   record(

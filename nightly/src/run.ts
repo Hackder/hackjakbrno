@@ -13,9 +13,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
 import { type BrowserContext, chromium } from "playwright";
-import { z } from "zod/v4";
 
-import { config } from "./config.ts";
+import { assertKeys, config } from "./config.ts";
 import {
   type Check,
   chemoScene,
@@ -37,13 +36,13 @@ import { type EpisodeLine, EpisodeSchema, readLines } from "./status.ts";
 // a failed episode keeps a screenshot and a trace. While <run>/PAUSE
 // exists, between episodes, the stack is down (the ports are free for a
 // replay) and <run>/PAUSED says so. A restart with --run-dir continues the
-// run: its episodes, its DeepSeek calls. With --model deepseek every
-// episode and the portal between them use DeepSeek (nothing local: search
-// by words only), and the run stops once the budget is spent.
+// run: its episodes, its DeepSeek calls. The portal's LLM is DeepSeek, its
+// priority Jev, as on the demo portal (search by words only); the run stops
+// once the DeepSeek budget is spent.
 //
 //   node src/run.ts [--run-dir DIR] [--hours H] [--episodes N] [--seed S]
-//     [--deepseek-budget CALLS] [--model qwen|deepseek]
-//   node src/run.ts --replay SEED [--model qwen|deepseek] [--headed]
+//     [--deepseek-budget CALLS]
+//   node src/run.ts --replay SEED [--headed]
 
 const { values } = parseArgs({
   options: {
@@ -52,8 +51,7 @@ const { values } = parseArgs({
     episodes: { type: "string" },
     seed: { type: "string" },
     replay: { type: "string" },
-    model: { type: "string" },
-    "deepseek-budget": { type: "string", default: "100" },
+    "deepseek-budget": { type: "string", default: "5000" },
     headed: { type: "boolean", default: false },
   },
 });
@@ -65,25 +63,7 @@ const hours = Number(
 const firstSeed =
   replay ?? Number(values.seed ?? Math.floor(Math.random() * 1_000_000_000));
 const budget = Number(values["deepseek-budget"]);
-/** What the portal's model section gets per model. The key only ever goes to the portal. */
-const MODEL_SETTINGS = {
-  qwen: { llmUrl: config.model.url, llmModel: config.model.llm },
-  deepseek: {
-    llmUrl: config.deepseek.url,
-    llmModel: config.deepseek.llm,
-    llmKey: config.deepseek.key,
-  },
-};
-type ModelName = keyof typeof MODEL_SETTINGS;
-const forcedModel =
-  values.model === undefined
-    ? undefined
-    : z.enum(["qwen", "deepseek"]).parse(values.model);
-if (forcedModel === "deepseek" && config.deepseek.key === "") {
-  throw new Error("--model deepseek needs DEEPSEEK_API_KEY");
-}
-/** The portal's model between episodes: the forced one, else qwen (nothing local with deepseek). */
-const homeModel: ModelName = forcedModel ?? "qwen";
+assertKeys();
 
 const stamp = Temporal.Now.plainDateTimeISO()
   .round("second")
@@ -119,7 +99,7 @@ process.once("exit", () => rmSync(profile, { recursive: true, force: true }));
 // durations and DeepSeek calls.
 const done: EpisodeLine[] = readLines(files.episodes, EpisodeSchema);
 console.log(
-  `Run ${out}: first seed ${String(firstSeed)}, ${String(done.length)} episodes before, DeepSeek ${config.deepseek.key === "" ? "off (no DEEPSEEK_API_KEY)" : `${forcedModel === "deepseek" ? "every episode, " : ""}budget ${String(budget)} calls`}, priority by ${config.jev.key === "" ? "the LLM (no JEV_API_KEY)" : "Jev"}`,
+  `Run ${out}: first seed ${String(firstSeed)}, ${String(done.length)} episodes before, DeepSeek budget ${String(budget)} calls`,
 );
 if (budgetSpent()) {
   console.log("DeepSeek budget spent: nothing to run");
@@ -155,70 +135,20 @@ for (
     break;
   }
   const seed = firstSeed + index;
-  const model = chooseModel();
-  console.log(
-    `Episode ${String(done.length + 1)}, seed ${String(seed)}, ${model}`,
-  );
-  const line = await runEpisode(session.context, seed, model);
+  console.log(`Episode ${String(done.length + 1)}, seed ${String(seed)}`);
+  const line = await runEpisode(session.context, seed);
   done.push(line);
   appendFileSync(files.episodes, `${JSON.stringify(line)}\n`);
 }
 await session.context.close();
 process.exit(0);
 
-/** DeepSeek calls the run's episodes made. */
-function deepseekCalls(): number {
-  return done
-    .filter((episode) => episode.model === "deepseek")
-    .reduce((sum, episode) => sum + episode.modelCalls, 0);
-}
-
-/** Only for a forced deepseek: the mixed run falls back to qwen instead. */
+/** Whether the run's episodes made the DeepSeek calls the budget allows. */
 function budgetSpent(): boolean {
-  return forcedModel === "deepseek" && deepseekCalls() >= budget;
+  return done.reduce((sum, episode) => sum + episode.modelCalls, 0) >= budget;
 }
 
-/**
- * DeepSeek with about the chance that spends its remaining calls evenly
- * over the hours left, never past the budget; qwen otherwise.
- */
-function chooseModel(): ModelName {
-  if (forcedModel !== undefined) {
-    return forcedModel;
-  }
-  if (config.deepseek.key === "") {
-    return "qwen";
-  }
-  function mean(numbers: number[], fallback: number) {
-    return numbers.length === 0
-      ? fallback
-      : numbers.reduce((sum, value) => sum + value, 0) / numbers.length;
-  }
-  const deepseek = done.filter((episode) => episode.model === "deepseek");
-  const left = budget - deepseekCalls();
-  const perEpisode = mean(
-    deepseek.map((episode) => episode.modelCalls),
-    2 + config.callsPerReport,
-  );
-  if (left < perEpisode) {
-    return "qwen";
-  }
-  const hoursLeft =
-    hours - runStart.until(Temporal.Now.instant()).total("hours");
-  const episodesLeft = Math.max(
-    1,
-    (hoursLeft * 3_600_000) /
-      mean(
-        done.map((episode) => episode.durationMs),
-        240_000,
-      ),
-  );
-  return Math.random() < left / (episodesLeft * perEpisode)
-    ? "deepseek"
-    : "qwen";
-}
-
-/** The stack, a browser with the extension, and the portal set up (`homeModel`). */
+/** The stack, a browser with the extension, and the portal set up. */
 async function startSession(): Promise<{
   stack: Stack;
   context: BrowserContext;
@@ -234,18 +164,21 @@ async function startSession(): Promise<{
     ],
   });
   await saveSettings(context, {
+    // The keys only ever go to the portal.
     model: {
       llmProtocol: "openai",
-      // Seconds; generous for a model swap.
+      llmUrl: config.deepseek.url,
+      llmModel: config.deepseek.llm,
+      llmKey: config.deepseek.key,
+      // Seconds.
       llmTimeoutMs: "180",
-      // An empty key keeps the stored one (none on a new run).
-      decisionProtocol: config.jev.key === "" ? "none" : "systemone",
+      decisionProtocol: "systemone",
       decisionUrl: config.jev.url,
       decisionModel: config.jev.model,
       decisionKey: config.jev.key,
     },
     tasks: {
-      priority: config.jev.key === "" ? "llm" : "decision",
+      priority: "decision",
       title: "llm",
       hint: "open",
     },
@@ -254,46 +187,18 @@ async function startSession(): Promise<{
       webUrl: config.alvaoUrl,
       portalUrl: config.portalUrl,
     },
-    // Without the local model, the built-in search goes by words only.
-    search:
-      homeModel === "qwen"
-        ? {
-            embeddingsUrl: config.model.url,
-            embeddingsModel: config.model.embeddings,
-            embeddingsTimeoutMs: "60",
-          }
-        : { embeddingsUrl: "" },
+    // No embeddings endpoint: the built-in search goes by words only.
+    search: { embeddingsUrl: "" },
   });
-  await switchModel(context, homeModel);
   return { stack, context };
 }
 
-/** Points the portal's LLM at `model`; back on qwen, the DeepSeek key is removed. */
-async function switchModel(context: BrowserContext, model: ModelName) {
-  await saveSettings(context, { model: MODEL_SETTINGS[model] });
-  if (model === "qwen") {
-    const response = await context.request.post(
-      `${config.portalUrl}/actions/settings/remove-secret?system=model&field=llmKey`,
-    );
-    if (!response.ok()) {
-      throw new Error(`Removing the LLM key: ${String(response.status())}`);
-    }
-  }
-}
-
-/** One episode on fresh Chameleon data with `model`; the record for episodes.jsonl. */
-async function runEpisode(
-  context: BrowserContext,
-  seed: number,
-  model: ModelName,
-) {
+/** One episode on fresh Chameleon data; the record for episodes.jsonl. */
+async function runEpisode(context: BrowserContext, seed: number) {
   const startedAt = Temporal.Now.instant();
   // Fresh data: plan #374631 exists (schválený) only after a reset.
   await deleteFaults();
   await fetch(`${config.chameleonApi}/admin-api/reset-db`, { method: "POST" });
-  if (model !== homeModel) {
-    await switchModel(context, model);
-  }
   const logStart = existsSync(files.reporterLog)
     ? statSync(files.reporterLog).size
     : 0;
@@ -380,9 +285,6 @@ async function runEpisode(
     await context.tracing.stop({ path: trace });
   }
   await page.close();
-  if (model !== homeModel) {
-    await switchModel(context, homeModel);
-  }
   for (const check of failed) {
     const finding = {
       at: Temporal.Now.instant().toString(),
@@ -391,7 +293,6 @@ async function runEpisode(
       detail: check.detail,
       seed,
       episode: done.length + 1,
-      model,
       screenshot,
       trace,
     };
@@ -399,11 +300,7 @@ async function runEpisode(
   }
   return {
     seed,
-    model,
-    modelId:
-      model === "qwen"
-        ? `${config.model.llm} @ ${config.model.url}`
-        : `${config.deepseek.llm} @ ${config.deepseek.url}`,
+    modelId: `${config.deepseek.llm} @ ${config.deepseek.url}`,
     kind: episode.kind,
     settings: !explore && settings,
     odd: episode.odd,
@@ -412,9 +309,8 @@ async function runEpisode(
     durationMs: Math.round(
       startedAt.until(Temporal.Now.instant()).total("milliseconds"),
     ),
-    /** LLM calls: each hint, then a sent report's title and priority. */
-    modelCalls:
-      hints + (episode.sent === undefined ? 0 : config.callsPerReport),
+    /** DeepSeek calls: each hint, then a sent report's title (Jev sets the priority). */
+    modelCalls: hints + (episode.sent === undefined ? 0 : 1),
     pass: failed.length === 0,
     checks: episode.checks,
     timings: episode.timings,

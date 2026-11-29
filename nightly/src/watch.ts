@@ -13,7 +13,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 
-import { processEnv } from "./config.ts";
+import { assertKeys, processEnv } from "./config.ts";
 import { writeReport } from "./report.ts";
 import { statusText, summarize } from "./status.ts";
 
@@ -24,23 +24,21 @@ import { statusText, summarize } from "./status.ts";
 // replays) and wakes `claude -p` with fix.md in the nightly-fixes worktree.
 // At the end: the report, then one Opus call with morning.md.
 //
-//   node src/watch.ts [--hours 8] [--run-dir DIR] [--deepseek-budget 100]
-//     [--model qwen|deepseek] [--claude-calls 20] [--claude-bin claude]
-//     [--fix-every 15]
+//   node src/watch.ts [--hours 8] [--run-dir DIR] [--deepseek-budget 5000]
+//     [--claude-calls 20] [--claude-bin claude] [--fix-every 15]
 
 const { values } = parseArgs({
   options: {
     hours: { type: "string", default: "8" },
     "run-dir": { type: "string" },
-    "deepseek-budget": { type: "string", default: "100" },
-    /** The runner's --model: one model for every episode instead of the mix. */
-    model: { type: "string" },
+    "deepseek-budget": { type: "string", default: "5000" },
     "claude-calls": { type: "string", default: "20" },
     "claude-bin": { type: "string", default: "claude" },
     /** Minutes between looks at new signatures. */
     "fix-every": { type: "string", default: "15" },
   },
 });
+assertKeys();
 const root = resolve(import.meta.dirname, "../..");
 const worktree = resolve(root, "../hackjakbrno-nightly-fixes");
 const runDir = resolve(
@@ -102,7 +100,6 @@ function startRunner() {
       String(seed),
       "--deepseek-budget",
       values["deepseek-budget"],
-      ...(values.model === undefined ? [] : ["--model", values.model]),
     ],
     { cwd: root, env: childEnv, stdio: ["ignore", output, output] },
   );
@@ -235,7 +232,7 @@ async function fixSession(since: string) {
       `- Run dir: ${runDir}`,
       `- Main checkout (replay from here, never edit it): ${root}`,
       `- Your worktree (branch nightly-fixes, cwd): ${worktree}`,
-      `- Replay: node ${join(root, "nightly/src/run.ts")} --replay <seed> --model <model>`,
+      `- Replay: node ${join(root, "nightly/src/run.ts")} --replay <seed>`,
       "",
       "## Status",
       "",

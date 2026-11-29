@@ -1,7 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { config } from "./config.ts";
 import { summarize } from "./status.ts";
 
 // The morning report: <first run dir>/summary.md and report.html (a
@@ -12,11 +11,6 @@ import { summarize } from "./status.ts";
 /** What this stack cannot show, whatever the numbers say. */
 const LIMITS = [
   "No InterSystems IRIS on this stack: nothing here says how good the hint is with IRIS search, or anything about „podobná hlášení“.",
-  ...(config.jev.key === ""
-    ? [
-        "Priority comes from the LLM (3 variants), not the decision model (System One / Jev).",
-      ]
-    : []),
   "Scene 2 is text only (no patient, no attachment) by Juraj's decision.",
 ];
 
@@ -39,25 +33,25 @@ export function writeReport(runDirs: string[]): string {
       ],
     },
     {
-      title: "Per model",
+      title: "Model",
       head: [
         "Model",
-        "Episodes",
         "Scene 1 hint names OK (uložit)",
         "Scene 2 no false fix",
         "ALVAO number",
         "Hint ms",
         "Send ms",
       ],
-      rows: s.perModel.map((m) => [
-        m.model,
-        String(m.episodes),
-        m.hint1,
-        m.noFalseFix,
-        m.alvaoNumber,
-        m.hintMs,
-        m.sendMs,
-      ]),
+      rows: [
+        [
+          s.model.ids,
+          s.model.hint1,
+          s.model.noFalseFix,
+          s.model.alvaoNumber,
+          s.model.hintMs,
+          s.model.sendMs,
+        ],
+      ],
     },
     {
       title: "Probe: delay before opening the window",
@@ -81,9 +75,9 @@ export function writeReport(runDirs: string[]): string {
       rows: s.signatures.map(({ signature, count, first }) => [
         String(count),
         signature,
-        `${String(first.seed)} (${first.model}, episode ${String(first.episode)})`,
+        `${String(first.seed)} (episode ${String(first.episode)})`,
         `${first.screenshot}\n${first.trace}`,
-        `node nightly/src/run.ts --replay ${String(first.seed)} --model ${first.model} --headed`,
+        `node nightly/src/run.ts --replay ${String(first.seed)} --headed`,
       ]),
     },
   ];

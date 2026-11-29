@@ -11,7 +11,7 @@ import { z } from "zod/v4";
 
 export const EpisodeSchema = z.object({
   seed: z.number(),
-  model: z.enum(["qwen", "deepseek"]),
+  modelId: z.string(),
   kind: z.enum(["demo", "probe", "explore"]),
   settings: z.boolean(),
   odd: z.array(z.string()),
@@ -33,7 +33,6 @@ export const FindingSchema = z.object({
   detail: z.string(),
   seed: z.number(),
   episode: z.number(),
-  model: z.string(),
   screenshot: z.string(),
   trace: z.string(),
 });
@@ -130,9 +129,6 @@ export function summarize(runDirs: string[], since?: string) {
       episodes.flatMap((episode) => episode.checks.map((check) => check.name)),
     ),
   ].toSorted();
-  const models = (["qwen", "deepseek"] as const).filter((model) =>
-    episodes.some((episode) => episode.model === model),
-  );
   function timing(name: string, from = episodes) {
     return from.flatMap((episode) => {
       const value = episode.timings[name];
@@ -166,22 +162,18 @@ export function summarize(runDirs: string[], since?: string) {
     }),
     signatures: [...signatures.values()].toSorted((a, b) => b.count - a.count),
     newSignatures,
-    perModel: models.map((model) => {
-      const of = episodes.filter((episode) => episode.model === model);
-      return {
-        model,
-        episodes: of.length,
-        hint1: rate(checksNamed("chemo.hint-names-ok-ulozit", of)),
-        noFalseFix: rate(checksNamed("error.no-false-fix", of)),
-        alvaoNumber: rate(checksNamed("error.alvao-number", of)),
-        hintMs: percentiles([
-          ...timing("hint1Ms", of),
-          ...timing("hint2Ms", of),
-          ...timing("hint3Ms", of),
-        ]),
-        sendMs: percentiles(timing("sendMs", of)),
-      };
-    }),
+    model: {
+      ids: [...new Set(episodes.map((episode) => episode.modelId))].join(", "),
+      hint1: rate(checksNamed("chemo.hint-names-ok-ulozit")),
+      noFalseFix: rate(checksNamed("error.no-false-fix")),
+      alvaoNumber: rate(checksNamed("error.alvao-number")),
+      hintMs: percentiles([
+        ...timing("hint1Ms"),
+        ...timing("hint2Ms"),
+        ...timing("hint3Ms"),
+      ]),
+      sendMs: percentiles(timing("sendMs")),
+    },
     probes: DELAY_BUCKETS.slice(0, -1).map((low, index) => {
       const high = DELAY_BUCKETS[index + 1] ?? Infinity;
       const inBucket = episodes.filter((episode) => {
@@ -197,9 +189,10 @@ export function summarize(runDirs: string[], since?: string) {
         ]),
       };
     }),
-    deepseekCalls: episodes
-      .filter((episode) => episode.model === "deepseek")
-      .reduce((sum, episode) => sum + episode.modelCalls, 0),
+    deepseekCalls: episodes.reduce(
+      (sum, episode) => sum + episode.modelCalls,
+      0,
+    ),
     recordingBytes: percentiles(timing("recordingBytes")),
   };
 }
@@ -222,12 +215,9 @@ export function statusText(runDir: string, since?: string): string {
       .slice(0, 8)
       .map(
         ({ signature, count, first }) =>
-          `  ${String(count)}× ${signature.slice(0, 110)} (seed ${String(first.seed)}, ${first.model})`,
+          `  ${String(count)}× ${signature.slice(0, 110)} (seed ${String(first.seed)})`,
       ),
-    ...s.perModel.map(
-      (m) =>
-        `${m.model} (${String(m.episodes)} ep.): scene-1 hint ${m.hint1}, scene-2 no false fix ${m.noFalseFix}; hint ms ${m.hintMs}; send ms ${m.sendMs}`,
-    ),
+    `${s.model.ids}: scene-1 hint ${s.model.hint1}, scene-2 no false fix ${s.model.noFalseFix}; hint ms ${s.model.hintMs}; send ms ${s.model.sendMs}`,
     `Probe (names OK (uložit) / has 422) by delay: ${s.probes
       .map((p) => `${p.bucket} ${p.hint} / ${p.has422}`)
       .join("; ")}`,

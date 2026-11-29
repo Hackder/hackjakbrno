@@ -16,10 +16,6 @@ const env = process.env;
 /** What the started apps inherit. */
 export const processEnv = env;
 
-/** Ollama's OpenAI-compatible API: the one place the model host is set. */
-const ollamaUrl = env.OLLAMA_URL ?? "http://127.0.0.1:11434/v1";
-const jevKey = env.JEV_API_KEY ?? "";
-
 export const config = {
   chameleonUrl: "http://localhost:5173",
   chameleonApi: "http://localhost:5180",
@@ -35,8 +31,7 @@ export const config = {
     { port: 5190, app: "reporter portal" },
     { port: 5291, app: "nightly's own fake ALVAO" },
   ],
-  model: { url: ollamaUrl, llm: "qwen3:8b", embeddings: "bge-m3" },
-  /** The other episodes' LLM (hint, title, priority); without a key, none. Never logged. */
+  /** The portal's LLM (hint, title). Never logged. */
   deepseek: {
     url: "https://api.deepseek.com",
     // The id `pnpm eval:triage` ran with (reporter/seed/eval-report.md).
@@ -45,17 +40,15 @@ export const config = {
   },
   /**
    * The decision model (System One, Jev) that sets the priority, as on the
-   * demo portal; without a key, the LLM does (3 variants). Never logged.
+   * demo portal. Never logged.
    */
   jev: {
     url: "https://api.typesafe.ai/v1",
     model: "jev-latest",
-    key: jevKey,
+    key: env.JEV_API_KEY ?? "",
   },
-  /** LLM calls a sent report makes besides its hints: the title, and the priority's 3 variants without Jev. */
-  callsPerReport: jevKey === "" ? 4 : 1,
   headed: env.HEADED === "1",
-  // Generous: a model swap between qwen3 and bge-m3 takes tens of seconds.
+  // Generous: these mean "never came"; the stage limits (below) judge speed.
   timeouts: {
     /** A server coming up (the reporter's start pushes its schema first). */
     healthMs: 180_000,
@@ -81,3 +74,16 @@ export const config = {
     ticketMs: 15_000,
   },
 };
+
+/** Fails at start when a key the run needs is missing. */
+export function assertKeys(): void {
+  const missing = [
+    ...(config.deepseek.key === "" ? ["DEEPSEEK_API_KEY"] : []),
+    ...(config.jev.key === "" ? ["JEV_API_KEY"] : []),
+  ];
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing ${missing.join(" and ")}: put it in the repo root's .env (${dotenv}).`,
+    );
+  }
+}

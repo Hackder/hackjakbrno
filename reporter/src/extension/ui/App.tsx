@@ -15,7 +15,7 @@ import {
   type Suggestion,
   type Tab,
 } from "../core/store.ts";
-import { loadManuals } from "../core/transport.ts";
+import { extensionAlive, loadManuals } from "../core/transport.ts";
 import { Dictation } from "./Dictation.tsx";
 import { Docs, Reader, type Reading } from "./Docs.tsx";
 import { Hint } from "./Hint.tsx";
@@ -630,8 +630,11 @@ function ReportForm({
         </label>
         <Dictation field={textarea} />
         <ImageList draft={draft} sending={sending} error={imageError} />
+        {/* Once the extension is reloaded under the page nothing it asks
+            gets an answer: the card asking to refresh the page, at once
+            (every keystroke re-renders). */}
         <Hint
-          suggestion={suggestion}
+          suggestion={extensionAlive() ? suggestion : { status: "failed" }}
           read={readByHint(draft)}
           sent={false}
           onOpen={onOpen}

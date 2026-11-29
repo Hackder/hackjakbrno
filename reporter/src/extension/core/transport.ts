@@ -97,19 +97,40 @@ export function extensionAlive(): boolean {
   }
 }
 
+/** How long a small request (manuals, search, config) waits for its answer. */
+const ASK_MS = 10_000;
+/** Report, ticket and transcription: past the worker's own limits (60-65 s). */
+const LONG_ASK_MS = 70_000;
+/** The hint: past the server's model limits (default 60 s, and the decision). */
+const HINT_ASK_MS = 180_000;
+
 // Every message to the background worker goes through here (the call is in
 // the try, so its throw is caught too). Asks the worker, which calls the
-// server; undefined when it does not answer, answers something else than
-// `schema`, or the extension is gone.
+// server; undefined when it does not answer within `deadlineMs`, answers
+// something else than `schema`, or the extension is gone (then at once,
+// without calling into it).
 async function ask<T>(
   message: RuntimeMessage,
   schema: z.ZodType<T>,
+  deadlineMs = ASK_MS,
 ): Promise<T | undefined> {
+  if (!extensionAlive()) {
+    return undefined;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const parsed = schema.safeParse(await browser.runtime.sendMessage(message));
+    const answer: unknown = await Promise.race([
+      browser.runtime.sendMessage<RuntimeMessage, unknown>(message),
+      new Promise<undefined>((resolve) => {
+        timer = setTimeout(() => resolve(undefined), deadlineMs);
+      }),
+    ]);
+    const parsed = schema.safeParse(answer);
     return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -120,7 +141,11 @@ function post(message: RuntimeMessage): void {
 
 export async function sendReport(input: ReportInput): Promise<SubmitResult> {
   return (
-    (await ask({ kind: "report", report: input }, SubmitResultSchema)) ?? {
+    (await ask(
+      { kind: "report", report: input },
+      SubmitResultSchema,
+      LONG_ASK_MS,
+    )) ?? {
       ok: false,
       message: NOT_RESPONDING,
     }
@@ -137,6 +162,7 @@ export async function waitForTicket(id: number): Promise<string | null> {
       await ask(
         { kind: "ticket", id },
         z.object({ ticket: z.string().nullable() }),
+        LONG_ASK_MS,
       )
     )?.ticket ?? null
   );
@@ -150,6 +176,7 @@ export async function transcribe(audio: Blob): Promise<TranscribeResult> {
     (await ask(
       { kind: "transcribe", audio: base64, mimeType: audio.type },
       TranscribeResultSchema,
+      LONG_ASK_MS,
     )) ?? {
       ok: false,
       message: NOT_RESPONDING,
@@ -166,7 +193,7 @@ export async function requestHint(
   signal: AbortSignal,
 ): Promise<HintResponse | undefined> {
   signal.addEventListener("abort", () => post({ kind: "hintAbort" }));
-  return ask({ kind: "hint", request }, HintResponseSchema);
+  return ask({ kind: "hint", request }, HintResponseSchema, HINT_ASK_MS);
 }
 
 /** The server's config, or the last one it gave; undefined: never had one. */

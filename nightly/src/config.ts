@@ -47,11 +47,24 @@ export const config = {
     model: "jev-latest",
     key: env.JEV_API_KEY ?? "",
   },
+  /**
+   * The portal searches in InterSystems IRIS, as on stage, but in the run's
+   * own container from the demo's image: test reports never reach the
+   * demo's IRIS (reporter-iris on 52790).
+   */
+  iris: {
+    image: "reporter-iris",
+    container: "reporter-iris-nightly",
+    url: "http://127.0.0.1:52791",
+    auth: `Basic ${btoa("_SYSTEM:SYS")}`,
+  },
   headed: env.HEADED === "1",
   // Generous: these mean "never came"; the stage limits (below) judge speed.
   timeouts: {
     /** A server coming up (the reporter's start pushes its schema first). */
     healthMs: 180_000,
+    /** IRIS's container answering, and later every manual in its index. */
+    irisMs: 300_000,
     /** One click or a screen appearing. */
     stepMs: 30_000,
     /** The automatic hint after the report window opens. */

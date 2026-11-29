@@ -29,7 +29,12 @@ import {
   settingsScene,
 } from "./demo.ts";
 import { exploreScene } from "./explore.ts";
-import { buildExtension, type Stack, startStack } from "./stack.ts";
+import {
+  buildExtension,
+  type Stack,
+  startStack,
+  waitForIrisManuals,
+} from "./stack.ts";
 import { type EpisodeLine, EpisodeSchema, readLines } from "./status.ts";
 
 // The overnight loop: one stack and one browser, then episodes until the
@@ -189,9 +194,13 @@ async function startSession(): Promise<{
       webUrl: config.alvaoUrl,
       portalUrl: config.portalUrl,
     },
-    // No embeddings endpoint: the built-in search goes by words only.
-    search: { embeddingsUrl: "" },
+    // The run's own IRIS (stack.ts); seconds, since each IRIS process loads
+    // the model on its first embedding.
+    iris: { url: config.iris.url, timeoutMs: "30" },
+    search: { backend: "iris" },
   });
+  // Saving the search starts indexing the manuals: episode 1's hint needs them.
+  await waitForIrisManuals(join(out, "data"));
   return { stack, context };
 }
 

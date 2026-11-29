@@ -12,11 +12,12 @@ episodes click around Chameleon at random. `watch.ts` keeps the runner going and
 3. Ask Juraj in the phi status thread to stop his dev servers: the run needs ports 5173, 5180,
    5190 and 5291 free, and it never stops anyone else's.
 4. `claude` is logged in (`claude -p "ok"` answers).
+5. Docker runs and has the demo's IRIS image (`docker image ls reporter-iris`).
 
 ## Run
 
-Hint and title by DeepSeek, priority by Jev (System One), as on the demo portal; search by
-words only. Both keys go in the repo root's `.env` (`DEEPSEEK_API_KEY=…`, `JEV_API_KEY=…`); the
+Hint and title by DeepSeek, priority by Jev (System One), and the search (manuals, "stejná
+chyba") in InterSystems IRIS, as on the demo portal. Both keys go in the repo root's `.env` (`DEEPSEEK_API_KEY=…`, `JEV_API_KEY=…`); the
 run reads it (variables already set win) and stops at start when one is missing:
 
 ```sh
@@ -26,6 +27,12 @@ pnpm --filter @hack/nightly night --hours 8
 The run stops when the DeepSeek budget is spent. Options: `--deepseek-budget 5000` (DeepSeek
 calls for the night), `--claude-calls 20`, `--run-dir DIR` (continue a run), `--claude-bin`
 (another `claude`).
+
+IRIS: the run starts its own container `reporter-iris-nightly` (the demo's image, port 52791,
+about 1.7 GB of Docker's memory) and leaves it running; the demo's `reporter-iris` on 52790 is
+never touched. Each stack start empties its tables and the portal indexes its manuals again
+(seconds: about 50 ms a chunk) before episode 1. Remove it by hand:
+`docker stop reporter-iris-nightly && docker rm reporter-iris-nightly`.
 
 ## Results
 

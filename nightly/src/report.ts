@@ -10,7 +10,6 @@ import { summarize } from "./status.ts";
 
 /** What this stack cannot show, whatever the numbers say. */
 const LIMITS = [
-  "No InterSystems IRIS on this stack: nothing here says how good the hint is with IRIS search, or anything about „podobná hlášení“.",
   "Scene 2 is text only (no patient, no attachment) by Juraj's decision.",
 ];
 

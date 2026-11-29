@@ -10,13 +10,17 @@ import {
 } from "node:fs";
 import { connect } from "node:net";
 import { join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
+
+import { z } from "zod/v4";
 
 import { config, processEnv } from "./config.ts";
 
 // The apps the demo needs, on this run's own data: Chameleon (dev: Vite on
-// 5173, API on 5180), the reporter portal (production start) and the fake
-// ALVAO. Nothing already listening is touched: a taken port stops the run.
+// 5173, API on 5180), the reporter portal (production start), the fake
+// ALVAO and the run's own IRIS container. Nothing already listening is
+// touched: a taken port stops the run.
 
 const root = resolve(import.meta.dirname, "../..");
 
@@ -101,6 +105,159 @@ export function buildExtension(): string {
   return join(dist, folder);
 }
 
+const IrisAnswerSchema = z.object({
+  status: z.object({ errors: z.array(z.object({ error: z.string() })) }),
+});
+
+/** Runs one SQL statement in the run's IRIS (the Atelier REST API, as the reporter does). */
+async function irisSql(query: string): Promise<void> {
+  const response = await fetch(
+    `${config.iris.url}/api/atelier/v1/USER/action/query`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: config.iris.auth,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ query }),
+      signal: AbortSignal.timeout(60_000),
+    },
+  );
+  const [error] = IrisAnswerSchema.parse(await response.json()).status.errors;
+  if (error !== undefined) {
+    throw new Error(`IRIS: ${error.error}`);
+  }
+}
+
+function docker(...args: string[]): string {
+  const result = spawnSync("docker", args, { encoding: "utf8" });
+  if (result.status !== 0) {
+    throw new Error(`docker ${args.join(" ")}: ${result.stderr.trim()}`);
+  }
+  return result.stdout.trim();
+}
+
+/**
+ * Starts the run's IRIS container, or creates it from the demo's image
+ * when there is none or the image changed; makes reporter/iris/setup.sql's
+ * tables (the image may predate running it itself) and empties them, so
+ * the reporter indexes its own reports and manuals (`resetIrisFlags`).
+ * The demo's container is never touched.
+ */
+async function startIris(): Promise<void> {
+  const { image, container, url } = config.iris;
+  const imageId = docker("image", "inspect", "-f", "{{.Id}}", image);
+  const current = spawnSync(
+    "docker",
+    ["container", "inspect", "-f", "{{.Image}}", container],
+    { encoding: "utf8" },
+  ).stdout.trim();
+  if (current === imageId) {
+    docker("start", container);
+  } else {
+    if (current !== "") {
+      // A stop, not rm -f: IRIS loses its latest writes when killed.
+      docker("stop", container);
+      docker("rm", container);
+    }
+    docker(
+      "run",
+      "-d",
+      "--name",
+      container,
+      "--stop-timeout",
+      "60",
+      "-p",
+      `127.0.0.1:${new URL(url).port}:52773`,
+      image,
+    );
+  }
+  const deadline = Temporal.Now.instant().add({
+    milliseconds: config.timeouts.irisMs,
+  });
+  while (
+    !(await irisSql("SELECT 1").then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    if (Temporal.Instant.compare(Temporal.Now.instant(), deadline) > 0) {
+      throw new Error(`IRIS (${container}) not answering; see docker logs`);
+    }
+    await sleep(1000);
+  }
+  const setup = readFileSync(join(root, "reporter/iris/setup.sql"), "utf8");
+  const statements = setup
+    .split(/^go$/m)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  for (const statement of statements) {
+    try {
+      await irisSql(statement);
+    } catch (error) {
+      // IRIS has no CREATE INDEX IF NOT EXISTS: an existing one is SQLCODE -324.
+      if (!(error instanceof Error && error.message.includes("-324"))) {
+        throw error;
+      }
+    }
+  }
+  for (const table of [
+    "Similarity.Report",
+    "Similarity.DocumentChunk",
+    "Storage.Object",
+  ]) {
+    await irisSql(`DELETE FROM ${table}`);
+  }
+}
+
+/** Marks a continued run's reports and manuals as not in IRIS, which was just emptied. */
+function resetIrisFlags(reporterDb: string): void {
+  if (!existsSync(reporterDb)) {
+    return;
+  }
+  const db = new DatabaseSync(reporterDb);
+  db.exec(`UPDATE reports SET similarity_indexed = 0;
+    UPDATE documents SET iris_indexed = 0, iris_index_error = ''`);
+  db.close();
+}
+
+const PendingSchema = z.object({
+  left: z.number(),
+  error: z.string().nullable(),
+});
+
+/**
+ * Waits until the portal has every manual in IRIS, or fails with the
+ * reason it left on them.
+ */
+export async function waitForIrisManuals(dataDir: string): Promise<void> {
+  const db = new DatabaseSync(join(dataDir, "reporter/reporter.db"), {
+    readOnly: true,
+  });
+  const pending = db.prepare(
+    "SELECT COUNT(*) AS left, MAX(iris_index_error) AS error FROM documents WHERE iris_indexed = 0",
+  );
+  const deadline = Temporal.Now.instant().add({
+    milliseconds: config.timeouts.irisMs,
+  });
+  try {
+    for (;;) {
+      const { left, error } = PendingSchema.parse(pending.get());
+      if (left === 0) {
+        return;
+      }
+      if (Temporal.Instant.compare(Temporal.Now.instant(), deadline) > 0) {
+        throw new Error(
+          `${String(left)} manuals not in IRIS: ${error === null || error === "" ? "no reason given" : error}`,
+        );
+      }
+      await sleep(1000);
+    }
+  } finally {
+    db.close();
+  }
+}
+
 export interface Stack {
   /** Stops every app this stack started; resolves once they have exited. */
   stop: () => Promise<void>;
@@ -120,6 +277,8 @@ export async function startStack(
   const pidFile = join(dataDir, "stack.pids");
   await stopLeftovers(pidFile);
   await assertPortsFree();
+  await startIris();
+  resetIrisFlags(join(dataDir, "reporter/reporter.db"));
   const apps = [
     {
       name: "chameleon",

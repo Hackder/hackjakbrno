@@ -456,6 +456,49 @@ export const SYSTEMS = {
       },
     },
   },
+  // The connection to InterSystems IRIS (reporter/iris/), which the search
+  // and the object store use when either chooses IRIS. Always shown: it is
+  // a connection, like the models.
+  iris: {
+    title: "InterSystems IRIS",
+    navTitle: "IRIS",
+    description:
+      "Připojení k databázi InterSystems IRIS. Použije se, jen když ji zvolí Vyhledávání nebo Úložiště; IRIS pak musí běžet (reporter/iris/start.sh).",
+    groups: {
+      connection: {
+        title: "Připojení",
+        fields: {
+          url: {
+            kind: "url",
+            label: "Adresa IRIS",
+            hint: "Webový port IRIS, např. http://127.0.0.1:52790.",
+            default: "http://127.0.0.1:52790",
+          },
+          user: {
+            kind: "text",
+            label: "Uživatel",
+            hint: "Účet IRIS (HTTP Basic).",
+            default: "_SYSTEM",
+          },
+          password: {
+            kind: "secret",
+            label: "Heslo",
+            hint: "Heslo toho účtu.",
+            default: "SYS",
+          },
+          timeoutMs: {
+            kind: "duration",
+            unit: "s",
+            label: "Časový limit volání",
+            hint: "Jak dlouho čekat na IRIS; déle se podobná hlášení nezobrazí a záznam ani přílohy se do IRIS neuloží. První výpočet po startu IRIS model teprve načítá (pár sekund).",
+            default: 5000,
+            min: 1,
+            max: 60,
+          },
+        },
+      },
+    },
+  },
   // A local folder by default; S3 where the hospital runs one; IRIS on its
   // own connection (Nastavení → InterSystems IRIS).
   storage: {
@@ -596,49 +639,6 @@ export const SYSTEMS = {
             default: 10_000,
             min: 1,
             max: 120,
-          },
-        },
-      },
-    },
-  },
-  // The connection to InterSystems IRIS (reporter/iris/), which the search
-  // and the object store use when either chooses IRIS. Always shown: it is
-  // a connection, like the models.
-  iris: {
-    title: "InterSystems IRIS",
-    navTitle: "IRIS",
-    description:
-      "Připojení k databázi InterSystems IRIS. Použije se, jen když ji zvolí Vyhledávání nebo Úložiště; IRIS pak musí běžet (reporter/iris/start.sh).",
-    groups: {
-      connection: {
-        title: "Připojení",
-        fields: {
-          url: {
-            kind: "url",
-            label: "Adresa IRIS",
-            hint: "Webový port IRIS, např. http://127.0.0.1:52790.",
-            default: "http://127.0.0.1:52790",
-          },
-          user: {
-            kind: "text",
-            label: "Uživatel",
-            hint: "Účet IRIS (HTTP Basic).",
-            default: "_SYSTEM",
-          },
-          password: {
-            kind: "secret",
-            label: "Heslo",
-            hint: "Heslo toho účtu.",
-            default: "SYS",
-          },
-          timeoutMs: {
-            kind: "duration",
-            unit: "s",
-            label: "Časový limit volání",
-            hint: "Jak dlouho čekat na IRIS; déle se podobná hlášení nezobrazí a záznam ani přílohy se do IRIS neuloží. První výpočet po startu IRIS model teprve načítá (pár sekund).",
-            default: 5000,
-            min: 1,
-            max: 60,
           },
         },
       },

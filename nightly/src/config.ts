@@ -1,6 +1,15 @@
 // The run's fixed facts: where everything listens, which model, how long
 // to wait. The only module that reads the process environment.
 
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+
+// The keys (DEEPSEEK_API_KEY, JEV_API_KEY) come from the repo root's .env;
+// variables already set in the environment win.
+const dotenv = resolve(import.meta.dirname, "../../.env");
+if (existsSync(dotenv)) {
+  process.loadEnvFile(dotenv);
+}
 // oxlint-disable-next-line no-restricted-properties -- this is the env module
 const env = process.env;
 

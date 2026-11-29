@@ -18,13 +18,11 @@ episodes click around Chameleon at random. `watch.ts` keeps the runner going and
 ## Run
 
 DeepSeek only, nothing local (the Mac): hint and title by DeepSeek, priority by Jev (System One),
-as on the demo portal; search by words only. The keys come from the demo portal's DB, unprinted:
+as on the demo portal; search by words only. The keys go in the repo root's `.env`
+(`DEEPSEEK_API_KEY=…`, `JEV_API_KEY=…`); the run reads it, and variables already set win:
 
 ```sh
-db=reporter/data/reporter.db
-export DEEPSEEK_API_KEY="$(sqlite3 -readonly $db "select json_extract(value,'\$') from settings where key='model.apiKey'")"
-export JEV_API_KEY="$(sqlite3 -readonly $db "select json_extract(value,'\$') from settings where key='model.jevKey'")"
-caffeinate -i pnpm --filter @hack/nightly night --hours 8 --model deepseek --deepseek-budget 5000
+pnpm --filter @hack/nightly night --hours 8 --model deepseek --deepseek-budget 5000
 ```
 
 The run stops when the budget is spent. Without `--model`, episodes mix local qwen

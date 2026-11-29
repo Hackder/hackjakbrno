@@ -206,7 +206,7 @@ export function digest(
       events.push(parsed.data);
     }
   }
-  const reportEvent = input.events.find((event) => blockedId(event));
+  const reportEvent = reportEventOf(input.events);
   const reportAt =
     reportEvent?.timestamp ?? input.events.at(-1)?.timestamp ?? 0;
   const endAt = input.events.at(-1)?.timestamp ?? reportAt;
@@ -1125,16 +1125,23 @@ function seconds(ms: number): number {
 }
 
 /**
- * Whether an event marks the report moment: the recorder's `report-open`
- * event, or (older recordings) one on our own report UI, its blocked node.
+ * The event that marks the report moment: the recorder's last `report-open`
+ * (an earlier one is a report window the user closed without sending), or
+ * (older recordings) the first event on our own report UI, its blocked node.
  */
-function blockedId(event: ReportInput["events"][number]): boolean {
-  return BlockedSchema.safeParse(event).success;
+function reportEventOf(
+  events: ReportInput["events"],
+): ReportInput["events"][number] | undefined {
+  return (
+    events.findLast((event) => ReportOpenSchema.safeParse(event).success) ??
+    events.find((event) => BlockedSchema.safeParse(event).success)
+  );
 }
-const BlockedSchema = z.union([
-  z.object({
-    type: z.literal(5),
-    data: z.object({ tag: z.literal("report-open") }),
-  }),
-  z.object({ type: z.literal(3), data: z.object({ id: z.literal(-1) }) }),
-]);
+const ReportOpenSchema = z.object({
+  type: z.literal(5),
+  data: z.object({ tag: z.literal("report-open") }),
+});
+const BlockedSchema = z.object({
+  type: z.literal(3),
+  data: z.object({ id: z.literal(-1) }),
+});

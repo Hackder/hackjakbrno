@@ -604,13 +604,13 @@ type SearchBackend = keyof typeof INDEXED;
 // there already. Throws when the backend fails (IRIS down); the report
 // then waits for a retry pass. Indexing twice only replaces the same item.
 async function indexReport(id: number): Promise<void> {
-  const { search } = await settings();
-  const flag = INDEXED[search.backend].report;
+  const current = await settings();
+  const flag = INDEXED[current.search.backend].report;
   const [row] = await db.select().from(reports).where(eq(reports.id, id));
   if (row === undefined || row[flag]) {
     return;
   }
-  await searchBackend(search, db.$client, "report").index(
+  await searchBackend(current, db.$client, "report").index(
     "report",
     id,
     reportKeys({ ...row, events: await readEvents(row.replayKey) }),
@@ -638,10 +638,10 @@ async function indexReportLogged(id: number): Promise<void> {
 
 // What the backends left for later: the built-in vectors of every kind.
 async function catchUpLogged(): Promise<void> {
-  const { search } = await settings();
+  const current = await settings();
   try {
     for (const kind of KIND_IDS) {
-      await searchBackend(search, db.$client, kind).catchUp();
+      await searchBackend(current, db.$client, kind).catchUp();
     }
   } catch (error) {
     // The embeddings endpoint may be down: words still work.
@@ -661,9 +661,10 @@ let documentIndexing = Promise.resolve();
 
 function indexDocumentsLogged(): Promise<void> {
   documentIndexing = documentIndexing.then(async () => {
-    const { search } = await settings();
+    const current = await settings();
+    const { search } = current;
     try {
-      const backend = searchBackend(search, db.$client, "document_chunk");
+      const backend = searchBackend(current, db.$client, "document_chunk");
       const deleted = await documentDeletionsToIndex(search.backend);
       for (const id of deleted) {
         await backend.remove("document_chunk", { group: String(id) });
@@ -981,11 +982,11 @@ export async function similarReports(
 ): Promise<SimilarReport[] | null> {
   let hits: Hit<"report">[];
   try {
-    hits = await searchBackend(
-      (await settings()).search,
-      db.$client,
+    hits = await searchBackend(await settings(), db.$client, "report").search(
       "report",
-    ).search("report", { like: id }, { limit: SIMILAR_LIMIT });
+      { like: id },
+      { limit: SIMILAR_LIMIT },
+    );
   } catch (error) {
     console.warn(`Report ${String(id)}: no similar reports: ${String(error)}`);
     return null;
@@ -1016,7 +1017,7 @@ export async function searchDocumentChunks(
 ): Promise<Hit<"document_chunk">[]> {
   try {
     return await searchBackend(
-      (await settings()).search,
+      await settings(),
       db.$client,
       "document_chunk",
     ).search("document_chunk", { fields: { text } }, { limit });
@@ -1442,7 +1443,7 @@ export function settings(): Promise<Settings> {
 /**
  * Saves the given fields of a system (validated by `systemFormSchema`),
  * keeps the rest, and notifies. A value equal to its default is not
- * stored, so a changed default applies. A save of ALVAO's or the search's
+ * stored, so a changed default applies. A save of ALVAO's, the search's or IRIS's
  * settings retries the reports waiting for it at once.
  */
 export async function saveSettings(
@@ -1516,7 +1517,7 @@ export async function saveSettings(
       .where(isNull(reports.ticketId));
   }
   notify();
-  if (system === "alvao" || system === "search") {
+  if (system === "alvao" || system === "search" || system === "iris") {
     void retryForever();
   }
 }

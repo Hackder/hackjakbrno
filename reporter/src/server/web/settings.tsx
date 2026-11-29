@@ -377,10 +377,26 @@ function GroupFields({
               (values[each] ?? definition.default) !== definition.default,
           );
           const clearing = busy("clear-option", system, group, option);
+          // An option set in another section has a link there instead.
+          const elsewhere = field.elsewhere?.[option];
+          let content = own.length > 0 ? grid(own) : undefined;
+          if (elsewhere !== undefined) {
+            // SAFETY: settings.ts asserts that elsewhere names a system.
+            const section = elsewhere as SystemId;
+            content = (
+              <p class="text-fg-2 text-sm">
+                Připojení se nastavuje v sekci{" "}
+                <a href={`#${section}`} class="text-accent hover:underline">
+                  {SYSTEMS[section].title}
+                </a>
+                .
+              </p>
+            );
+          }
           return {
             value: option,
             label,
-            content: own.length > 0 ? grid(own) : undefined,
+            content,
             idle:
               stored && option !== chosen ? (
                 <div class="bg-page text-fg-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md py-1 pr-1 pl-3 text-xs">

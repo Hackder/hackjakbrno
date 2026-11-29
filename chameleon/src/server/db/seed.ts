@@ -154,7 +154,8 @@ function seed(): void {
     );
   }
 
-  // Waiting room: every weekday from two weeks back to two weeks ahead.
+  // Waiting room: every day from two weeks back to two weeks ahead, a
+  // smaller list on weekends (the demo may fall on one).
   const nowTime = Temporal.Now.plainTimeISO(HOSPITAL_TIME_ZONE);
   // Outside clinic hours, pretend it is midday so today's list is still busy.
   const nowMinutes = Math.min(
@@ -163,16 +164,18 @@ function seed(): void {
   );
   for (let offset = -14; offset <= 14; offset += 1) {
     const date = seedDay.add({ days: offset });
-    if (date.dayOfWeek > 5) {
-      continue;
-    }
+    const weekend = date.dayOfWeek > 5;
     for (const department of departments) {
-      const count =
-        department.code === loggedUser.departmentCode
-          ? 10 + Math.floor(random() * 6)
-          : 2 + Math.floor(random() * 4);
-      const isMainDay =
-        offset === 0 && department.code === loggedUser.departmentCode;
+      const ownDepartment = department.code === loggedUser.departmentCode;
+      let count = ownDepartment
+        ? 10 + Math.floor(random() * 6)
+        : 2 + Math.floor(random() * 4);
+      if (weekend) {
+        count = ownDepartment
+          ? 5 + Math.floor(random() * 3)
+          : 1 + Math.floor(random() * 2);
+      }
+      const isMainDay = offset === 0 && ownDepartment;
       const dayPatients = patientIds
         .filter((id) => !isMainDay || id !== mainPatientId)
         .sort(() => random() - 0.5)

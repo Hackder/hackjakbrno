@@ -70,6 +70,12 @@ interface ChoiceField extends FieldBase {
   kind: "choice";
   options: Record<string, string>;
   default: string;
+  /**
+   * Option -> the section (a system id) where its connection is set: the
+   * option has no fields of its own, and where they would show, a line
+   * links to that section.
+   */
+  elsewhere?: Record<string, string>;
 }
 
 export type FieldDefinition =
@@ -450,8 +456,51 @@ export const SYSTEMS = {
       },
     },
   },
-  // A local folder by default; S3 where the hospital runs one; IRIS on the
-  // search's connection.
+  // The connection to InterSystems IRIS (reporter/iris/), which the search
+  // and the object store use when either chooses IRIS. Always shown: it is
+  // a connection, like the models.
+  iris: {
+    title: "InterSystems IRIS",
+    navTitle: "IRIS",
+    description:
+      "Připojení k databázi InterSystems IRIS. Použije se, jen když ji zvolí Vyhledávání nebo Úložiště; IRIS pak musí běžet (reporter/iris/start.sh).",
+    groups: {
+      connection: {
+        title: "Připojení",
+        fields: {
+          url: {
+            kind: "url",
+            label: "Adresa IRIS",
+            hint: "Webový port IRIS, např. http://127.0.0.1:52790.",
+            default: "http://127.0.0.1:52790",
+          },
+          user: {
+            kind: "text",
+            label: "Uživatel",
+            hint: "Účet IRIS (HTTP Basic).",
+            default: "_SYSTEM",
+          },
+          password: {
+            kind: "secret",
+            label: "Heslo",
+            hint: "Heslo toho účtu.",
+            default: "SYS",
+          },
+          timeoutMs: {
+            kind: "duration",
+            unit: "s",
+            label: "Časový limit volání",
+            hint: "Jak dlouho čekat na IRIS; déle se podobná hlášení nezobrazí a záznam ani přílohy se do IRIS neuloží. První výpočet po startu IRIS model teprve načítá (pár sekund).",
+            default: 5000,
+            min: 1,
+            max: 60,
+          },
+        },
+      },
+    },
+  },
+  // A local folder by default; S3 where the hospital runs one; IRIS on its
+  // own connection (Nastavení → InterSystems IRIS).
   storage: {
     title: "Úložiště záznamů a příloh",
     navTitle: "Úložiště",
@@ -463,13 +512,14 @@ export const SYSTEMS = {
           backend: {
             kind: "choice",
             label: "Kam ukládat",
-            hint: "Místní složka, bucket kompatibilní s S3 (AWS, MinIO, Ceph), nebo databáze InterSystems IRIS: ta se připojí podle Vyhledávání → IRIS a musí běžet (reporter/iris/start.sh).",
+            hint: "Místní složka, bucket kompatibilní s S3 (AWS, MinIO, Ceph), nebo databáze InterSystems IRIS.",
             options: {
               folder: "Složka na serveru",
               s3: "S3",
               iris: "InterSystems IRIS",
             },
             default: "folder",
+            elsewhere: { iris: "iris" },
           },
           folder: {
             kind: "text",
@@ -550,12 +600,13 @@ export const SYSTEMS = {
           backend: {
             kind: "choice",
             label: "Kde hledat",
-            hint: "Vestavěné nepotřebuje nic dalšího; IRIS musí běžet (reporter/iris/start.sh).",
+            hint: "Vestavěné nepotřebuje nic dalšího; InterSystems IRIS musí běžet (reporter/iris/start.sh).",
             options: {
               builtin: "Vestavěné (libSQL)",
               iris: "InterSystems IRIS",
             },
             default: "builtin",
+            elsewhere: { iris: "iris" },
           },
           embeddingsUrl: {
             kind: "url",
@@ -588,37 +639,6 @@ export const SYSTEMS = {
             default: 10_000,
             min: 1,
             max: 120,
-          },
-          irisUrl: {
-            kind: "url",
-            label: "Adresa IRIS",
-            option: "iris",
-            hint: "Webový port IRIS, např. http://127.0.0.1:52790.",
-            default: "http://127.0.0.1:52790",
-          },
-          irisUser: {
-            kind: "text",
-            label: "Uživatel",
-            option: "iris",
-            hint: "Účet IRIS (HTTP Basic).",
-            default: "_SYSTEM",
-          },
-          irisPassword: {
-            kind: "secret",
-            label: "Heslo",
-            option: "iris",
-            hint: "Heslo toho účtu.",
-            default: "SYS",
-          },
-          irisTimeoutMs: {
-            kind: "duration",
-            unit: "s",
-            label: "Časový limit volání",
-            option: "iris",
-            hint: "Jak dlouho čekat na IRIS; déle se podobná hlášení nezobrazí. První výpočet po startu IRIS model teprve načítá (pár sekund).",
-            default: 5000,
-            min: 1,
-            max: 60,
           },
         },
       },
@@ -688,6 +708,15 @@ for (const system of SYSTEM_IDS) {
       Object.keys(options).length <= 3,
       `${system}.${name}: the page shows a choice's fields by position, for up to three options`,
     );
+    const elsewhere = lead?.kind === "choice" ? (lead.elsewhere ?? {}) : {};
+    for (const [option, section] of Object.entries(elsewhere)) {
+      assert(
+        Object.hasOwn(options, option) &&
+          SYSTEM_IDS.some((id) => id === section) &&
+          !rest.some((field) => field.option === option),
+        `${system}.${name}: elsewhere links an option without fields to a section`,
+      );
+    }
     for (const field of [lead, ...rest]) {
       assert(
         field?.kind !== "choice" || field === lead,
@@ -757,12 +786,14 @@ export const LEGACY_KEYS: {
 }[] = [
   // The toggle before the storage choice.
   { from: "storage.s3", to: "storage.backend", values: { true: '"s3"' } },
-  // IRIS's own system before the search choice.
+  // IRIS's own system before the search choice (its connection keys are
+  // the IRIS section's fields again).
   { from: "iris.enabled", to: "search.backend", values: { true: '"iris"' } },
-  { from: "iris.url", to: "search.irisUrl" },
-  { from: "iris.user", to: "search.irisUser" },
-  { from: "iris.password", to: "search.irisPassword" },
-  { from: "iris.timeoutMs", to: "search.irisTimeoutMs" },
+  // The IRIS connection under Vyhledávání before its own section.
+  { from: "search.irisUrl", to: "iris.url" },
+  { from: "search.irisUser", to: "iris.user" },
+  { from: "search.irisPassword", to: "iris.password" },
+  { from: "search.irisTimeoutMs", to: "iris.timeoutMs" },
   // The severity model's card before the two models and the tasks: the
   // main model became the language model, Jev the decision model.
   { from: "model.baseUrl", to: "model.llmUrl" },

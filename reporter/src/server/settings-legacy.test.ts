@@ -72,6 +72,36 @@ const SAVED = {
   "reports.attachments": "false",
 };
 
+// The IRIS connection under Vyhledávání before its own section.
+const IRIS_OLD = {
+  "search.backend": '"iris"',
+  "search.irisUrl": '"http://iris.example:52773"',
+  "search.irisUser": '"reporter"',
+  "search.irisPassword": '"iris-secret-41"',
+  "search.irisTimeoutMs": "15000",
+};
+
+const IRIS_MIGRATED = {
+  url: "http://iris.example:52773",
+  user: "reporter",
+  password: "iris-secret-41",
+  timeoutMs: 15_000,
+};
+
+const IRIS_SAVED = {
+  "search.backend": '"iris"',
+  "iris.url": '"http://iris.example:52773"',
+  "iris.user": '"reporter"',
+  "iris.password": '"iris-secret-41"',
+  "iris.timeoutMs": "15000",
+};
+
+await test("the old IRIS connection is read as the IRIS section's", () => {
+  const read = settingsFrom(new Map(Object.entries(IRIS_OLD)));
+  assert.equal(read.search.backend, "iris");
+  assert.deepEqual(read.iris, IRIS_MIGRATED);
+});
+
 await test("the old model keys are read under the new ones", () => {
   const read = settingsFrom(new Map(Object.entries(OLD)));
   assert.deepEqual({ model: read.model, tasks: read.tasks }, MIGRATED);
@@ -129,11 +159,11 @@ await test("a save moves the old keys to the new ones once, keeping every value"
     await db.run(
       "CREATE TABLE settings (key text PRIMARY KEY NOT NULL, value text NOT NULL)",
     );
-    async function reset(): Promise<void> {
+    async function reset(stored: Record<string, string> = OLD): Promise<void> {
       await db.delete(table).where(like(table.key, "%"));
       await db
         .insert(table)
-        .values(Object.entries(OLD).map(([key, value]) => ({ key, value })));
+        .values(Object.entries(stored).map(([key, value]) => ({ key, value })));
     }
     async function rows(): Promise<Record<string, string>> {
       const all = await db.select().from(table);
@@ -164,6 +194,20 @@ await test("a save moves the old keys to the new ones once, keeping every value"
     await saveSettings("tasks", {});
     await saveSettings("reports", {});
     assert.deepEqual(await rows(), SAVED);
+
+    // The IRIS connection: whichever of the search and IRIS is saved
+    // first, the other's save after it loses nothing.
+    for (const [first, second] of [
+      ["search", "iris"],
+      ["iris", "search"],
+    ] satisfies [SystemId, SystemId][]) {
+      await reset(IRIS_OLD);
+      await saveSettings(first, {});
+      assert.deepEqual((await settings()).iris, IRIS_MIGRATED, first);
+      await saveSettings(second, {});
+      assert.deepEqual(await rows(), IRIS_SAVED, first);
+      assert.deepEqual((await settings()).iris, IRIS_MIGRATED, first);
+    }
   } finally {
     closeDb();
     await rm(folder, { recursive: true, force: true });

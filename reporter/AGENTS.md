@@ -35,7 +35,8 @@ the replay). Follow the root
   `--convert` turns the browser's webm/opus into WAV with ffmpeg.
 - Search (similar reports, the manuals' search) needs
   nothing by default (Data flow → Search). Its optional IRIS backend (Nastavení →
-  Vyhledávání → InterSystems IRIS) needs IRIS with the
+  Vyhledávání → InterSystems IRIS; the connection is the section InterSystems
+  IRIS, system `iris`, which Úložiště's IRIS option uses too) needs IRIS with the
   model inside: `reporter/iris/start.sh` (Docker). The first run builds the
   image (`reporter-iris`, ~10 min, 6.7 GB on disk: IRIS Community 2026.3,
   CPU torch, sentence-transformers and the model
@@ -128,9 +129,10 @@ extension, so each is a real report with a real replay. Then:
 
 The replays and images are objects (`src/server/storage.ts`), not
 database blobs: `put`/`get`/`delete` by key, in a local folder (default
-`objects/` next to the database file, `data/objects`) or an S3-compatible
+`objects/` next to the database file, `data/objects`), an S3-compatible
 bucket (Nastavení → Úložiště: path-style requests signed with SigV4, so
-AWS, MinIO and Ceph; no SDK). The database holds only the keys
+AWS, MinIO and Ceph; no SDK) or InterSystems IRIS (`Storage.Object`, on
+the connection of Nastavení → InterSystems IRIS). The database holds only the keys
 (`reports.replay_key`, `report_attachments.object_key`):
 `reports/<uuid>/replay.json.gz` and `reports/<uuid>/attachments/<n>-<name>`
 (the name in ASCII). A fresh uuid, not the report's id: `saveReport` puts
@@ -290,7 +292,8 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   `index(kind, id, fields)`, `remove(kind, {id} | {group})`,
   `search(kind, {like: id} | {fields}, {limit})`, `catchUp()`), two
   backends, chosen in Nastavení → Vyhledávání (`search.backend`):
-  built in (`builtin.ts`, default) or InterSystems IRIS (`iris.ts`, reports
+  built in (`builtin.ts`, default) or InterSystems IRIS (`iris.ts`, on the
+  connection of Nastavení → InterSystems IRIS, system `iris`; reports
   only: `IRIS_KINDS` in `search.ts`; other kinds stay built in). A kind
   (`KINDS`) is its text fields plus optional `exact` (equal: first,
   "stejná chyba"), `boost` (equal: +0.05), `group` (removed together) and
@@ -326,17 +329,19 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 
 - Settings: every operational setting (the models, the tasks'
   prompts, the triage timings, the ALVAO connection, the tickets' fields,
-  the dictation engines and Whisper's URL, the object storage, the
+  the dictation engines and Whisper's URL, the object storage, the IRIS connection, the
   search backend) is declared once in `src/server/settings.ts` (`SYSTEMS`:
   system → group → field: kind, Czech label and hint, default; kinds toggle,
   choice, text, url, secret, prose, number, duration). A group may be led
   by its first field: a toggle, whose other fields show only while it is
   on, or a choice (exclusive options, e.g. `storage.backend`: "folder" |
-  "s3"), whose other fields each belong to one option (`option`) and show
+  "s3" | "iris"), whose other fields each belong to one option (`option`) and show
   only while it is chosen (a field of no option, e.g. a task's prompt,
   always shows below); hidden fields are still sent and kept, and an
   unused option's stored values go only by its "Smazat uložené údaje"
-  (`/actions/settings/clear-option`). Every secret is one `<SecretField>`.
+  (`/actions/settings/clear-option`). An option set in another section
+  (`elsewhere`, e.g. IRIS → system `iris`) has no fields; a line links there.
+  Every secret is one `<SecretField>`.
   Nastavení renders one card
   and form per system (model, ALVAO, dictation), its groups under small
   subheadings (`<PanelGroup>`), from it (admin-only,

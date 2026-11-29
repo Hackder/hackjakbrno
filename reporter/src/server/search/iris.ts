@@ -27,25 +27,11 @@ import {
 
 const NAMESPACE = "USER";
 
-export interface IrisConnection {
-  url: string;
-  user: string;
-  password: string;
-  timeoutMs: number;
-}
-
 /**
- * The connection Nastavení → Vyhledávání → IRIS sets, which the object
- * store's IRIS option uses as well (src/server/storage.ts).
+ * The connection Nastavení → InterSystems IRIS sets, which the search and
+ * the object store (src/server/storage.ts) use when they choose IRIS.
  */
-export function irisConnection(search: Settings["search"]): IrisConnection {
-  return {
-    url: search.irisUrl,
-    user: search.irisUser,
-    password: search.irisPassword,
-    timeoutMs: search.irisTimeoutMs,
-  };
-}
+export type IrisConnection = Settings["iris"];
 
 const AnswerSchema = z.object({
   status: z.object({
@@ -89,20 +75,30 @@ async function sendQuery<T>(
   query: string,
   parameters: (string | number)[],
 ): Promise<T[]> {
-  const response = await fetch(
-    `${url.replace(/\/$/, "")}/api/atelier/v1/${NAMESPACE}/action/query`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`,
-        "Content-Type": "application/json",
-        // Otherwise IRIS picks the first language it has (Arabic messages).
-        "Accept-Language": "en",
+  let response: Response;
+  try {
+    response = await fetch(
+      `${url.replace(/\/$/, "")}/api/atelier/v1/${NAMESPACE}/action/query`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`,
+          "Content-Type": "application/json",
+          // Otherwise IRIS picks the first language it has (Arabic messages).
+          "Accept-Language": "en",
+        },
+        body: JSON.stringify({ query, parameters }),
+        signal: AbortSignal.timeout(timeoutMs),
       },
-      body: JSON.stringify({ query, parameters }),
-      signal: AbortSignal.timeout(timeoutMs),
-    },
-  );
+    );
+  } catch (error) {
+    // Not running, wrong address or too slow: say which IRIS, and why.
+    const cause = error instanceof Error ? (error.cause ?? error) : error;
+    throw new Error(
+      `IRIS at ${url} did not answer (Nastavení → InterSystems IRIS): ${String(cause)}`,
+      { cause: error },
+    );
+  }
   const text = await response.text();
   // An SQL error answers 200 with its errors in the envelope; a failed
   // login 401 with no body.

@@ -113,8 +113,16 @@ extension, so each is a real report with a real replay. Then:
   the search indexing (IRIS when chosen; what fails is retried by the
   server's retry pass, except the triage). Stop the server first, so
   tickets are not filed twice. To start over:
-  `rm -rf data/reporter.db data/reporter.db-wal data/reporter.db-shm data/objects && pnpm db:push && pnpm seed` (this also drops the
-  settings and portal users).
+  `rm -rf data/reporter.db data/reporter.db-wal data/reporter.db-shm data/objects && curl -X POST localhost:5191/admin-api/reset-db && pnpm db:push && pnpm seed` (this also drops the
+  settings and portal users; the fake ALVAO's tickets go with the
+  reports).
+- A reporter for a test (another port or database) must not file into
+  the demo's ALVAO on 5191: its tickets would link to the portal on 5190
+  with its own report ids. Run a scratch ALVAO
+  (`ALVAO_PORT=5291 ALVAO_DB=<file> node ../alvao/src/main.ts`) and set
+  its settings before it starts: `INSERT OR REPLACE INTO settings VALUES
+  ('alvao.url', '"http://127.0.0.1:5291/AlvaoRestApi/v1"'), ('alvao.webUrl',
+  '"http://127.0.0.1:5291"'), ('alvao.portalUrl', '"http://127.0.0.1:<its port>"')`.
 
 ## Object storage
 
@@ -231,11 +239,14 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
 - Models (Nastavení → Modely, system `model`): two optional models, each
   a choice of protocol led by "Nepoužívat": the language model (LLM,
   "OpenAI-kompatibilní": Chat Completions, local Ollama by default) and
-  the decision model ("TypeSafe System One", off by default; its default
+  the decision model ("System One": TypeSafe's cloud or a local vLLM's
+  `/v1/systemone`, off by default; the key only for TypeSafe; its default
   model name is `jev-latest`). One adapter per protocol: `classify.ts`
   (`llmEndpoint`, `chatCompletion`, `classifyWith`) and
-  `triage/system-one.ts` (`classifySystemOne`). Each task picks its model
-  in its own group, with its prompt there: priority (LLM | decision model
+  `triage/system-one.ts` (`classifySystemOne`). The tasks are their own
+  section (Úlohy modelů, system `tasks`; `savedEndpoint()` gives both as
+  one `ModelSettings`): each task picks its model in its own group, with
+  its prompt and its "Otestovat" there: priority (LLM | decision model
   | off, `classifyPriority`), title (LLM | off) and hint (open | sent |
   off: only the LLM writes it, so the hint's one choice is also its
   on/off; `/api/config` says "off" without an LLM). A task that is off or
@@ -341,10 +352,12 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   entry in `LEGACY_KEYS` (old key -> new key, optionally old value -> new
   value): read as the new key while that is not stored, written under it
   and the old key deleted by the next save of the new key's system, in
-  one transaction; nothing to run after a pull. "Otestovat" in the model's
-  card (`/actions/settings/test-model`) runs the priority task's saved
-  model on a fixed sample report and shows the result or the failure reason on that tab
-  only (view state, not stored). The default prompt is ONIS's digit
+  one transaction; nothing to run after a pull. A group with `test`
+  (the tasks' three) has "Otestovat" under its fields
+  (`/actions/settings/test`, `model-test.ts`): it runs that task with the
+  saved settings on a fixed sample report and shows the result (priority
+  suggestion or text, model, latency) or the failure reason in that group
+  on that tab only (view state, not stored). The default prompt is ONIS's digit
   prompt (`triage/prompt.ts`); an edited one must still make the model
   answer one digit 1-4.
 

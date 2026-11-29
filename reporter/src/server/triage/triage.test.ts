@@ -96,7 +96,11 @@ interface SeenRequest {
 
 /** A fake model server always answering `answer` (with HTTP `status`). */
 async function fakeModel(
-  answer: ChatAnswer | ReturnType<typeof systemOneAnswer> | { detail: string },
+  answer:
+    | ChatAnswer
+    | ReturnType<typeof systemOneAnswer>
+    | typeof VLLM_ANSWER
+    | { detail: string },
   status = 200,
 ): Promise<{
   baseUrl: string;
@@ -246,6 +250,7 @@ function systemOneAnswer(probabilities: Record<string, number>) {
 function decisionSettings(url: string, key = "decision-key") {
   return {
     ...settingsFrom(new Map()).model,
+    ...settingsFrom(new Map()).tasks,
     priority: "decision" as const,
     decisionProtocol: "systemone" as const,
     decisionUrl: url,
@@ -315,16 +320,36 @@ await test("classifyPriority: a decision model failure is a reason, like the lan
     decisionSettings(decision.baseUrl),
     REPORT,
   );
-  const noKey = await classifyPriority(
-    decisionSettings(decision.baseUrl, ""),
-    REPORT,
-  );
   decision.close();
   assert.ok(!refused.ok);
   assert.match(refused.error, /HTTP 401.*Invalid API key/u);
-  assert.ok(!noKey.ok);
-  assert.match(noKey.error, /API klíč/u);
-  assert.equal(decision.requests.length, 1);
+});
+
+// A local vLLM's answer: no usage, a diagnostics object with the mass the
+// levels' tokens had.
+const VLLM_ANSWER = {
+  model: "Qwen/Qwen3-8B",
+  answers: {
+    priority: {
+      type: "score",
+      probabilities: { "0": 0.1, "1": 0.2, "2": 0.3, "3": 0.4 },
+    },
+  },
+  diagnostics: { label_mass: 0.9 },
+};
+
+await test("classifyPriority: a local vLLM without a key gets no Authorization, and its label mass is the levels'", async () => {
+  const vllm = await fakeModel(VLLM_ANSWER);
+  const result = await classifyPriority(
+    { ...decisionSettings(vllm.baseUrl, ""), decisionModel: "Qwen/Qwen3-8B" },
+    REPORT,
+  );
+  vllm.close();
+  assert.ok(result.ok);
+  assert.equal(result.value.priority, "Kritická");
+  assert.ok(Math.abs(result.value.outsideMass - 0.1) < 1e-9);
+  assert.match(result.value.model, /^Qwen\/Qwen3-8B @ 127\.0\.0\.1:\d+$/u);
+  assert.equal(vllm.requests[0]?.auth, undefined);
 });
 
 await test("classifyPriority: off, or its model not in use, is a reason without a call", async () => {

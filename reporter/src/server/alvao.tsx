@@ -176,7 +176,8 @@ interface DescriptionProps {
 
 // The ticket's description: a table of the key facts, then the user's text,
 // the help they saw, the errors, the similar reports. Plain HTML that
-// ALVAO's editor keeps: tables, headings, lists, links.
+// ALVAO's editor keeps: tables, headings, lists, links. Every link leads out
+// of ALVAO, into this portal: a new tab, so ALVAO stays open.
 function Description({
   id,
   report,
@@ -234,7 +235,11 @@ function Description({
         )}
       </table>
       <p>
-        <a href={portal(`/reports/${String(id)}`)}>
+        <a
+          href={portal(`/reports/${String(id)}`)}
+          target="_blank"
+          rel="noopener"
+        >
           Záznam obrazovky před nahlášením (hlášení č. {id})
         </a>
       </p>
@@ -261,7 +266,7 @@ function Description({
             <ul>
               {hint.manuals.map((manual) => (
                 <li key={manual.url}>
-                  <a href={portal(manual.url)}>
+                  <a href={portal(manual.url)} target="_blank" rel="noopener">
                     {manual.label === ""
                       ? manual.title
                       : `${manual.title}, ${manual.label}`}
@@ -301,7 +306,11 @@ function Description({
                   ? "bez tiketu"
                   : ticketTag(other.ticketId)}
                 {": "}
-                <a href={portal(`/reports/${String(other.id)}`)}>
+                <a
+                  href={portal(`/reports/${String(other.id)}`)}
+                  target="_blank"
+                  rel="noopener"
+                >
                   {ticketName(other)} (hlášení č. {other.id})
                 </a>
                 {other.sameError ? ", stejná chyba" : ""}

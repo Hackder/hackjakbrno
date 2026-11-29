@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import type { Result } from "../../shared/std.ts";
 import { type Device, deviceLabel } from "../auth/devices.ts";
 import { MIN_PASSWORD_LENGTH } from "../auth/password.ts";
+import type { TaskTest, TaskTestValue } from "../model-test.ts";
 import {
   type FieldDefinition,
   SYSTEMS,
@@ -13,7 +13,6 @@ import {
   groupsOf,
 } from "../settings.ts";
 import { type Account, BUILT_IN_ADMIN, type User } from "../state.ts";
-import type { Classification } from "../triage/classify.ts";
 import { cn, exhaustiveCheck } from "../utils.ts";
 import { Avatar, Badge } from "./components/badge.tsx";
 import {
@@ -68,7 +67,7 @@ export function SettingsView({
   account,
   forms,
   settings,
-  modelTest,
+  tests,
   gate,
 }: {
   sessionId: string;
@@ -76,7 +75,8 @@ export function SettingsView({
   forms: Partial<Record<string, FormState>>;
   /** Null for a non-admin, who does not see them. */
   settings: Settings | null;
-  modelTest: Result<Classification, string> | undefined;
+  /** The tested groups' last results on this tab, by `system.group`. */
+  tests: Partial<Record<string, TaskTest>>;
   gate: GateView | null;
 }) {
   const sections = [
@@ -127,7 +127,7 @@ export function SettingsView({
                 sessionId={sessionId}
                 values={settings[id]}
                 state={forms[id]}
-                modelTest={id === "model" ? modelTest : undefined}
+                tests={tests}
               />
             ))}
           {gate?.users != null && (
@@ -159,25 +159,24 @@ export function SettingsView({
 /**
  * One system's settings: its groups, each under a subheading, and one
  * Uložit for all. A secret is never rendered, only its last four
- * characters; its field starts empty, and empties again after a save. The
- * model's card also has "Otestovat" and the test's result.
+ * characters; its field starts empty, and empties again after a save. A
+ * tested group has its "Otestovat" and last result under its fields.
  */
 function SystemSettings({
   id,
   sessionId,
   values,
   state,
-  modelTest,
+  tests,
 }: {
   id: SystemId;
   sessionId: string;
   values: Record<string, SettingValue>;
   state: FormState | undefined;
-  modelTest: Result<Classification, string> | undefined;
+  tests: Partial<Record<string, TaskTest>>;
 }) {
   const { title, description } = SYSTEMS[id];
   const saving = busy("save-settings", id);
-  const testing = busy("test-model");
   const errors = state?.kind === "invalid" ? state.errors : {};
   return (
     <Section id={id} title={title} description={description}>
@@ -200,54 +199,102 @@ function SystemSettings({
                   errors={errors}
                   savedAt={savedKey(state)}
                 />
+                {group.test === true && (
+                  <GroupTest
+                    system={id}
+                    group={key}
+                    result={tests[`${id}.${key}`]}
+                  />
+                )}
               </PanelGroup>
             ))}
-            {modelTest !== undefined && (
-              <PanelGroup title="Výsledek testu">
-                <output class="block">
-                  {modelTest.ok ? (
-                    <ProbabilityPanel {...modelTest.value} />
-                  ) : (
-                    <p
-                      class="text-danger flex items-center gap-1 text-xs"
-                      role="alert"
-                    >
-                      <Icon
-                        icon="warning-circle"
-                        class="text-sm"
-                        aria-hidden="true"
-                      />
-                      {modelTest.error}
-                    </p>
-                  )}
-                </output>
-              </PanelGroup>
-            )}
           </div>
           <PanelFooter>
             <FormOutcome state={state} />
-            {id === "model" && (
-              <Button
-                label="Otestovat"
-                icon="play"
-                variant="secondary"
-                busy={testing}
-                testsSaved
-                click={testing.post("/actions/settings/test-model")}
-                class="ml-auto"
-              />
-            )}
             <Button
               save
               label="Uložit"
               variant="primary"
               busy={saving}
-              class={cn(id !== "model" && "ml-auto")}
+              class="ml-auto"
             />
           </PanelFooter>
         </form>
       </Panel>
     </Section>
+  );
+}
+
+/**
+ * A tested group's "Otestovat" (with the saved settings: disabled while
+ * the form has unsaved changes) and its last result on this tab: the
+ * priority's suggestion or the text, with the model and its latency.
+ */
+function GroupTest({
+  system,
+  group,
+  result,
+}: {
+  system: SystemId;
+  group: string;
+  result: TaskTest | undefined;
+}) {
+  const testing = busy("test-settings", system, group);
+  return (
+    <div class="mt-4 flex flex-wrap items-start gap-x-4 gap-y-3 border-t border-dashed pt-4">
+      <Button
+        label="Otestovat"
+        icon="play"
+        variant="secondary"
+        size="sm"
+        busy={testing}
+        testsSaved
+        click={testing.post("/actions/settings/test", [
+          ["system", system],
+          ["group", group],
+        ])}
+      />
+      {result !== undefined && (
+        <output class="flex min-w-0 flex-1 basis-60 flex-col gap-1">
+          {result.ok ? (
+            <TestValue value={result.value} />
+          ) : (
+            <p class="text-danger flex items-center gap-1 text-xs" role="alert">
+              <Icon icon="warning-circle" class="text-sm" aria-hidden="true" />
+              {result.error}
+            </p>
+          )}
+        </output>
+      )}
+    </div>
+  );
+}
+
+/** A test's answer, then which model gave it and how fast. */
+function TestValue({ value }: { value: TaskTestValue }) {
+  const { model, latencyMs } =
+    value.kind === "priority" ? value.classification : value;
+  return (
+    <>
+      {value.kind === "priority" ? (
+        <ProbabilityPanel {...value.classification} />
+      ) : (
+        <>
+          <p class="text-sm">{value.text}</p>
+          {value.steps.length > 0 && (
+            <ol class="text-fg-2 list-decimal pl-5 text-xs">
+              {value.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          )}
+        </>
+      )}
+      <p class="text-fg-3 text-2xs flex flex-wrap gap-x-3 tabular-nums">
+        <span>{model}</span>
+        <span>{`${latencyMs} ms`}</span>
+      </p>
+    </>
   );
 }
 

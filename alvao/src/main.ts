@@ -8,6 +8,7 @@ import { z } from "zod/v4";
 import {
   type ActRow,
   type AttachmentInfo,
+  deleteTickets,
   findAttachment,
   findTicket,
   insertAct,
@@ -369,8 +370,28 @@ const api = new Hono()
     return context.json(persons.map(personJson));
   });
 
+// Not ALVAO's: the demo's reset. Deletes every ticket except the ids in
+// `keep` (e.g. the tickets the reporter's reports hold); all without a
+// body. A body that is not that JSON deletes nothing.
+const admin = new Hono().post("/reset-db", async (context) => {
+  let keep: number[] = [];
+  if ((await context.req.text()) !== "") {
+    try {
+      keep = z
+        .object({ keep: z.array(z.number().int()) })
+        .parse(await context.req.json()).keep;
+    } catch {
+      throw new HTTPException(400, {
+        message: 'Invalid request (expected no body or {"keep": [ids]}).',
+      });
+    }
+  }
+  return context.json({ deleted: deleteTickets(keep) });
+});
+
 const app = new Hono()
   .route("/AlvaoRestApi/v1", api)
+  .route("/admin-api", admin)
   .get("/", (context) => context.html(ticketListPage(listTickets())))
   .get(
     "/Ticket/:id",

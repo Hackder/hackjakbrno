@@ -50,6 +50,8 @@ function layout(title: string, body: ReturnType<typeof html>, refresh = false) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         ${refresh ? html`<meta http-equiv="refresh" content="5" />` : ""}
+        <!-- Links in tickets lead out of ALVAO (the portal, its replays): a new tab. -->
+        <base target="_blank" />
         <title>${title}</title>
         <style>
           ${raw(STYLE)}
@@ -58,7 +60,7 @@ function layout(title: string, body: ReturnType<typeof html>, refresh = false) {
       <body>
         <header>
           <strong>Service Desk</strong>
-          <nav><a href="/">Požadavky</a></nav>
+          <nav><a href="/" target="_self">Požadavky</a></nav>
           <span class="muted">Masarykův onkologický ústav · ONIS</span>
         </header>
         <main>${body}</main>
@@ -92,8 +94,12 @@ export function ticketListPage(tickets: TicketRow[]) {
   const rows = tickets.map(
     (ticket) =>
       html`<tr>
-        <td><a href="/Ticket/${ticket.id}">T${ticket.id}SD</a></td>
-        <td><a href="/Ticket/${ticket.id}">${ticket.name}</a></td>
+        <td>
+          <a href="/Ticket/${ticket.id}" target="_self">T${ticket.id}SD</a>
+        </td>
+        <td>
+          <a href="/Ticket/${ticket.id}" target="_self">${ticket.name}</a>
+        </td>
         <td class="muted">${ticket.serviceName}</td>
         <td>${ticket.requesterName}</td>
         <td>
@@ -139,7 +145,7 @@ function attachmentList(attachments: AttachmentInfo[]) {
     ${attachments.map((attachment) =>
       attachment.contentType.startsWith("image/")
         ? html`<figure>
-            <a href="/files/${attachment.id}" target="_blank"
+            <a href="/files/${attachment.id}"
               ><img src="/files/${attachment.id}" alt="${attachment.name}"
             /></a>
             <figcaption class="muted">${attachment.name}</figcaption>
@@ -154,7 +160,9 @@ export function ticketPage(ticket: TicketRow, acts: Act[]) {
   const log = acts.filter((act) => !act.isInitial);
   return layout(
     `T${String(ticket.id)}SD ${ticket.name}`,
-    html`<p class="muted"><a href="/">Požadavky</a> › T${ticket.id}SD</p>
+    html`<p class="muted">
+        <a href="/" target="_self">Požadavky</a> › T${ticket.id}SD
+      </p>
       <h1>T${ticket.id}SD ${ticket.name}</h1>
       <div class="layout">
         <div class="card">

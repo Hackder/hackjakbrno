@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { z } from "zod/v4";
 import { type Result, err, ok } from "../../shared/std.ts";
-import type { Settings } from "../settings.ts";
+import type { ModelSettings, Settings } from "../settings.ts";
 import { exhaustiveCheck } from "../utils.ts";
 import {
   type LabelLogprobs,
@@ -291,7 +291,7 @@ export async function chatCompletion(
  * priority stays with ONIS.
  */
 export async function classifyPriority(
-  model: Settings["model"],
+  model: ModelSettings,
   report: { text: string; recording: string },
 ): Promise<Result<Classification, string>> {
   switch (model.priority) {
@@ -319,24 +319,4 @@ export async function classifyPriority(
     default:
       return exhaustiveCheck(model.priority);
   }
-}
-
-/**
- * The settings page's test: the priority's saved model on one fixed report,
- * so ONIS sees whether it answers before real reports rely on it.
- */
-export async function classifySample(
-  model: Settings["model"],
-): Promise<Result<Classification, string>> {
-  return await classifyPriority(model, {
-    text: "Při ukládání preskripce chemoterapie se objeví chyba a nic se neuloží. Pacientka čeká na chemostacionáři.",
-    recording: `OBRAZOVKA: Chemoterapie
-KROKY (čas před otevřením hlášení):
--3 s  klik „Uložit“ [Preskripce] → POST /api/preskripce HTTP 500
-STAV PŘI HLÁŠENÍ:
-Aktivní okno: „Chemoterapie“
-CHYBY:
-Požadavky: POST /api/preskripce HTTP 500 (1×)
-Konzole: Uncaught TypeError: Cannot read properties of undefined (reading 'davka')`,
-  });
 }

@@ -66,11 +66,19 @@ pnpm --filter @hack/alvao dev
 ```
 
 - Tickets: http://localhost:5191; REST API under `/AlvaoRestApi/v1`
-  (HTTP Basic `reporter` / `reporter`). Data in `alvao/data/` (delete it to
-  start empty).
+  (HTTP Basic `reporter` / `reporter`). Data in `alvao/data/`.
+- Empty it (ticket numbers keep counting, so no report's old ticket number
+  ever names another ticket): `curl -X POST localhost:5191/admin-api/reset-db`.
+  Keep only the tickets of the reporter's reports:
+  `curl -X POST localhost:5191/admin-api/reset-db -d "{\"keep\":$(sqlite3 -readonly reporter/data/reporter.db 'SELECT json_group_array(ticket_id) FROM reports WHERE ticket_id IS NOT NULL')}"`.
 - The reporter files every report there by default; Nastavení → ALVAO
   and Tikety in the portal point it at a real ALVAO. When ALVAO is
   down, the report is still saved, without a ticket.
+- A second reporter (a test on another port or database) files into this
+  ALVAO too, with links to the portal on 5190, where its report ids name
+  other reports or none: give it its own ALVAO,
+  `ALVAO_PORT=5291 ALVAO_DB=/path/scratch.sqlite node alvao/src/main.ts`,
+  and set its `alvao.url` and `alvao.portalUrl` settings.
 
 Load the extension once in Chrome: `chrome://extensions` → Developer mode →
 Load unpacked → `reporter/dist/extension/chrome-mv3-dev`. Then open the mock at

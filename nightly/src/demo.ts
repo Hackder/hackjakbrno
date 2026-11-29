@@ -23,21 +23,32 @@ export interface Episode {
   context: BrowserContext;
   /** The Chameleon tab. */
   page: Page;
+  /** The demo's draws (pauses, delays): the same for a seed as before odd clicks. */
   random: () => number;
+  /** The extras' draws (odd clicks, the Nastavení step, exploring). */
+  extra: () => number;
   /**
    * "probe": scene 1 waits 5–40 s before opening the report window, to
    * find how long the presenter may talk; its hint checks are "probe.".
+   * "explore": random clicks, then a report (./explore.ts).
    */
-  kind: "demo" | "probe";
+  kind: "demo" | "probe" | "explore";
   checks: Check[];
-  /** Milliseconds, by name (delayBeforeOpenMs, hint1Ms, hint2Ms, sendMs). */
+  /** Milliseconds by name (delayBeforeOpenMs, hint1Ms, hint2Ms, sendMs), and recordingBytes. */
   timings: Record<string, number>;
-  /** What scene 2 sent, for the portal and ALVAO. */
+  /** The odd clicks made, in order. */
+  odd: OddKind[];
+  /** What scene 2 (or exploring) sent, for the portal and ALVAO. */
   sent?: {
     ticket: string;
     message: string;
     /** Whether Chameleon's header showed a patient when it was sent. */
     patient: boolean;
+    /**
+     * "error": scene 2, its 500 and Varování in the recording, the report
+     * text only (no patient, no attachment).
+     */
+    scene: "error" | "explore";
   };
 }
 
@@ -75,9 +86,109 @@ async function pause(episode: Episode) {
   await sleep(ms);
 }
 
-async function click(episode: Episode, target: Locator) {
+export type OddKind =
+  | "wrong-button"
+  | "double-click"
+  | "reopen"
+  | "scroll"
+  | "escape";
+
+/** Odd clicks that harm nothing in any state; "reopen" only where a scene allows it. */
+const ODD_KINDS: OddKind[] = [
+  "wrong-button",
+  "double-click",
+  "scroll",
+  "escape",
+];
+
+/** Per click: about one odd click an episode. */
+const ODD_RATE = 0.03;
+
+/**
+ * A demo click; sometimes an odd click first, after which `next` must
+ * still be clickable (check `odd.<kind>.recovered`).
+ */
+export async function click(
+  episode: Episode,
+  target: Locator,
+  odd: OddKind[] = ODD_KINDS,
+) {
   await pause(episode);
+  if (episode.extra() < ODD_RATE) {
+    await oddClick(episode, target, odd);
+  }
   await target.click({ timeout: config.timeouts.stepMs });
+}
+
+/**
+ * One odd click the state allows, then whether the demo can go on. Never
+ * the red X, Reset DB or /admin: only Tisk (does nothing), the clock, the
+ * wheel, Escape outside dialogs, and closing + reopening the report window.
+ */
+async function oddClick(episode: Episode, next: Locator, kinds: OddKind[]) {
+  // The portal's and ALVAO's tabs get only the wheel.
+  const page = next.page();
+  const ui = reporter(page);
+  const onChameleon = page === episode.page;
+  const windowOpen =
+    onChameleon && (await ui.locator("section.window").isVisible());
+  // A <dialog> closes on Escape, and covers the header.
+  const dialogOpen =
+    (await page.locator("dialog[open], .warning-dialog").count()) > 0;
+  const allowed = kinds.filter((kind) => {
+    if (kind === "scroll") {
+      return true;
+    }
+    if (kind === "reopen") {
+      return windowOpen;
+    }
+    return onChameleon && !windowOpen && !dialogOpen;
+  });
+  const kind = allowed[Math.floor(episode.extra() * allowed.length)];
+  if (kind === undefined) {
+    return;
+  }
+  episode.odd.push(kind);
+  console.log(`  odd click: ${kind}`);
+  let detail = "";
+  try {
+    switch (kind) {
+      case "wrong-button":
+        await page.locator(".header__print").click({ timeout: 5000 });
+        break;
+      case "double-click":
+        await page.locator(".header__status").dblclick({ timeout: 5000 });
+        break;
+      case "scroll":
+        await page.mouse.wheel(0, 400);
+        await pause(episode);
+        await page.mouse.wheel(0, -400);
+        break;
+      case "escape":
+        await page.keyboard.press("Escape");
+        break;
+      case "reopen": {
+        await ui.locator("button.titlebar__close").click({ timeout: 5000 });
+        const discard = ui.getByRole("button", { name: "Zahodit" });
+        if (await discard.isVisible()) {
+          await discard.click();
+        }
+        await ui.locator("section.window").waitFor({ state: "hidden" });
+        await pause(episode);
+        await settledHint(episode, await openReport(episode), "hintReopenMs");
+        break;
+      }
+    }
+    await next.click({ trial: true, timeout: 10_000 });
+  } catch (error) {
+    detail = String(error).split("\n")[0] ?? "";
+  }
+  record(
+    episode,
+    `odd.${kind}.recovered`,
+    detail === "",
+    detail === "" ? "the next demo click is still possible" : detail,
+  );
 }
 
 function elapsedMs(since: Temporal.Instant): number {
@@ -101,7 +212,7 @@ function reporter(page: Page): Locator {
  * Opens the report window the demo's way: the pointer on the corner mark
  * brings the dock up, then its "Nahlásit problém". Returns when clicked.
  */
-async function openReport(episode: Episode): Promise<Temporal.Instant> {
+export async function openReport(episode: Episode): Promise<Temporal.Instant> {
   const ui = reporter(episode.page);
   // Forced: once the dock is up it covers the mark, and the pointer there
   // keeps it up.
@@ -116,7 +227,7 @@ async function openReport(episode: Episode): Promise<Temporal.Instant> {
 }
 
 /** Waits for the automatic hint to settle; returns its text and records its latency. */
-async function settledHint(
+export async function settledHint(
   episode: Episode,
   opened: Temporal.Instant,
   timing: string,
@@ -227,12 +338,13 @@ export async function chemoScene(episode: Episode): Promise<void> {
     warned === "" ? "Varování: Plán není schválen" : warned,
   );
 
-  // The presenter talks, then opens the report window. The recording
-  // keeps 10–20 s, so a demo stays under 15 s; a probe tries 5–40 s.
+  // The presenter talks, then opens the report window. A demo waits
+  // 1–10 s; a probe tries 5–75 s to find where the recording (30–60 s
+  // before the window opens) loses the warning.
   const warnedAt = Temporal.Now.instant();
   const delayMs =
     episode.kind === "probe"
-      ? 5000 + episode.random() * 35_000
+      ? 5000 + episode.random() * 70_000
       : 1000 + episode.random() * 9000;
   await sleep(delayMs);
   const hintRequest = episode.context.waitForEvent("request", {
@@ -240,9 +352,10 @@ export async function chemoScene(episode: Episode): Promise<void> {
     timeout: config.timeouts.hintMs,
   });
   const opened = await openReport(episode);
-  episode.timings.delayBeforeOpenMs = Math.round(
+  const delayBeforeOpenMs = Math.round(
     warnedAt.until(opened).total("milliseconds"),
   );
+  episode.timings.delayBeforeOpenMs = delayBeforeOpenMs;
 
   // The automatic hint: names OK (uložit), sees the 422 (not a "system
   // error"), and fits without scrolling.
@@ -260,13 +373,15 @@ export async function chemoScene(episode: Episode): Promise<void> {
     !/chyb[auy] systému/i.test(hintText),
     hintText,
   );
+  // A 422 within 30 s must always survive; later it is measured only.
   const hintBody = (await hintRequest).postData() ?? "";
   const has422 = /"status":\s*422/.test(hintBody);
+  const within30s = delayBeforeOpenMs <= 30_000;
   record(
     episode,
-    `${hintChecks}.recording-has-422`,
+    `${within30s ? "chemo" : "probe"}.recording-has-422`,
     has422,
-    `the first hint request (${String(hintBody.length)} chars) ${has422 ? "carries" : "lacks"} the 422 of Verifikovat`,
+    `the first hint request (${String(hintBody.length)} chars) ${has422 ? "carries" : "lacks"} the 422 of Verifikovat${within30s ? "" : " (known limit: opened after 30 s)"}`,
   );
   const body = ui.locator(
     "section.window .tabpanel:not([hidden]) .pane:not([hidden]) > .body",
@@ -442,18 +557,21 @@ export async function errorScene(episode: Episode): Promise<void> {
     episode,
     page.locator(".window-list__item", { hasText: "Čekárna" }),
   );
-  // The seed fills weekdays only: on a weekend, the last Friday.
-  const today = Temporal.Now.plainDateISO();
-  if (today.dayOfWeek > 5) {
-    const friday = today.subtract({ days: today.dayOfWeek - 5 });
-    await click(
-      episode,
-      page.locator(
-        `.calendar__days button:not(.is-other)[aria-label="${friday.toLocaleString("cs-CZ")}"]`,
-      ),
+  // The seed fills every day, weekends too.
+  const firstRow = page.locator(".cekarna__list tbody tr").first();
+  const filled = await firstRow
+    .waitFor({ timeout: config.timeouts.stepMs })
+    .then(
+      () => true,
+      () => false,
     );
-  }
-  await click(episode, page.locator(".cekarna__list tbody tr").first());
+  record(
+    episode,
+    "error.cekarna-today",
+    filled,
+    filled ? "today's Čekárna has patients" : "today's Čekárna is empty",
+  );
+  await click(episode, firstRow);
   await click(episode, page.locator('[data-action-id="stav-osetreni"]'));
   const warning = page.locator(".warning-dialog");
   const warned = await warning
@@ -477,8 +595,23 @@ export async function errorScene(episode: Episode): Promise<void> {
     clean && steps === 0,
     `${String(steps)} steps: ${hintText}`,
   );
+  await sendReport(episode, "error");
 
-  // A short message, Odeslat, and the ALVAO number.
+  // Dismiss the warning, end the fault.
+  await click(episode, page.locator(".warning-dialog__ok"));
+  await deleteFaults();
+}
+
+/**
+ * In the open report window: a short message, Odeslat, the ALVAO number
+ * (check `<scene>.alvao-number`), then Zavřít.
+ */
+export async function sendReport(
+  episode: Episode,
+  scene: "error" | "explore",
+): Promise<void> {
+  const { page } = episode;
+  const ui = reporter(page);
   const message =
     [
       "Nejde změnit stav pacienta",
@@ -486,7 +619,7 @@ export async function errorScene(episode: Episode): Promise<void> {
       "Stav ošetření nejde uložit",
     ][Math.floor(episode.random() * 3)] ?? "Chyba v čekárně";
   const text = ui.locator("textarea");
-  await click(episode, text);
+  await click(episode, text, [...ODD_KINDS, "reopen"]);
   await text.pressSequentially(message, { delay: 50 });
   await click(episode, ui.locator("button.btn--green", { hasText: "Odeslat" }));
   const sentAt = Temporal.Now.instant();
@@ -495,19 +628,20 @@ export async function errorScene(episode: Episode): Promise<void> {
   episode.timings.sendMs = elapsedMs(sentAt);
   const numberText = await number.innerText();
   const ticket = /T\d+SD/.exec(numberText)?.[0];
-  record(episode, "error.alvao-number", ticket !== undefined, numberText);
+  record(episode, `${scene}.alvao-number`, ticket !== undefined, numberText);
   if (ticket !== undefined) {
     const patient = (await page.locator(".header__name").innerText()).trim();
-    episode.sent = { ticket, message, patient: patient !== "Bez pacienta" };
+    episode.sent = {
+      ticket,
+      message,
+      patient: patient !== "Bez pacienta",
+      scene,
+    };
   }
-
-  // Close the window, dismiss the warning, end the fault.
   await click(
     episode,
     ui.locator(".actions button.btn--green", { hasText: "Zavřít" }),
   );
-  await click(episode, page.locator(".warning-dialog__ok"));
-  await deleteFaults();
 }
 
 const FaultsSchema = z.object({
@@ -593,24 +727,33 @@ export async function portalScene(episode: Episode): Promise<void> {
       );
     record(episode, "portal.replay-plays", played, `report ${reportId}`);
     const moments = await page.locator("#replay-events").innerText();
-    record(
-      episode,
-      "portal.failed-request",
-      /\b(GET|PUT|POST|PATCH|DELETE) 500\b/.test(moments),
-      moments.replaceAll("\n", " "),
-    );
-    // The error the user saw (Chameleon's Varování, no console error) is
-    // in the recording.
     const events = await page.request.get(
       `${config.portalUrl}/reports/${reportId}/events`,
     );
-    const recorded = (await events.text()).includes("warning-dialog__body");
-    record(
-      episode,
-      "portal.error",
-      recorded,
-      `Varování ${recorded ? "in" : "missing from"} the recording`,
+    const eventsText = await events.text();
+    const headers = events.headers();
+    episode.timings.recordingBytes = Number(
+      headers["x-uncompressed-length"] ??
+        headers["content-length"] ??
+        new TextEncoder().encode(eventsText).length,
     );
+    if (sent.scene === "error") {
+      record(
+        episode,
+        "portal.failed-request",
+        /\b(GET|PUT|POST|PATCH|DELETE) 500\b/.test(moments),
+        moments.replaceAll("\n", " "),
+      );
+      // The error the user saw (Chameleon's Varování, no console error) is
+      // in the recording.
+      const recorded = eventsText.includes("warning-dialog__body");
+      record(
+        episode,
+        "portal.error",
+        recorded,
+        `Varování ${recorded ? "in" : "missing from"} the recording`,
+      );
+    }
 
     // Title and priority come from the model, a little later.
     const deadline = Temporal.Now.instant().add({
@@ -624,7 +767,9 @@ export async function portalScene(episode: Episode): Promise<void> {
         /Návrh modelu\s*(Kritická|Vysoká|Střední|Nízká)/.exec(
           await page.locator("body").innerText(),
         )?.[1] ?? "";
-      const done = title !== sent.message && priority !== "";
+      // The title comes with the priority (the ticket waits for both); a
+      // short message can be its own title.
+      const done = priority !== "";
       if (
         done ||
         Temporal.Instant.compare(Temporal.Now.instant(), deadline) > 0
@@ -637,8 +782,8 @@ export async function portalScene(episode: Episode): Promise<void> {
     record(
       episode,
       "portal.title",
-      title !== "" && title !== sent.message,
-      title,
+      title !== "",
+      title === sent.message ? `${title} (the message itself)` : title,
     );
     record(
       episode,
@@ -666,6 +811,15 @@ export async function portalScene(episode: Episode): Promise<void> {
     const attachments = log.value.flatMap((act) =>
       act.attachments.map(({ name }) => name),
     );
+    if (sent.scene === "error") {
+      const patient = ticket.descriptionHtml.includes("Pacient");
+      record(
+        episode,
+        "alvao.text-only",
+        attachments.length === 0 && !patient,
+        `${String(attachments.length)} attachments (${attachments.join(", ")}), patient ${patient ? "in" : "not in"} the description`,
+      );
+    }
 
     // ALVAO's own page: the list, then the ticket.
     await pause(episode);
@@ -720,6 +874,58 @@ export async function portalScene(episode: Episode): Promise<void> {
       replayUrl,
     );
     await replayTab.close();
+  } finally {
+    await page.close();
+  }
+}
+
+/**
+ * Step 4 (some episodes): Nastavení, every section from its side
+ * navigation, each shown with its heading and no error. Nothing is saved.
+ */
+export async function settingsScene(episode: Episode): Promise<void> {
+  const page = await episode.context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  try {
+    const response = await page.goto(`${config.portalUrl}/settings`);
+    record(
+      episode,
+      "settings.page",
+      response?.status() === 200,
+      `GET /settings: ${String(response?.status())}`,
+    );
+    const links = page.locator('nav[aria-label="Části nastavení"] a');
+    for (const link of await links.all()) {
+      const label = (await link.innerText()).trim();
+      const id = ((await link.getAttribute("href")) ?? "").slice(1);
+      await click(episode, link, ["scroll"]);
+      const section = page.locator(`[id="${id}"]`);
+      const shown = await section
+        .waitFor({ timeout: config.timeouts.stepMs })
+        .then(
+          async () => section.innerText(),
+          () => "",
+        );
+      const error =
+        /Internal Server Error|TypeError|undefined|NaN|\[object Object\]/.exec(
+          shown,
+        )?.[0];
+      record(
+        episode,
+        `settings.${id}`,
+        shown.length > 0 && error === undefined,
+        shown === ""
+          ? `${label}: the section did not show`
+          : `${label}: ${error === undefined ? `${String(shown.length)} chars` : `shows "${error}"`}`,
+      );
+    }
+    record(
+      episode,
+      "settings.no-page-error",
+      errors.length === 0,
+      errors.length === 0 ? "no page errors" : errors.join(" | "),
+    );
   } finally {
     await page.close();
   }

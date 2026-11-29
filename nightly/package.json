@@ -5,6 +5,9 @@
   "description": "Overnight demo rehearsal: Playwright clicks the pitch demo many times against a run-only stack and records what broke.",
   "scripts": {
     "start": "node src/run.ts",
+    "night": "node src/watch.ts",
+    "status": "node src/status.ts",
+    "report": "node src/report.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {

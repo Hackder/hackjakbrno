@@ -26,8 +26,15 @@ export const config = {
     { port: 5291, app: "nightly's own fake ALVAO" },
   ],
   model: { url: ollamaUrl, llm: "qwen3:8b", embeddings: "bge-m3" },
-  /** For later DeepSeek episodes; never logged. */
-  deepseekKey: env.DEEPSEEK_API_KEY ?? "",
+  /** The other episodes' LLM (hint, title, priority); without a key, none. Never logged. */
+  deepseek: {
+    url: "https://api.deepseek.com",
+    // The id `pnpm eval:triage` ran with (reporter/seed/eval-report.md).
+    llm: env.DEEPSEEK_MODEL ?? "deepseek-flash",
+    key: env.DEEPSEEK_API_KEY ?? "",
+  },
+  /** LLM calls a sent report makes besides its hints: the title, 3 priority variants. */
+  callsPerReport: 4,
   headed: env.HEADED === "1",
   // Generous: a model swap between qwen3 and bge-m3 takes tens of seconds.
   timeouts: {

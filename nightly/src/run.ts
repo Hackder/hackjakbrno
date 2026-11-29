@@ -2,6 +2,7 @@ import {
   appendFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   statSync,
@@ -101,6 +102,14 @@ const files = {
   reporterLog: join(out, "logs/reporter.log"),
 };
 rmSync(files.paused, { force: true });
+// The browser's own profile; a killed runner's (its browser may live on) goes.
+const profile = join(out, `profile-${String(process.pid)}`);
+for (const name of readdirSync(out)) {
+  if (name.startsWith("profile-")) {
+    rmSync(join(out, name), { recursive: true, force: true });
+  }
+}
+process.once("exit", () => rmSync(profile, { recursive: true, force: true }));
 
 // What the run did before a restart: the episode count, the measured
 // durations and DeepSeek calls.
@@ -192,9 +201,6 @@ async function startSession(): Promise<{
   context: BrowserContext;
 }> {
   const stack = await startStack(join(out, "data"), join(out, "logs"));
-  // Its own profile: a browser a killed runner left may hold the old one.
-  const profile = join(out, `profile-${String(process.pid)}`);
-  process.once("exit", () => rmSync(profile, { recursive: true, force: true }));
   const context = await chromium.launchPersistentContext(profile, {
     channel: "chromium",
     headless: !(config.headed || values.headed),

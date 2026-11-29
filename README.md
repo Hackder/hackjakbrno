@@ -124,6 +124,14 @@ Extension (production build):
 The dev build (`reporter/dist/extension/chrome-mv3-dev`) works the same way
 and rebuilds on change.
 
+Demo browser, no clicking in `chrome://extensions`:
+
+- `scripts/demo-chrome.sh` starts Chrome for Testing (installed by
+  `agent-browser`) with its own profile in `~/.cache/hackjakbrno-demo-chrome`,
+  the production build loaded and http://localhost:5173 open.
+- `scripts/demo-chrome.sh reload` after each build: the browser re-reads the
+  extension and refreshes the localhost tabs. It uses CDP on port 9333.
+
 Default development credentials:
 
 - Portal: open without a password (`pnpm --filter @hack/reporter auth:hash`

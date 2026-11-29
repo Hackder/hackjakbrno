@@ -973,10 +973,13 @@ export async function portalScene(episode: Episode): Promise<void> {
     let priority = "";
     for (;;) {
       title = (await page.locator("h1").first().innerText()).trim();
+      // The highlighted (most likely) row of the model's probabilities.
       priority =
-        /Návrh modelu\s*(Kritická|Vysoká|Střední|Nízká)/.exec(
-          await page.locator("body").innerText(),
-        )?.[1] ?? "";
+        (
+          await page
+            .locator('dl[aria-label="Pravděpodobnosti modelu"] dt.font-medium')
+            .allInnerTexts()
+        )[0] ?? "";
       // The title comes with the priority (the ticket waits for both); a
       // short message can be its own title.
       const done = priority !== "";

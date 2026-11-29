@@ -23,7 +23,6 @@ import {
   Panel,
   Section,
 } from "./components/panel.tsx";
-import { Popover } from "./components/popover.tsx";
 import { SEGMENT, Segmented } from "./components/segmented.tsx";
 import { percent, Shares } from "./components/shares.tsx";
 import { Thumbnails } from "./components/thumbnails.tsx";
@@ -406,56 +405,45 @@ export function ReportsPage({
   );
 }
 
-/** The one ProbabilityPanel of a page: the report's, or the test's. */
-const PROBABILITIES_ID = "model-probabilities";
-
 /**
- * The model's suggestion with its probability and, in a popover by it,
- * all four levels' probabilities, the share outside them, model and
- * latency (internal, D7: only ONIS sees them, for checking the model).
- * Also the result of "Otestovat" in Nastavení.
+ * The most likely level with its probability, all four levels'
+ * probabilities, and below them the share outside them, model and latency
+ * (internal, D7: only ONIS sees them, for checking the model). Also the
+ * result of "Otestovat" in Nastavení. The headline is the most likely
+ * level, not the cost-weighted suggestion (decision.ts) that goes to
+ * ALVAO, so it always matches the longest bar; a tie goes to the more
+ * severe level.
  */
 export function ProbabilityPanel({
   probabilities,
   outsideMass,
-  priority,
   model,
   latencyMs,
 }: Classification) {
+  const top = PRIORITIES.reduce((best, level) =>
+    probabilities[level] > probabilities[best] ? level : best,
+  );
   return (
-    <div class="flex items-center gap-2">
+    <div class="flex flex-col gap-3">
       <p class="flex items-baseline gap-1.5 text-sm">
-        <span class="text-fg-3 text-xs">Návrh modelu</span>
-        <span class="font-medium">{priority}</span>
+        <span class="font-medium">{top}</span>
         <span class="text-fg-2 tabular-nums">
-          {percent(probabilities[priority])}
+          {percent(probabilities[top])}
         </span>
       </p>
-      <button
-        type="button"
-        popovertarget={PROBABILITIES_ID}
-        aria-label="Pravděpodobnosti modelu"
-        title="Pravděpodobnosti modelu"
-        class="text-fg-3 hover:text-fg hover:bg-subtle grid size-6 cursor-pointer place-items-center rounded-md transition-colors duration-150"
-      >
-        <Icon icon="info" class="text-base" aria-hidden="true" />
-      </button>
-      <Popover id={PROBABILITIES_ID} label="Pravděpodobnosti modelu">
-        <p class="mb-2.5 text-xs font-medium">Pravděpodobnosti modelu</p>
-        <Shares
-          label="Pravděpodobnosti modelu"
-          shares={PRIORITIES.map((level) => ({
-            label: level,
-            share: probabilities[level],
-            strong: level === priority,
-          }))}
-        />
-        <p class="text-fg-3 text-2xs border-line mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t pt-2.5 tabular-nums">
-          <span>{`Mimo štítky ${percent(outsideMass)}`}</span>
-          <span>{model}</span>
-          <span>{`${latencyMs} ms`}</span>
-        </p>
-      </Popover>
+      <Shares
+        label="Pravděpodobnosti modelu"
+        shares={PRIORITIES.map((level) => ({
+          label: level,
+          share: probabilities[level],
+          strong: level === top,
+        }))}
+      />
+      <p class="text-fg-3 text-2xs flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+        <span>{`Mimo štítky ${percent(outsideMass)}`}</span>
+        <span>{model}</span>
+        <span>{`${latencyMs} ms`}</span>
+      </p>
     </div>
   );
 }

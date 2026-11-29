@@ -138,10 +138,20 @@ function clockTime(instant: Temporal.Instant): string {
     .toLocaleString("cs-CZ", { hour: "numeric", minute: "2-digit" });
 }
 
-function hostOf(instance: string | null): string {
+/** What IT calls the NIS instances (page origins); others show their host. */
+const INSTANCE_NAMES = new Map([
+  ["http://localhost:5173", "Chameleon A"],
+  ["http://127.0.0.1:5173", "Chameleon B"],
+]);
+
+function instanceName(instance: string | null): string {
   return instance === null
     ? "Neznámá instance"
-    : (URL.parse(instance)?.host ?? instance);
+    : (INSTANCE_NAMES.get(instance) ?? URL.parse(instance)?.host ?? instance);
+}
+
+function byName(a: string | null, b: string | null): number {
+  return instanceName(a).localeCompare(instanceName(b), "cs");
 }
 
 /** One of the figures on top: a label, a big number, a line under it. */
@@ -254,13 +264,13 @@ function InstanceChart({
         <h3 class="flex items-center gap-2 text-sm font-medium">
           <Icon icon="hard-drives" class="text-fg-3" aria-hidden="true" />
           {instance === null || filter.instance !== null ? (
-            hostOf(instance)
+            instanceName(instance)
           ) : (
             <a
               href={metricsUrl({ ...filter, instance })}
               class="hover:text-accent hover:underline"
             >
-              {hostOf(instance)}
+              {instanceName(instance)}
             </a>
           )}
         </h3>
@@ -399,7 +409,7 @@ export function MetricsPage({
         {instanceOptions.length > 1 && (
           <div class="max-w-full overflow-x-auto">
             <Segmented label="Instance">
-              {[null, ...instanceOptions].map((instance) => (
+              {[null, ...instanceOptions.toSorted(byName)].map((instance) => (
                 <a
                   key={instance ?? ""}
                   href={metricsUrl({ ...filter, instance })}
@@ -408,7 +418,9 @@ export function MetricsPage({
                   }
                   class={SEGMENT}
                 >
-                  {instance === null ? "Všechny instance" : hostOf(instance)}
+                  {instance === null
+                    ? "Všechny instance"
+                    : instanceName(instance)}
                 </a>
               ))}
             </Segmented>
@@ -469,14 +481,16 @@ export function MetricsPage({
             description={`Podíl chybných požadavků ${METRICS_RANGES[filter.range].per}${filter.failure === "all" ? "" : ` (jen ${failureLabel})`}, pod ním šedě počet požadavků. Detail ukáže najetí myší.`}
           >
             <Panel>
-              {instances.map((metrics) => (
-                <InstanceChart
-                  key={metrics.instance ?? ""}
-                  filter={filter}
-                  metrics={metrics}
-                  rateMax={rateMax}
-                />
-              ))}
+              {instances
+                .toSorted((a, b) => byName(a.instance, b.instance))
+                .map((metrics) => (
+                  <InstanceChart
+                    key={metrics.instance ?? ""}
+                    filter={filter}
+                    metrics={metrics}
+                    rateMax={rateMax}
+                  />
+                ))}
             </Panel>
           </Section>
           <Section

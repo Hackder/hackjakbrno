@@ -1,5 +1,5 @@
 import { z } from "zod/v4";
-import type { HintResponse } from "../shared/hint.ts";
+import { type HintResponse, UNAVAILABLE } from "../shared/hint.ts";
 import type { HintRequest } from "../shared/report.ts";
 import { jsonParse } from "../shared/std.ts";
 import { grounded } from "./grounding.ts";
@@ -25,14 +25,6 @@ import { digest, digestText } from "./triage/digest.ts";
 // name it quotes must be in the digest, the text or a passage
 // (grounding.ts): a step that fails is dropped, a text that fails leaves
 // no hint. Short on purpose: the user waits for it.
-
-const UNAVAILABLE: HintResponse = {
-  status: "unavailable",
-  kind: "nejasne",
-  text: "",
-  steps: [],
-  manuals: [],
-};
 
 // What the answer must look like, appended after the editable prompt:
 // AnswerSchema below reads it.

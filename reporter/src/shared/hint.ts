@@ -41,3 +41,15 @@ export const HintResponseSchema = z.object({
   manuals: z.array(HintManualSchema),
 });
 export type HintResponse = z.infer<typeof HintResponseSchema>;
+
+/**
+ * No answer: from the server, the model is off or failed; in the
+ * extension, the server or its worker did not answer.
+ */
+export const UNAVAILABLE: HintResponse = {
+  status: "unavailable",
+  kind: "nejasne",
+  text: "",
+  steps: [],
+  manuals: [],
+};

@@ -11,8 +11,9 @@ import { Icon } from "./icons.tsx";
 // paused typing), the answer shown stays, dimmed, until the new one
 // replaces it. Not sure or nothing found: a card saying there is no
 // suggestion yet, with a prompt to describe the problem (after sending:
-// nothing); no answer from the extension or the server: the same card
-// asking to refresh the page; a fault of the system: one neutral line.
+// nothing), also when the server or the extension's worker gave no answer;
+// the extension gone (reloaded under the page): the same card asking to
+// refresh the page; a fault of the system: one neutral line.
 // The cited manuals show with every kind.
 
 interface HintProps {

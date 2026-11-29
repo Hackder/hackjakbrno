@@ -104,6 +104,36 @@ const LONG_ASK_MS = 70_000;
 /** The hint: past the server's model limits (default 60 s, and the decision). */
 const HINT_ASK_MS = 180_000;
 
+/** How long a message no listener took waits before it is sent again. */
+const RESEND_MS = 500;
+
+// A message sent while the worker starts (just reloaded or woken) can find
+// no listener yet: Chrome rejects it undelivered ("Receiving end does not
+// exist"), so it is sent once more. Other failures were maybe delivered
+// (a report must not go twice) and are thrown. The answer parsed with
+// `schema`; undefined when it is something else.
+async function send<T>(
+  message: RuntimeMessage,
+  schema: z.ZodType<T>,
+): Promise<T | undefined> {
+  let answer: unknown;
+  try {
+    answer = await browser.runtime.sendMessage<RuntimeMessage, unknown>(
+      message,
+    );
+  } catch (error) {
+    if (!String(error).includes("Receiving end does not exist")) {
+      throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, RESEND_MS));
+    answer = await browser.runtime.sendMessage<RuntimeMessage, unknown>(
+      message,
+    );
+  }
+  const parsed = schema.safeParse(answer);
+  return parsed.success ? parsed.data : undefined;
+}
+
 // Every message to the background worker goes through here (the call is in
 // the try, so its throw is caught too). Asks the worker, which calls the
 // server; undefined when it does not answer within `deadlineMs`, answers
@@ -119,14 +149,12 @@ async function ask<T>(
   }
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const answer: unknown = await Promise.race([
-      browser.runtime.sendMessage<RuntimeMessage, unknown>(message),
+    return await Promise.race([
+      send(message, schema),
       new Promise<undefined>((resolve) => {
         timer = setTimeout(() => resolve(undefined), deadlineMs);
       }),
     ]);
-    const parsed = schema.safeParse(answer);
-    return parsed.success ? parsed.data : undefined;
   } catch {
     return undefined;
   } finally {

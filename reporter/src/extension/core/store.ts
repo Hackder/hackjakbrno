@@ -1,7 +1,7 @@
 import { browser } from "wxt/browser";
 
 import type { ClientConfig } from "../../shared/config.ts";
-import type { HintResponse } from "../../shared/hint.ts";
+import { type HintResponse, UNAVAILABLE } from "../../shared/hint.ts";
 import {
   AttachmentTypeSchema,
   type HintRequest,
@@ -494,12 +494,17 @@ async function askHint(request: Omit<HintRequest, "events" | "audiences">) {
   );
   if (hintController === controller) {
     hintController = undefined;
-    setState({
-      suggestion:
-        response === undefined
-          ? { status: "failed" }
-          : { status: "done", response, solved: undefined },
-    });
+    // No answer from the server or the worker: the quiet "no suggestion";
+    // "failed" (refresh the page) only once the extension is gone.
+    let suggestion: Suggestion = { status: "failed" };
+    if (response !== undefined || extensionAlive()) {
+      suggestion = {
+        status: "done",
+        response: response ?? UNAVAILABLE,
+        solved: undefined,
+      };
+    }
+    setState({ suggestion });
   }
 }
 

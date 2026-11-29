@@ -310,12 +310,14 @@ export function builtinBackend(
       );
     },
 
-    async search(kind, query, { limit }) {
+    async search(kind, query, { limit, wordsOnly = false }) {
       const { texts, minScore } = KINDS[kind];
       const { exact, boost } = namesOf(KINDS[kind]);
       const typed = !("like" in query);
       const withVectors =
-        embedder !== null && (await storedModel())?.model === embedder.model;
+        !wordsOnly &&
+        embedder !== null &&
+        (await storedModel())?.model === embedder.model;
 
       // The query as an item: an indexed one (its stored vectors), or the
       // given fields (their texts embedded now; keywords only if that fails).

@@ -85,12 +85,14 @@ export interface Backend {
   /**
    * At most `limit` items like the query, best first: the same `exact`
    * value first, then by score, from the kind's `minScore`. Nothing when
-   * `like` is not indexed. Throws when the backend fails.
+   * `like` is not indexed. With `wordsOnly`, typed text is compared by
+   * its words alone: nothing embedded, no vectors, a few milliseconds.
+   * Throws when the backend fails.
    */
   search<K extends Kind>(
     kind: K,
     query: Query<K>,
-    options: { limit: number },
+    options: { limit: number; wordsOnly?: boolean },
   ): Promise<Hit<K>[]>;
   /**
    * Completes what indexing left for later (the built-in backend's vectors,

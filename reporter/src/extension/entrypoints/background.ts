@@ -188,6 +188,7 @@ export default defineBackground(() => {
               q: message.data.query,
               screen: message.data.screen,
               audiences: message.data.audiences.join(","),
+              meaning: message.data.meaning ? "1" : undefined,
             },
           })
           .then((response) => response.json())

@@ -210,14 +210,19 @@ export async function loadManualHtml(id: number): Promise<string | undefined> {
   return (await ask({ kind: "manual", id }, ManualHtmlSchema))?.html;
 }
 
-/** `screen`: the NIS screen's title, `audiences` the user's role's: their manuals rank higher. */
+/**
+ * `screen`: the NIS screen's title, `audiences` the user's role's: their
+ * manuals rank higher. By words (instant); with `meaning` also by meaning,
+ * its extra manuals below.
+ */
 export async function searchManuals(
   query: string,
   screen: string,
   audiences: string[],
+  meaning: boolean,
 ): Promise<SearchResult[] | undefined> {
   return ask(
-    { kind: "search", query, screen, audiences },
+    { kind: "search", query, screen, audiences, meaning },
     z.array(SearchResultSchema),
   );
 }

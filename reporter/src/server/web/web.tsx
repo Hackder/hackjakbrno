@@ -260,7 +260,9 @@ async function View({
           admin={account.role === "admin"}
           manuals={await listDocuments()}
           query={query}
-          results={query === "" ? null : await searchManuals(query)}
+          results={
+            query === "" ? null : await searchManuals(query, { meaning: true })
+          }
           uploaded={view.page.uploaded}
           expanded={view.page.expanded ?? {}}
           searchExpanded={view.page.searchExpanded ?? {}}

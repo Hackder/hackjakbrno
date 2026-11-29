@@ -134,3 +134,13 @@ export function fold(text: string): string {
     .map((char) => char.toLowerCase().normalize("NFD")[0] ?? char)
     .join("");
 }
+
+/**
+ * Whether searching typed text by meaning may add to what its words found
+ * (`found` manuals): for a sentence (3+ words of 3+ letters) or when the
+ * words found little (fewer than 3 manuals). Words answer at once; the
+ * meaning (an embedding, ~0.2 s, sometimes seconds) only adds below them.
+ */
+export function meaningMayAdd(query: string, found: number): boolean {
+  return (fold(query).match(/[a-z0-9]{3,}/g) ?? []).length >= 3 || found < 3;
+}

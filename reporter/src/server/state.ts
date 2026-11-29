@@ -1008,19 +1008,21 @@ export async function similarReports(
 
 /**
  * The manuals' chunks that match typed text, best first, at most `limit`
- * (src/server/manuals.ts searches with it); none when the search fails
+ * (src/server/manuals.ts searches with it), by words and meaning or with
+ * `wordsOnly` by words alone (instant); none when the search fails
  * (logged).
  */
 export async function searchDocumentChunks(
   text: string,
   limit: number,
+  wordsOnly = false,
 ): Promise<Hit<"document_chunk">[]> {
   try {
     return await searchBackend(
       await settings(),
       db.$client,
       "document_chunk",
-    ).search("document_chunk", { fields: { text } }, { limit });
+    ).search("document_chunk", { fields: { text } }, { limit, wordsOnly });
   } catch (error) {
     console.warn(`Manual search failed: ${String(error)}`);
     return [];

@@ -369,6 +369,19 @@ await test("built-in: vectors find what words miss, the better of the two counts
       .toSorted((a, b) => a - b),
     [1, 2],
   );
+  // By words only: nothing embedded, the meaning's match left out.
+  const calls = first.calls;
+  assert.deepEqual(
+    (
+      await backend.search(
+        "report",
+        { fields: { description: "tisk" } },
+        { limit: 5, wordsOnly: true },
+      )
+    ).map(({ id }) => id),
+    [2],
+  );
+  assert.equal(first.calls, calls);
   // Words and vectors agree on 3 and 4.
   assert.deepEqual(
     (await backend.search("report", { like: 3 }, { limit: 5 })).map(

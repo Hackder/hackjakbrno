@@ -186,22 +186,24 @@ export const api = new Hono()
     sValidator(
       "query",
       // `screen`: the user's NIS screen, `audiences` (comma-separated)
-      // those of the user's role (ClientConfig), whose manuals rank higher.
+      // those of the user's role (ClientConfig), whose manuals rank higher;
+      // `meaning=1` adds matches by meaning below the words' (slower).
       z.object({
         q: z.string().max(200),
         screen: z.string().max(200).optional(),
         audiences: z.string().max(1000).optional(),
+        meaning: z.literal("1").optional(),
       }),
       rejectInvalid("Neplatné hledání"),
     ),
     async (context) => {
-      const { q, screen, audiences = "" } = context.req.valid("query");
+      const { q, screen, audiences = "", meaning } = context.req.valid("query");
       return context.json(
-        await searchManuals(
-          q,
+        await searchManuals(q, {
           screen,
-          audiences.split(",").filter((audience) => audience !== ""),
-        ),
+          audiences: audiences.split(",").filter((audience) => audience !== ""),
+          meaning: meaning === "1",
+        }),
       );
     },
   )

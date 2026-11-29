@@ -6,6 +6,7 @@ import {
   type Manual,
   byAudience,
   manualsForScreen,
+  meaningMayAdd,
   type SearchResult,
 } from "../../shared/manuals.ts";
 import { SERVER_URL } from "../core/config.ts";
@@ -112,14 +113,25 @@ export function Docs({ active, screen, audiences, search }: DocsProps) {
       setResults(undefined);
       return;
     }
-    searchTimer.current = setTimeout(() => {
-      void searchManuals(value, screen, audiences).then((list) => {
-        if (latest.current === value) {
-          setResults({ query: value, list });
-          setActiveItem(undefined);
-        }
-      });
-    }, SEARCH_PAUSE_MS);
+    // By words first, shown at once; then, when meaning may add, again
+    // with it: the same list with more below (a failed second answer
+    // keeps the first).
+    async function search() {
+      const list = await searchManuals(value, screen, audiences, false);
+      if (latest.current !== value) {
+        return;
+      }
+      setResults({ query: value, list });
+      setActiveItem(undefined);
+      if (list === undefined || !meaningMayAdd(value, list.length)) {
+        return;
+      }
+      const more = await searchManuals(value, screen, audiences, true);
+      if (latest.current === value && more !== undefined) {
+        setResults({ query: value, list: more });
+      }
+    }
+    searchTimer.current = setTimeout(() => void search(), SEARCH_PAUSE_MS);
   }
 
   function open(item: string, manual: Manual, at: At) {
@@ -246,7 +258,7 @@ export function Docs({ active, screen, audiences, search }: DocsProps) {
 }
 
 /** How long typing pauses before the search goes out. */
-const SEARCH_PAUSE_MS = 250;
+const SEARCH_PAUSE_MS = 120;
 
 /** The index within [0, length), at the nearer end when outside. */
 function clamp(index: number, length: number): number {

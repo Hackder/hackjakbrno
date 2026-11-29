@@ -205,7 +205,7 @@ export function irisBackend(connection: IrisConnection): Backend {
     async search<K extends Kind>(
       kind: K,
       query: Query<K>,
-      { limit }: { limit: number },
+      { limit, wordsOnly = false }: { limit: number; wordsOnly?: boolean },
     ): Promise<Hit<K>[]> {
       switch (kind) {
         // The same signature first; then by the closer of words-to-words and
@@ -265,13 +265,14 @@ export function irisBackend(connection: IrisConnection): Backend {
           // the words are compared here, the closer counts. The text goes
           // out with a space in front: the Atelier API turns a value that
           // starts like JSON ("[SCREEN 2: …]") into JSON, or fails on it.
+          // `wordsOnly`: no EMBEDDING(), meaning 0.
           const rows = await irisQuery(
             connection,
             ChunkHitSchema,
             `SELECT ChunkId, ' ' || Text AS Words,
-                 VECTOR_COSINE(TextEmb, EMBEDDING(?, 'minilm')) AS Score
+                 ${wordsOnly ? "0" : "VECTOR_COSINE(TextEmb, EMBEDDING(?, 'minilm'))"} AS Score
                FROM Similarity.DocumentChunk`,
-            [text],
+            wordsOnly ? [] : [text],
           );
           const typed = stems(text);
           const hits = rows

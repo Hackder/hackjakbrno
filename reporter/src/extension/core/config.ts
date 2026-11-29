@@ -30,13 +30,15 @@ export const NIS_MENU = ".window-list";
 export const UI_TAG = "hack-reporter-ui";
 
 // The recorder's rolling buffer: two segments, each starting with a full
-// snapshot. Measured on the chameleon mock: a full snapshot is 180-225 KB of
-// JSON (22-27 KB gzipped), use adds 1-5 KB/s (0.1-0.5 KB/s gzipped).
-// A segment lasts SEGMENT_MS, so a report covers one to two of them; the cap
-// on its incremental JSON is ~3x the heaviest measured 10 s, so it only cuts
-// a segment short on bursts.
-export const SEGMENT_MS = 10_000;
-export const SEGMENT_INCREMENTAL_CHARS = 150_000;
+// snapshot. A segment lasts SEGMENT_MS, so a report's pre-roll is one to
+// two minutes. Measured on 73 reports from the chameleon mock: a full
+// snapshot is 180-490 KB of JSON (22-40 KB gzipped); use adds a median
+// 4.5 KB/s (0.45 KB/s gzipped), up to 40-65 KB/s (3-5.5 KB/s) in bursts of
+// fast clicking. The cap on a segment's incremental JSON (~120 KB gzipped)
+// cuts it short only under sustained heavy use, so a pre-roll stays under
+// ~0.35 MB gzipped.
+export const SEGMENT_MS = 60_000;
+export const SEGMENT_INCREMENTAL_CHARS = 1_500_000;
 
 // While a report is open the recorder holds its buffer: the segments it had
 // when the report opened (the pre-roll) stay, and everything after is kept

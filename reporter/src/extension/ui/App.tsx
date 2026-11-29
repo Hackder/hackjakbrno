@@ -200,7 +200,7 @@ function layer({ mark, dock, frame }: Layers): () => void {
 
 const SUBMIT_KEY = `${navigator.userAgent.includes("Mac") ? "⌘" : "Ctrl"}↵`;
 // A report holds one to two recorder segments.
-const RECORDING_HINT = `IT dostane i záznam posledních ${String((2 * SEGMENT_MS) / 1000)} s`;
+const RECORDING_HINT = `IT dostane i záznam posledních ${String(SEGMENT_MS / 1000)}–${String((2 * SEGMENT_MS) / 1000)} s`;
 // Closing asks first when the report has text or has been open this long.
 const CONFIRM_AFTER_MS = 5000;
 

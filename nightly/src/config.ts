@@ -8,7 +8,7 @@ const env = process.env;
 export const processEnv = env;
 
 /** Ollama's OpenAI-compatible API: the one place the model host is set. */
-const ollamaUrl = env.OLLAMA_URL ?? "http://100.95.134.81:11434/v1";
+const ollamaUrl = env.OLLAMA_URL ?? "http://127.0.0.1:11434/v1";
 
 export const config = {
   chameleonUrl: "http://localhost:5173",

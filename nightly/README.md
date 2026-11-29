@@ -12,13 +12,13 @@ episodes click around Chameleon at random. `watch.ts` keeps the runner going and
 3. Ask Juraj in the phi status thread to stop his dev servers: the run needs ports 5173, 5180,
    5190 and 5291 free, and it never stops anyone else's.
 4. Check the models answer: `curl $OLLAMA_URL/models` (default
-   `http://100.95.134.81:11434/v1`, qwen3:8b + bge-m3).
+   `http://127.0.0.1:11434/v1`, qwen3:8b + bge-m3).
 5. `claude` is logged in (`claude -p "ok"` answers).
 
 ## Run
 
 ```sh
-export OLLAMA_URL=http://100.95.134.81:11434/v1   # optional, this is the default
+export OLLAMA_URL=http://127.0.0.1:11434/v1   # optional, this is the default
 export DEEPSEEK_API_KEY=...                        # optional; without it, qwen only
 caffeinate -i pnpm --filter @hack/nightly night --hours 8
 ```

@@ -70,6 +70,8 @@ export function Docs({ active, screen, audiences, search }: DocsProps) {
   const [activeItem, setActiveItem] = useState<string>();
   // The last query typed: answers to older ones are dropped.
   const latest = useRef("");
+  // Typing searches once it pauses.
+  const searchTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const body = useRef<HTMLDivElement>(null);
   const reader = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -105,16 +107,19 @@ export function Docs({ active, screen, audiences, search }: DocsProps) {
     setQuery(value);
     setActiveItem(undefined);
     latest.current = value;
+    clearTimeout(searchTimer.current);
     if (value.trim() === "") {
       setResults(undefined);
       return;
     }
-    void searchManuals(value, screen, audiences).then((list) => {
-      if (latest.current === value) {
-        setResults({ query: value, list });
-        setActiveItem(undefined);
-      }
-    });
+    searchTimer.current = setTimeout(() => {
+      void searchManuals(value, screen, audiences).then((list) => {
+        if (latest.current === value) {
+          setResults({ query: value, list });
+          setActiveItem(undefined);
+        }
+      });
+    }, SEARCH_PAUSE_MS);
   }
 
   function open(item: string, manual: Manual, at: At) {
@@ -149,16 +154,27 @@ export function Docs({ active, screen, audiences, search }: DocsProps) {
     }
   }
 
-  // The search's results, else the manuals for the screen and by section;
-  // a list or search that got no answer says so instead.
-  const unanswered = results !== undefined && results.list === undefined;
-  const searchFailed = searching && unanswered;
+  // The search's results (the last ones while the next is pending), else
+  // the manuals for the screen and by section. A list or search that got
+  // no answer says so instead; one pending with nothing to show yet, that
+  // it is pending.
+  const pending = searching && results?.query !== query;
+  const answered = pending ? undefined : results;
+  const searchFailed = answered !== undefined && answered.list === undefined;
+  const nothingYet = pending && results?.list === undefined;
   let listing;
   if (manuals === "failed" || searchFailed) {
     listing = (
       <div class="empty">
         <Icon name="bang" size={32} />
         <span>{NOT_RESPONDING}</span>
+      </div>
+    );
+  } else if (manuals === undefined || nothingYet) {
+    listing = (
+      <div class="empty">
+        <Icon name="spinner" size={32} />
+        <span>{manuals === undefined ? "Načítám návody…" : "Hledám…"}</span>
       </div>
     );
   } else if (searching) {
@@ -209,7 +225,7 @@ export function Docs({ active, screen, audiences, search }: DocsProps) {
             )}
           </div>
           <div class="count" aria-live="polite">
-            {statusLabel(manuals, searching, results)}
+            {statusLabel(manuals, searching, answered)}
           </div>
         </div>
         <div ref={body} id="docs-list" class="body docs-body">
@@ -228,6 +244,9 @@ export function Docs({ active, screen, audiences, search }: DocsProps) {
     </>
   );
 }
+
+/** How long typing pauses before the search goes out. */
+const SEARCH_PAUSE_MS = 250;
 
 /** The index within [0, length), at the nearer end when outside. */
 function clamp(index: number, length: number): number {
@@ -268,9 +287,9 @@ function statusLabel(
   if (!searching) {
     return `${plural(manuals.length, ["návod", "návody", "návodů"])} · hledá se v názvech i v textu`;
   }
-  // No answer yet: nothing rather than the total.
+  // No answer to the query typed yet.
   if (results === undefined) {
-    return "";
+    return "Hledám…";
   }
   if (results.list === undefined) {
     return "Hledání se nepodařilo.";
@@ -375,7 +394,13 @@ function SearchResults({
   if (results?.list === undefined) {
     return null;
   }
-  if (results.list.length === 0) {
+  // A hit on a manual added since the list loaded is left out.
+  const byId = new Map(manuals.map((manual) => [manual.id, manual]));
+  const found = results.list.flatMap((result) => {
+    const manual = byId.get(result.id);
+    return manual === undefined ? [] : [{ result, manual }];
+  });
+  if (found.length === 0) {
     return (
       <div class="empty">
         <Icon name="search" size={32} />
@@ -384,14 +409,9 @@ function SearchResults({
       </div>
     );
   }
-  const byId = new Map(manuals.map((manual) => [manual.id, manual]));
   return (
     <div class="hits">
-      {results.list.map((result) => {
-        const manual = byId.get(result.id);
-        if (manual === undefined) {
-          return null;
-        }
+      {found.map(({ result, manual }) => {
         const id = `doc-${String(manual.id)}`;
         return (
           <div key={result.id} class="card">

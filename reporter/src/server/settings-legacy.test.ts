@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { like } from "drizzle-orm";
+import { PRIORITY_DECISION_PROMPT } from "./prompts.ts";
 import { type SystemId, settingsFrom } from "./settings.ts";
 
 // The model card before the two models and their tasks, as a database
@@ -43,6 +44,7 @@ const MIGRATED = {
   tasks: {
     priority: "decision",
     priorityPrompt: "Priorita?",
+    decisionPrompt: PRIORITY_DECISION_PROMPT,
     graceMs: 7000,
     title: "llm",
     titlePrompt: "Název?",
@@ -140,6 +142,7 @@ await test("the tasks saved on the models' card are read as the tasks'", () => {
   assert.deepEqual(read.tasks, {
     priority: "decision",
     priorityPrompt: "P",
+    decisionPrompt: PRIORITY_DECISION_PROMPT,
     graceMs: 9000,
     title: "off",
     titlePrompt: "T",

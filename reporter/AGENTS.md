@@ -269,9 +269,12 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   order, averaged and temperature-scaled per model id
   (`triage/calibration.ts`); a cost matrix turns it into the suggestion
   (`triage/decision.ts`). With the decision model chosen
-  (`triage/system-one.ts`, `POST <url>/systemone`, one Score question)
-  its probabilities are calibrated, so one call and straight to the
-  decision step. The probabilities are shown on the report detail
+  (`triage/system-one.ts`, `POST <url>/systemone`, one Score question
+  built from its own editable prompt, `prompts/priority-decision.md`:
+  the instructions, then one `## <level>` section per level with its
+  description and `- ` examples; the model judges each level alone, so
+  no rule lists) its probabilities are calibrated, so one call and
+  straight to the decision step. The probabilities are shown on the report detail
   only (internal, D7) and logged. The suggestion becomes the ALVAO
   ticket's priority (`alvao.tsx` maps the levels); ONIS sets the final
   priority in ALVAO only (the portal is ALVAO's companion, not a tracker).
@@ -362,9 +365,10 @@ extension --POST /api/metrics--> api.ts --saveMetrics--> metric_events
   (`/actions/settings/test`, `model-test.ts`): it runs that task with the
   saved settings on a fixed sample report and shows the result (priority
   suggestion or text, model, latency) or the failure reason in that group
-  on that tab only (view state, not stored). The default prompt is ONIS's digit
-  prompt (`triage/prompt.ts`); an edited one must still make the model
-  answer one digit 1-4.
+  on that tab only (view state, not stored). The language model's default prompt is
+  ONIS's digit prompt (`triage/prompt.ts`); an edited one must still make
+  the model answer one digit 1-4. The decision model's question keeps its
+  four `## <level>` sections in order, or the test shows why not.
 
 - `src/shared/report.ts` (`ReportInputSchema`) is the contract; `api.ts`
   validates it and exports `type Api` for the extension's `hc<Api>()`.

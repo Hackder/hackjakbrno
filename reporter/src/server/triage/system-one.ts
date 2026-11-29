@@ -2,7 +2,6 @@ import { z } from "zod/v4";
 import { type Result, err, ok } from "../../shared/std.ts";
 import type { Classification, ModelEndpoint } from "./classify.ts";
 import { PRIORITIES, type Probabilities, decide } from "./decision.ts";
-import { userMessage } from "./prompt.ts";
 
 // The System One protocol (https://docs.typesafe.ai/api/system-one.md),
 // the decision model's: served by TypeSafe's cloud (jev-latest) or locally
@@ -13,12 +12,55 @@ import { userMessage } from "./prompt.ts";
 // call, and its four numbers go to `decide()` as they are: no digit, no
 // logprobs, no variants and no `calibrate()` (./calibration.ts is for the
 // language models' overconfident logprobs). Asked as one Score question
-// (ordered levels, the docs' question type for severity) with ONIS's
-// prompt as its instructions; the few-shot examples (./examples.ts) are
-// chat turns and are not sent.
+// (ordered levels, the docs' question type for severity) built from its own
+// editable prompt (reporter/prompts/priority-decision.md), not the language
+// model's rule list: the model judges each level's description on its own,
+// without seeing the others or any order of rules, so every level says in
+// full which situations belong to it, with examples
+// (https://docs.typesafe.ai/primitives/score.md).
 
 /** The Score levels: a level's position in the array is its score, lowest first. */
 const LEVELS = PRIORITIES.toReversed();
+
+/** A Score level as the docs' structured form: what belongs to it, and examples. */
+interface Level {
+  level: string;
+  what: string;
+  examples: string[];
+}
+
+/**
+ * The Score question from the decision prompt: the text before the first
+ * `## ` heading is the instructions; then one `## <level>` section per
+ * level, lowest first, whose `- ` lines are examples and the rest its
+ * description. A prompt edited out of that shape is a reason in Czech.
+ */
+export function decisionQuestion(
+  prompt: string,
+): Result<{ instructions: string; criteria: Level[] }, string> {
+  const [instructions = "", ...sections] = prompt.split(/^## /mu);
+  const criteria = sections.map((section) => {
+    const [heading = "", ...lines] = section.split("\n");
+    const examples = lines
+      .filter((line) => line.startsWith("- "))
+      .map((line) => line.slice(2).trim());
+    const what = lines
+      .filter((line) => !line.startsWith("- "))
+      .join(" ")
+      .replace(/\s+/gu, " ")
+      .trim();
+    return { level: heading.trim(), what, examples };
+  });
+  if (
+    criteria.length !== LEVELS.length ||
+    criteria.some(({ level }, position) => level !== LEVELS[position])
+  ) {
+    return err(
+      `Prompt rozhodovacího modelu musí mít po zadání oddíly ${LEVELS.map((level) => `„## ${level}“`).join(", ")} v tomto pořadí.`,
+    );
+  }
+  return ok({ instructions: instructions.trim(), criteria });
+}
 
 // The part of the answer we read: the versioned model id, the Score
 // answer's probability per level, keyed by its position as a string, and
@@ -39,15 +81,20 @@ const SystemOneResponseSchema = z.object({
 
 /**
  * Asks the decision model at `endpoint` for the report's priority from
- * its text and its recording's digest (./digest.ts), with `prompt` as the
- * question's instructions. Never throws: a failure is its reason in Czech,
- * and then ONIS sets the priority by hand, as with the language model.
+ * its text and its recording's digest (./digest.ts), with the question
+ * built from `prompt` (`decisionQuestion`). Never throws: a failure is its
+ * reason in Czech, and then ONIS sets the priority by hand, as with the
+ * language model.
  */
 export async function classifySystemOne(
   endpoint: ModelEndpoint,
   prompt: string,
   { text, recording }: { text: string; recording: string },
 ): Promise<Result<Classification, string>> {
+  const question = decisionQuestion(prompt);
+  if (!question.ok) {
+    return err(question.error);
+  }
   // Only TypeSafe needs a key; a local vLLM runs without.
   const headers = new Headers({ "Content-Type": "application/json" });
   if (endpoint.apiKey !== "") {
@@ -64,14 +111,13 @@ export async function classifySystemOne(
         signal: AbortSignal.timeout(endpoint.timeoutMs),
         body: JSON.stringify({
           model: endpoint.model,
-          state: userMessage(text, recording),
-          questions: {
-            priority: {
-              type: "score",
-              instructions: prompt,
-              criteria: LEVELS,
-            },
+          // Named fields the instructions refer to; never the
+          // reporter's identity (D11).
+          state: {
+            hlaseni: text.trim() === "" ? "(bez popisu)" : text.trim(),
+            zaznam: recording,
           },
+          questions: { priority: { type: "score", ...question.value } },
         }),
       },
     );

@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { z } from "zod/v4";
 import { jsonParse } from "../shared/std.ts";
 import { exhaustiveCheck } from "./utils.ts";
-import { HINT_PROMPT, PRIORITY_PROMPT, TITLE_PROMPT } from "./prompts.ts";
+import {
+  HINT_PROMPT,
+  PRIORITY_DECISION_PROMPT,
+  PRIORITY_PROMPT,
+  TITLE_PROMPT,
+} from "./prompts.ts";
 
 // Every operational setting of the server, declared once: the system it
 // configures (one card of Nastavení), its group there, label, hint, kind
@@ -244,8 +249,16 @@ export const SYSTEMS = {
           priorityPrompt: {
             kind: "prose",
             label: "Prompt pro prioritu",
-            hint: "Pro jazykový model systémový prompt; pokyn k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká) přidá server. Rozhodovací model ho dostane jako zadání otázky, bez pokynu k číslici. Když pole vymažete a uložíte, vrátí se výchozí.",
+            hint: "Systémový prompt jazykového modelu; pokyn k odpovědi jedinou číslicí 1–4 (1 = Kritická, 2 = Vysoká, 3 = Střední, 4 = Nízká) přidá server. Když pole vymažete a uložíte, vrátí se výchozí.",
             default: PRIORITY_PROMPT,
+            option: "llm",
+          },
+          decisionPrompt: {
+            kind: "prose",
+            label: "Otázka pro prioritu",
+            hint: "Nahoře zadání otázky, pod ním oddíly „## Nízká“, „## Střední“, „## Vysoká“, „## Kritická“ v tomto pořadí: v každém popis, kdy stupeň platí, a řádky „- “ s příklady. Model posuzuje každý stupeň zvlášť, proto ať každý popis řekne celý, co k němu patří. Když pole vymažete a uložíte, vrátí se výchozí.",
+            default: PRIORITY_DECISION_PROMPT,
+            option: "decision",
           },
           // A warm local model answers in about 2.5 s and writes the title
           // in under 1 s more, so the ticket is usually created with both;

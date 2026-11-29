@@ -6,9 +6,13 @@ import { z } from "zod/v4";
 // The fake helpdesk's data: persons and services (seeded), tickets, their
 // log (acts) and the acts' attachments. Every query parses its rows with zod.
 
+// ALVAO_DB: another database file, for a scratch instance (with ALVAO_PORT)
+// that must not touch the demo's tickets.
+// oxlint-disable-next-line no-restricted-properties -- a scratch database for tests
+const dbPath = process.env.ALVAO_DB;
 const dataDir = new URL("../data/", import.meta.url);
 mkdirSync(dataDir, { recursive: true });
-const db = new DatabaseSync(new URL("alvao.sqlite", dataDir));
+const db = new DatabaseSync(dbPath ?? new URL("alvao.sqlite", dataDir));
 
 db.exec(`
   PRAGMA journal_mode = WAL;
@@ -338,7 +342,6 @@ const AttachmentInfoSchema = z.object({
 });
 export type AttachmentInfo = z.infer<typeof AttachmentInfoSchema>;
 
-/** The ticket's log, newest first, each item with its attachments (without content). */
 /** Sets a ticket's priority; false when there is no such ticket. */
 export function updateTicketPriority(id: number, priority: string): boolean {
   const result = db
@@ -352,6 +355,7 @@ export function updateTicketName(id: number, name: string): void {
   db.prepare("UPDATE tickets SET name = ? WHERE id = ?").run(name, id);
 }
 
+/** The ticket's log, newest first, each item with its attachments (without content). */
 export function listActs(
   ticketId: number,
 ): (ActRow & { attachments: AttachmentInfo[] })[] {
@@ -390,6 +394,32 @@ export function findAttachment(id: number): Attachment | undefined {
     "SELECT id, name, content_type AS contentType, content FROM attachments WHERE id = ?",
     id,
   )[0];
+}
+
+/**
+ * Deletes every ticket except those in `keep`, with their logs and
+ * attachments; returns how many were deleted. Ids are never reused, so a
+ * reporter still holding a deleted ticket's id never finds another ticket
+ * under it.
+ */
+export function deleteTickets(keep: number[]): number {
+  const kept = JSON.stringify(keep);
+  const others = "NOT IN (SELECT value FROM json_each(?))";
+  db.exec("BEGIN");
+  try {
+    db.prepare(
+      `DELETE FROM attachments WHERE act_id IN (SELECT id FROM acts WHERE ticket_id ${others})`,
+    ).run(kept);
+    db.prepare(`DELETE FROM acts WHERE ticket_id ${others}`).run(kept);
+    const { changes } = db
+      .prepare(`DELETE FROM tickets WHERE id ${others}`)
+      .run(kept);
+    db.exec("COMMIT");
+    return Number(changes);
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 /** ALVAO's time format: ISO 8601 with the local offset. */

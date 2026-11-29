@@ -113,8 +113,16 @@ extension, so each is a real report with a real replay. Then:
   the search indexing (IRIS when chosen; what fails is retried by the
   server's retry pass, except the triage). Stop the server first, so
   tickets are not filed twice. To start over:
-  `rm -rf data/reporter.db data/reporter.db-wal data/reporter.db-shm data/objects && pnpm db:push && pnpm seed` (this also drops the
-  settings and portal users).
+  `rm -rf data/reporter.db data/reporter.db-wal data/reporter.db-shm data/objects && curl -X POST localhost:5191/admin-api/reset-db && pnpm db:push && pnpm seed` (this also drops the
+  settings and portal users; the fake ALVAO's tickets go with the
+  reports).
+- A reporter for a test (another port or database) must not file into
+  the demo's ALVAO on 5191: its tickets would link to the portal on 5190
+  with its own report ids. Run a scratch ALVAO
+  (`ALVAO_PORT=5291 ALVAO_DB=<file> node ../alvao/src/main.ts`) and set
+  its settings before it starts: `INSERT OR REPLACE INTO settings VALUES
+  ('alvao.url', '"http://127.0.0.1:5291/AlvaoRestApi/v1"'), ('alvao.webUrl',
+  '"http://127.0.0.1:5291"'), ('alvao.portalUrl', '"http://127.0.0.1:<its port>"')`.
 
 ## Object storage
 

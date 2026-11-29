@@ -206,7 +206,8 @@ export function builtinBackend(
     ];
   }
 
-  // Items of `kind` by id, with their vectors when `withVectors`.
+  // Items of `kind` by id, with their vectors when `withVectors`. A text
+  // not embedded yet has no vector row; vector_extract fails on that NULL.
   async function load(
     kind: Kind,
     ids: number[],
@@ -217,7 +218,7 @@ export function builtinBackend(
     }
     const { rows } = await client.execute({
       sql: `SELECT i.item_id, i.exact, i.boost, t.field, t.text,
-          ${withVectors ? "vector_extract(v.embedding)" : "NULL"} AS vector
+          ${withVectors ? "CASE WHEN v.id IS NULL THEN NULL ELSE vector_extract(v.embedding) END" : "NULL"} AS vector
         FROM search_items i
         LEFT JOIN search_texts t ON t.item = i.id
         ${withVectors ? "LEFT JOIN search_vectors v ON v.id = t.rowid" : ""}

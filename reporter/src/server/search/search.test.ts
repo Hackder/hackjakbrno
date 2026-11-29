@@ -395,6 +395,20 @@ await test("built-in: vectors find what words miss, the better of the two counts
   );
   await next.catchUp();
   assert.equal(second.calls, 1, "nothing left to embed");
+  // A report indexed after the fill has no vector yet: searching from it, and
+  // through it as a candidate, still works.
+  await next.index(
+    "report",
+    5,
+    report({ description: "Nejde vytisknout předpis znovu" }),
+  );
+  assert.deepEqual(
+    (await next.search("report", { like: 5 }, { limit: 5 })).map(
+      ({ id }) => id,
+    ),
+    [1],
+  );
+  assert((await next.search("report", { like: 1 }, { limit: 5 })).length > 0);
 });
 
 await test("built-in: manual chunks by typed words, removed by manual", async () => {

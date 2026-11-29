@@ -440,7 +440,10 @@ export async function chemoScene(episode: Episode): Promise<void> {
   const query = ui.getByRole("searchbox", { name: "Hledat v návodech" });
   await click(episode, query);
   await query.pressSequentially("schválení plánu", { delay: 70 });
-  const results = ui.locator(".hits .row__title, .empty");
+  // The loading placeholders are also `.empty`; wait for the real result.
+  const results = ui
+    .locator(".hits .row__title, .empty")
+    .filter({ hasNotText: /Hledám…|Načítám návody…/ });
   const found = await results
     .first()
     .waitFor({ timeout: config.timeouts.stepMs })

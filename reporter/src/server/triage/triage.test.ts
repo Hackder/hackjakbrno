@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { z } from "zod/v4";
 import type { ReportInput } from "../../shared/report.ts";
 import { jsonParse } from "../../shared/std.ts";
+import { PRIORITY_DECISION_PROMPT } from "../prompts.ts";
 import { settingsFrom } from "../settings.ts";
 import { VARIANTS, calibrate } from "./calibration.ts";
 import {
@@ -15,6 +16,7 @@ import {
 import { extractContext } from "./context.ts";
 import { PRIORITIES, decide } from "./decision.ts";
 import { PRIORITY_OUTPUT } from "./prompt.ts";
+import { decisionQuestion } from "./system-one.ts";
 import { cleanTitle, titleWith } from "./title.ts";
 
 await test("decide: a 25 % chance of Kritická is enough to escalate (section 7)", () => {
@@ -246,6 +248,22 @@ function systemOneAnswer(probabilities: Record<string, number>) {
   };
 }
 
+const DECISION_PROMPT = `Jak vážné?
+
+## Nízká
+Dotaz.
+- „Kde to najdu?“
+
+## Střední
+Jeden uživatel.
+
+## Vysoká
+Klíčový proces
+stojí.
+
+## Kritická
+Ohrožený pacient.`;
+
 /** The model settings with the decision model at `url` doing the priority. */
 function decisionSettings(url: string, key = "decision-key") {
   return {
@@ -256,7 +274,7 @@ function decisionSettings(url: string, key = "decision-key") {
     decisionUrl: url,
     decisionKey: key,
     decisionTimeoutMs: 5000,
-    priorityPrompt: "P",
+    decisionPrompt: DECISION_PROMPT,
   };
 }
 
@@ -281,24 +299,41 @@ await test("classifyPriority: the decision model's Score probabilities go to dec
   // Střední is likeliest, but a 50 % chance of worse costs more.
   assert.equal(priority, "Vysoká");
   assert.match(model, /^jev-1\.14\.0 @ 127\.0\.0\.1:\d+$/u);
-  // One call: the report as the state, the prompt as one Score question.
+  // One call: the report as the state, the prompt as one Score question
+  // with a structured level per section.
   assert.deepEqual(decision.requests, [
     {
       path: "/v1/systemone",
       auth: "Bearer decision-key",
       body: {
         model: "jev-latest",
-        state: `<hlaseni>\nNejde nic\n</hlaseni>\n<zaznam>\n${NO_RECORDING}\n</zaznam>`,
+        state: { hlaseni: "Nejde nic", zaznam: NO_RECORDING },
         questions: {
           priority: {
             type: "score",
-            instructions: "P",
-            criteria: ["Nízká", "Střední", "Vysoká", "Kritická"],
+            instructions: "Jak vážné?",
+            criteria: [
+              { level: "Nízká", what: "Dotaz.", examples: ["„Kde to najdu?“"] },
+              { level: "Střední", what: "Jeden uživatel.", examples: [] },
+              { level: "Vysoká", what: "Klíčový proces stojí.", examples: [] },
+              { level: "Kritická", what: "Ohrožený pacient.", examples: [] },
+            ],
           },
         },
       },
     },
   ]);
+});
+
+await test("decisionQuestion: the default prompt has the four levels, a prompt without them is a reason", () => {
+  const question = decisionQuestion(PRIORITY_DECISION_PROMPT);
+  assert.ok(question.ok);
+  assert.ok(
+    question.value.criteria.every(({ examples }) => examples.length > 0),
+  );
+  const broken = decisionQuestion("Jak vážné?\n\n## Nízká\nDotaz.");
+  assert.ok(!broken.ok);
+  assert.match(broken.error, /## Kritická/u);
 });
 
 await test("classifyPriority: what the decision model's levels lack of 1 is the outside mass", async () => {

@@ -225,17 +225,19 @@ Notation: `p(i)` is the probability that the true level is `i`, and `C[i][j]` is
 suggesting `j` when the truth is `i`. Choose the `j` that minimizes `Σ_i p(i) · C[i][j]`.
 
 **Proposed starting cost matrix (to confirm with the mentor and ONIS):** suggesting one level too
-high costs 1, and suggesting one level too low costs 4, scaling with the distance.
+high costs 1, and suggesting one level too low costs 3, scaling with the distance. (It was 4
+until 2026-11-29: on the decision model's answers to the 62 scenarios, 3 gave one more correct
+suggestion and no more under-prioritized ones.)
 
 | truth ↓ / suggested → | Kritická | Vysoká | Střední | Nízká |
 | --------------------- | -------- | ------ | ------- | ----- |
-| Kritická              | 0        | 4      | 8       | 12    |
-| Vysoká                | 1        | 0      | 4       | 8     |
-| Střední               | 2        | 1      | 0       | 4     |
+| Kritická              | 0        | 3      | 6       | 9     |
+| Vysoká                | 1        | 0      | 3       | 6     |
+| Střední               | 2        | 1      | 0       | 3     |
 | Nízká                 | 3        | 2      | 1       | 0     |
 
-Example: with `p = (K 0.25, V 0.60, S 0.15, N 0)`, expected costs are K = 0.9, V = 1.15, S = 4.4,
-N = 8.4, so the suggestion is **Kritická**. A 25 % chance of a critical problem is enough to
+Example: with `p = (K 0.25, V 0.60, S 0.15, N 0)`, expected costs are K = 0.9, V = 0.9, S = 3.3,
+N = 6.3; the tie goes to the more severe level, so the suggestion is **Kritická**. A 25 % chance of a critical problem is enough to
 escalate. Whether that is too aggressive is exactly what ONIS should decide. The matrix belongs
 in one commented config file.
 

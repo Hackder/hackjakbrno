@@ -12,5 +12,6 @@ function load(name: string): string {
 }
 
 export const PRIORITY_PROMPT = load("priority");
+export const PRIORITY_DECISION_PROMPT = load("priority-decision");
 export const TITLE_PROMPT = load("title");
 export const HINT_PROMPT = load("hint");

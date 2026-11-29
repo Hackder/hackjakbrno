@@ -17,14 +17,14 @@ export type Probabilities = z.infer<typeof ProbabilitiesSchema>;
 /**
  * COSTS[truth][suggested]: the cost of suggesting `suggested` when ONIS's
  * true level is `truth`. A proposal to confirm with the mentor and ONIS:
- * one level too high costs 1, one level too low costs 4 (rating a problem
+ * one level too high costs 1, one level too low costs 3 (rating a problem
  * too low delays a fix that patients wait for), both growing with the
  * distance. Edit the numbers here; nothing else needs to change.
  */
 export const COSTS = {
-  Kritická: { Kritická: 0, Vysoká: 4, Střední: 8, Nízká: 12 },
-  Vysoká: { Kritická: 1, Vysoká: 0, Střední: 4, Nízká: 8 },
-  Střední: { Kritická: 2, Vysoká: 1, Střední: 0, Nízká: 4 },
+  Kritická: { Kritická: 0, Vysoká: 3, Střední: 6, Nízká: 9 },
+  Vysoká: { Kritická: 1, Vysoká: 0, Střední: 3, Nízká: 6 },
+  Střední: { Kritická: 2, Vysoká: 1, Střední: 0, Nízká: 3 },
   Nízká: { Kritická: 3, Vysoká: 2, Střední: 1, Nízká: 0 },
 } satisfies Record<Priority, Record<Priority, number>>;
 

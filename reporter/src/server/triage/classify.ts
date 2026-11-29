@@ -311,7 +311,7 @@ export async function classifyPriority(
               model: model.decisionModel,
               timeoutMs: model.decisionTimeoutMs,
             },
-            model.priorityPrompt,
+            model.decisionPrompt,
             report,
           );
     case "off":

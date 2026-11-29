@@ -38,9 +38,13 @@ export interface Episode {
   timings: Record<string, number>;
   /** The odd clicks made, in order. */
   odd: OddKind[];
+  /** Reports scene 2 sent with a ticket in this run's earlier episodes. */
+  earlierErrorReports: number;
   /** What scene 2 (or exploring) sent, for the portal and ALVAO. */
   sent?: {
     ticket: string;
+    /** When the ticket number showed. */
+    at: Temporal.Instant;
     message: string;
     /** Whether Chameleon's header showed a patient when it was sent. */
     patient: boolean;
@@ -361,6 +365,13 @@ export async function chemoScene(episode: Episode): Promise<void> {
   // error"), and fits without scrolling.
   const hintText = await settledHint(episode, opened, "hint1Ms");
   const hintChecks = episode.kind === "probe" ? "probe" : "chemo";
+  const hintMs = episode.timings.hint1Ms ?? 0;
+  record(
+    episode,
+    `${hintChecks}.hint-speed`,
+    hintMs <= config.stage.hintMs,
+    `${String(hintMs)} ms from opening the window (limit ${String(config.stage.hintMs)} ms)`,
+  );
   record(
     episode,
     `${hintChecks}.hint-names-ok-ulozit`,
@@ -625,7 +636,15 @@ export async function sendReport(
   const sentAt = Temporal.Now.instant();
   const number = ui.locator(".result__number", { hasNotText: "Zakládám" });
   await number.waitFor({ timeout: config.timeouts.sendMs });
-  episode.timings.sendMs = elapsedMs(sentAt);
+  const shownAt = Temporal.Now.instant();
+  const sendMs = elapsedMs(sentAt);
+  episode.timings.sendMs = sendMs;
+  record(
+    episode,
+    `${scene}.send-speed`,
+    sendMs <= config.stage.ticketMs,
+    `${String(sendMs)} ms from Odeslat to the ALVAO number (limit ${String(config.stage.ticketMs)} ms)`,
+  );
   const numberText = await number.innerText();
   const ticket = /T\d+SD/.exec(numberText)?.[0];
   record(episode, `${scene}.alvao-number`, ticket !== undefined, numberText);
@@ -633,6 +652,7 @@ export async function sendReport(
     const patient = (await page.locator(".header__name").innerText()).trim();
     episode.sent = {
       ticket,
+      at: shownAt,
       message,
       patient: patient !== "Bez pacienta",
       scene,
@@ -791,6 +811,40 @@ export async function portalScene(episode: Episode): Promise<void> {
       priority !== "",
       `the model's suggestion: ${priority}`,
     );
+
+    // Deduplication: scene 2's report again lists an earlier one as
+    // "stejná chyba" (Podobná hlášení), once that one exists. Indexing is
+    // asynchronous: reload until it shows.
+    if (sent.scene === "error" && episode.earlierErrorReports === 0) {
+      console.log("  SKIP portal.same-error: no earlier scene-2 report");
+    } else if (sent.scene === "error") {
+      const same = page.getByText("stejná chyba", { exact: true });
+      const sameDeadline = Temporal.Now.instant().add({
+        milliseconds: config.timeouts.sameErrorMs,
+      });
+      let count = 0;
+      for (;;) {
+        count = await same.count();
+        if (
+          count > 0 ||
+          Temporal.Instant.compare(Temporal.Now.instant(), sameDeadline) > 0
+        ) {
+          break;
+        }
+        await sleep(5000);
+        await page.reload();
+      }
+      const afterMs = elapsedMs(sent.at);
+      const badges = await page
+        .getByText(/^(stejná chyba|podobná chyba|podobný popis)/)
+        .allInnerTexts();
+      record(
+        episode,
+        "portal.same-error",
+        count > 0,
+        `${String(count)} of ${String(episode.earlierErrorReports)} earlier scene-2 reports as "stejná chyba", ${String(afterMs)} ms after the ticket number; listed: ${badges.length === 0 ? "none" : badges.join(" | ")}`,
+      );
+    }
 
     // The ticket over the REST API: the context in its description.
     const ticketId = Number(sent.ticket.slice(1, -2));

@@ -331,6 +331,11 @@ async function runEpisode(
     checks: [],
     timings: {},
     odd: [],
+    earlierErrorReports: done.filter((line) =>
+      line.checks.some(
+        (check) => check.name === "error.alvao-number" && check.pass,
+      ),
+    ).length,
   };
   await page.goto(config.chameleonUrl);
   await page.locator("hack-reporter-ui").waitFor({ state: "attached" });

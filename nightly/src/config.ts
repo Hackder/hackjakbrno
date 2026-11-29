@@ -58,5 +58,17 @@ export const config = {
     sendMs: 120_000,
     /** The model's title and priority showing in the portal. */
     triageMs: 240_000,
+    /**
+     * The portal listing an earlier report as "stejná chyba": at once
+     * normally, else the index's retry pass (every 5 minutes) plus margin.
+     */
+    sameErrorMs: 330_000,
+  },
+  /** What the pitch needs on stage; slower is a failed check. */
+  stage: {
+    /** The report window opening until the chemo hint shows. */
+    hintMs: 10_000,
+    /** Odeslat until the ALVAO number shows in the extension. */
+    ticketMs: 15_000,
   },
 };

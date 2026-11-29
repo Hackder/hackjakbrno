@@ -35,6 +35,14 @@ export function writeReport(runDirs: string[]): string {
         ["With Nastavení", String(s.settingsEpisodes)],
         ["Odd clicks", String(s.oddClicks)],
         ["DeepSeek calls used", String(s.deepseekCalls)],
+        [
+          `Chemo hint ms (stage limit ${String(config.stage.hintMs)})`,
+          s.hintSpeed,
+        ],
+        [
+          `Odeslat to ALVAO number ms (stage limit ${String(config.stage.ticketMs)})`,
+          s.ticketSpeed,
+        ],
         ["Recording bytes", s.recordingBytes],
       ],
     },

@@ -169,10 +169,10 @@ export const SYSTEMS = {
           decisionProtocol: {
             kind: "choice",
             label: "Rozhraní",
-            hint: "Vrací kalibrované pravděpodobnosti stupňů priority. Místní vLLM (--logprobs-mode raw_logprobs) nechá hlášení v nemocnici; TypeSafe je posílá do svého cloudu.",
+            hint: "Vrací kalibrované pravděpodobnosti stupňů priority (např. TypeSafe, vLLM).",
             options: {
               none: "Nepoužívat",
-              systemone: "System One (TypeSafe nebo vLLM)",
+              systemone: "System One",
             },
             default: "none",
           },
@@ -180,21 +180,21 @@ export const SYSTEMS = {
             kind: "url",
             label: "Adresa API",
             option: "systemone",
-            hint: "Např. https://api.typesafe.ai/v1 nebo místní vLLM http://127.0.0.1:8000/v1; server přidá /systemone.",
+            hint: "Např. https://api.typesafe.ai/v1 nebo adresa modelu v nemocnici; server přidá /systemone.",
             default: "https://api.typesafe.ai/v1",
           },
           decisionModel: {
             kind: "text",
             label: "Model",
             option: "systemone",
-            hint: "U TypeSafe jev-latest nebo pevná verze (jev-1.14.0); u vLLM název modelu, jak ho server podává (např. Qwen/Qwen3-8B).",
+            hint: "Název modelu tak, jak ho zná server.",
             default: "jev-latest",
           },
           decisionKey: {
             kind: "secret",
             label: "API klíč",
             option: "systemone",
-            hint: "Jen pro TypeSafe (console.typesafe.ai); místní vLLM ho nepotřebuje.",
+            hint: "Místní modely ho často nepotřebují.",
             default: "",
           },
           decisionTimeoutMs: {

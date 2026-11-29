@@ -37,6 +37,11 @@ input {
   font: inherit;
   color: inherit;
 }
+/* The host hidden by Ctrl+Shift+H (reporter.content.tsx); beats WXT's
+   reset of the host. */
+:host([hidden]) {
+  display: none !important;
+}
 /* Hidden panes and the hidden window keep their content (and state). */
 [hidden] {
   display: none !important;
